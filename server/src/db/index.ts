@@ -981,6 +981,10 @@ export async function createDb(): Promise<DbHandle> {
   await client.exec(
     await readFile(new URL("./migrations/083_staff_sign_in_identities.sql", import.meta.url), "utf8"),
   );
+  /* The PIN step-up token table (CD-140, PR 2). PGlite does not run the SQL migrations. */
+  await client.exec(
+    await readFile(new URL("./migrations/099_step_up_tokens.sql", import.meta.url), "utf8"),
+  );
   const db = drizzlePglite(client, { schema });
   return { db, pool: null, close: () => client.close() };
 }
