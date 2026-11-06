@@ -35,6 +35,7 @@ import { stagingTestShop } from "../staging/pin-reset.js";
 import { audit } from "../audit.js";
 import { findStaffForLogin, isEmail } from "../auth/login-user.js";
 import { tenantPlan } from "./tenant.js";
+import { transfersAvailable } from "../ledger/transfers-gate.js";
 import { makeCode, hashCode, codeMatches, sendEmail, loginCodeEmail, passwordResetEmail } from "../email.js";
 import pg from "pg";
 import { randomUUID } from "node:crypto";
@@ -674,6 +675,8 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db) {
         authorizedBranchIds: who.authorizedBranchIds,
         mustChangePassword: who.mustChangePassword,
         plan: await tenantPlan(db, who.tenantId),
+        /* Transfers are off for a real shop (CD-111); the desk hides the app. */
+        transfersAvailable: await transfersAvailable(db, who.tenantId),
       },
     };
   });
