@@ -1,3 +1,25 @@
+## The shop reporting zone exists on the server (11 December 2026)
+
+CD-108, re-cut of #707 onto `staging` (#707 was based on `main` and used
+migration 074, which is taken). Migration `100_legal_entity_timezone` adds a
+nullable `legal_entities.timezone` with a nonblank check, no default and no
+backfill; the boot DDL carries the same column and check for embedded
+PGlite. `entityReportZone` in `server/src/ledger/entity-zone.ts` resolves on
+the caller's held transaction: a valid entity setting, else the branches'
+zone when they all agree, else the earliest branch by `created_at, id` with
+`mixed: true`, else America/Toronto. That branch order is an implementation
+convention, not a compliance rule. `GET /api/ledger/entity-zone` needs
+`ledger:view`; `PUT` needs `compliance:thresholds`, which only the
+administrator holds. A set or clear and its before/after audit
+(`entity_timezone.change`) commit together, scoped to the session's tenant
+and entity.
+
+This is the server half only. The Settings screen is not built, and no
+reporting consumer reads the setting yet; branch clocks, earnings access,
+report windows and filing rules are unchanged. Details are in
+`CASH_OWNERSHIP_INVARIANTS.md`, "Shop reporting zone". Checked with
+`server/tests/entity-zone.postgres.test.ts`.
+
 ## Sign out ends the server session; a closed database connection is not an application error (8 December 2026)
 
 Desk Sign out cleared the browser and left the server session open, so the
