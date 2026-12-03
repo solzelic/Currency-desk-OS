@@ -19,6 +19,7 @@ import { schema } from "../db/index.js";
 import type { Db } from "../db/index.js";
 import { audit } from "../audit.js";
 import { hashPassword } from "../auth/password.js";
+import { checkPrivilegedPassword, privilegedPasswordBody } from "../auth/account-password.js";
 import { createSession, SESSION_COOKIE } from "../auth/sessions.js";
 import { sendEmail, makeCode, hashCode, codeMatches, verificationEmail } from "../email.js";
 import { closeApplication, provisionDesk, slugTaken } from "../onboarding/provision.js";
@@ -162,6 +163,8 @@ export function registerSignupRoutes(app: FastifyInstance, db: Db) {
       });
     }
 
+    const refusedPassword = privilegedPasswordBody(await checkPrivilegedPassword(b.password));
+    if (refusedPassword) return reply.code(422).send(refusedPassword);
     const passwordHash = await hashPassword(b.password);
     const row = {
       id: randomUUID(),

@@ -57,6 +57,14 @@ tenant ids. Null, the default, leaves that check off.
 - Store an identity-provider access token or refresh token.
 - Run with live keys on the demo shop `tnt-yorkfx`.
 
+## Owner and platform admin passwords
+
+A shop owner (`administrator`) and a platform admin (an administrator on `tnt-platform`, or any active row in `platform_users`) keep a password. `POST /api/auth/password/disconnect` answers 409 `password_required` and leaves the hash in place. Google, Microsoft, and a passkey are added methods. Linking does not clear the password. Tellers are not on this rule unless the same person is an active platform admin.
+
+A password they choose is 12 to 256 characters. Spaces and Unicode count. There is no composition rule and no periodic expiry. A small obvious list is refused, and a k-anonymity range lookup refuses a known-breached password. The full hash does not leave the server. When the range service cannot be reached, the change proceeds and `auth.password_changed` records `breachCheck: "unavailable"`. Sign-up v2.1 is unchanged and still refuses when its own check cannot be made.
+
+`POST /api/auth/change-password` needs the current password, or a step-up from the last five minutes. `POST /api/auth/reset` treats the emailed code as that re-authentication. Both write an audit row. The password is not in the row.
+
 ## Connecting a method from Settings
 
 With a sign-in flag enabled, Settings → Sign-in methods asks for fresh

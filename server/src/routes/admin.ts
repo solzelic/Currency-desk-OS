@@ -21,6 +21,7 @@ import type { Db } from "../db/index.js";
 import { resolveSessionState, revokeAllSessions, sessionHasPlatformMfa, SESSION_COOKIE, type SessionState } from "../auth/sessions.js";
 import { platformMfaEnrolled } from "../auth/platform-mfa.js";
 import { hashPassword } from "../auth/password.js";
+import { checkPrivilegedPassword, privilegedPasswordBody } from "../auth/account-password.js";
 import { issueCdId } from "../auth/cdid.js";
 import { clearPinAttempts, generatePin, hashPin, pinLockedUntil } from "./pin.js";
 import { forgetClaimedCount, isStagingDoorEnquiry } from "./early-access.js";
@@ -1602,6 +1603,8 @@ export function registerAdminRoutes(app: FastifyInstance, db: Db) {
     const b = parsed.data;
     if ((await db.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.siteSlug, b.slug)).limit(1)).length) return reply.code(409).send({ error: "slug_taken", detail: "That desk address is taken." });
     if ((await db.select({ id: schema.staffUsers.id }).from(schema.staffUsers).where(eq(schema.staffUsers.staffId, b.ownerEmail)).limit(1)).length) return reply.code(409).send({ error: "email_in_use", detail: "That email already owns a desk." });
+    const refusedPassword = privilegedPasswordBody(await checkPrivilegedPassword(b.password));
+    if (refusedPassword) return reply.code(422).send(refusedPassword);
     const tenantId = "tnt-" + b.slug, legalEntityId = "le-" + b.slug, branchId = "br-" + b.slug + "-main", workspaceId = "ws-" + b.slug + "-till-01";
     await db.insert(schema.tenants).values({ id: tenantId, name: b.businessName, plan: b.plan, siteSlug: b.slug }).onConflictDoNothing();
     await ensureDefaultChequeSchedule(db, tenantId);
