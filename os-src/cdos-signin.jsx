@@ -340,7 +340,7 @@
     async function submitReset(e) {
       e && e.preventDefault();
       if (code.length < 6) { setErr('Enter the 6-digit code from your email.'); return; }
-      if (newPw.length < 8) { setErr('Pick a password of at least 8 characters.'); return; }
+      if (newPw.length < 8) { setErr('Pick a password of at least 8 characters. An owner or platform admin needs 12.'); return; }
       if (sending.current) return;
       sending.current = true;
       setBusy(true); setErr('');
@@ -598,13 +598,16 @@
         <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: '0.14em', color: 'var(--si-mute)', margin: '14px 0 6px' }}>NEW PASSWORD</div>
         <div style={{ position: 'relative' }}>
           <input type={showPw ? 'text' : 'password'} value={newPw} onChange={e => { setNewPw(e.target.value); setErr(''); }}
-            placeholder="At least 8 characters" autoComplete="new-password"
+            placeholder="At least 8 characters. Owners need 12." autoComplete="new-password"
             style={{ width: '100%', boxSizing: 'border-box', padding: '13px 62px 13px 14px', fontSize: 15, border: '1px solid var(--si-line)', borderRadius: 11, background: 'var(--si-panel)', outline: 'none' }} />
           <button type="button" onClick={() => setShowPw(s => !s)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', fontFamily: MONO, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.06em', color: 'var(--si-mute)', background: 'var(--si-soft)', border: 'none', borderRadius: 7, padding: '5px 9px', cursor: 'pointer' }}>{showPw ? 'HIDE' : 'SHOW'}</button>
         </div>
         {/* Said before they press it, not after. Somebody resetting from a
             phone while the till is signed in at the shop should know the
             till is about to be signed out. */}
+        <div style={{ fontSize: 11.5, color: 'var(--si-faint)', marginTop: 8, lineHeight: 1.5 }}>
+          An owner or platform admin needs at least 12 characters. Anyone else needs at least 8.
+        </div>
         <div style={{ fontSize: 11.5, color: 'var(--si-faint)', marginTop: 8, lineHeight: 1.5 }}>
           Setting a new password signs out every device on this account, including this one — you'll sign in again with the new password.
         </div>

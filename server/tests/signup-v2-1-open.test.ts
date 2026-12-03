@@ -167,6 +167,36 @@ describe("from the ID to inside, on the server", () => {
     expect((await openFromSetupIntent(handle.db, { id: intent.id, metadata: intent.metadata })).opened).toBe(false);
   });
 
+  /* SetPassword posts the password from the sign-in form. The desk resume
+     refuses to open that screen when it does not have one ("a password we
+     do not have"). Forcing mustChangePassword here would leave a passkey
+     or provider owner on the lock screen with no way to choose a password.
+     The flag stays off until that screen can take a step-up or an emailed
+     reset instead of the unknown random password. */
+  it.each(["google", "passkey"] as const)("a %s signup does not set mustChangePassword", async (kind) => {
+    const r = await readyToPay();
+    await handle.db.delete(schema.signupCredentials).where(eq(schema.signupCredentials.enquiryId, r.id));
+    await handle.db.insert(schema.signupCredentials).values({
+      id: `cred-${randomUUID()}`,
+      enquiryId: r.id,
+      kind,
+      attemptHash: "browser",
+      verifiedAt: new Date(),
+      ...(kind === "passkey"
+        ? { passkeyId: `pk-${randomUUID()}`, publicKey: "aa", signCount: 0 }
+        : { ssoSubject: `sub-${randomUUID()}` }),
+    });
+    expect((await call("POST", `${r.base}/plan`, PLAN)).statusCode).toBe(200);
+    const intent = intents.at(-1)!;
+    expect((await stripeSays("setup_intent.succeeded", { id: intent.id, object: "setup_intent", customer: intent.customer, status: "succeeded", payment_method: "pm_test", metadata: intent.metadata })).statusCode).toBe(200);
+    const opened = await call("POST", `${r.base}/open`);
+    expect(opened.statusCode, opened.body).toBe(200);
+    const session = await resolveSession(handle.db, jar.cdos_session);
+    const owner = (await handle.db.select().from(schema.staffUsers).where(eq(schema.staffUsers.id, session!.id)))[0]!;
+    expect(owner.mustChangePassword).toBe(false);
+    expect(await verifyPassword("four plain words here", owner.passwordHash)).toBe(false);
+  });
+
   it("a card that fails leaves the account verified and creates nothing", async () => {
     const r = await readyToPay();
     expect((await call("POST", `${r.base}/plan`, PLAN)).statusCode).toBe(200);

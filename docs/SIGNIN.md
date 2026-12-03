@@ -65,6 +65,8 @@ A password they choose is 12 to 256 characters. Spaces and Unicode count. There 
 
 `POST /api/auth/change-password` needs the current password, or a step-up from the last five minutes. `POST /api/auth/reset` treats the emailed code as that re-authentication. Both write an audit row. The password is not in the row.
 
+Settings and the first-sign-in screen ask an owner or platform admin for 12 characters and show the server's reason when the password is refused. The emailed reset screen says the same and shows that reason. A teller still sees 8. Sign-up v2.1 still stores a random hash when the owner used a passkey or Google or Microsoft. The first-sign-in screen cannot replace that hash, because it sends the password from sign-in and the desk will not open the screen without it. `mustChangePassword` is left false so the desk can open.
+
 ## Connecting a method from Settings
 
 With a sign-in flag enabled, Settings → Sign-in methods asks for fresh
