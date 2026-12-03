@@ -4,9 +4,14 @@
      POST /api/auth/switch           { staffId, pin } → revoke this session, cookie for them
      POST /api/auth/logout           → revokes the session
      GET  /api/auth/me               → current user + scope (or 401)
-     POST /api/auth/change-password  { currentPassword, newPassword }
-       — self-service; proves the current password, clears the
-         must-change flag, and revokes every OTHER session.
+     POST /api/auth/change-password  { currentPassword?, newPassword }
+       — self-service; proves the current password, or a step-up from
+         the last five minutes for an owner or platform admin. Clears
+         the must-change flag and revokes every OTHER session.
+         Those roles also pass account-password.ts (at least 12
+         characters, no composition rule, no expiry).
+     POST /api/auth/password/disconnect
+       — refused for an owner or platform admin. The password stays.
    Login answers are deliberately uniform ("invalid credentials")
    so staff IDs can't be enumerated; every attempt is audited.
    Password guesses are counted in Postgres (see auth/signin-guard.ts):
@@ -24,6 +29,8 @@ import { z } from "zod";
 import { schema } from "../db/index.js";
 import type { Db } from "../db/index.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
+import { checkPrivilegedPassword, PASSWORD_REQUIRED, passwordRuleApplies, privilegedPasswordBody } from "../auth/account-password.js";
+import { stepUpFresh } from "../auth/owner-mfa.js";
 import { isStagingRuntime, type StagingDoorHeaders } from "../auth/staging-runtime.js";
 import { stagingTestOwnerOnScreen } from "./staging-fresh-shop.js";
 import { replaceSession, resolveSession, resolveSessionState, revokeAllSessions, revokeSession, SessionReplacedError, sessionIsRevoked, SESSION_COOKIE } from "../auth/sessions.js";
@@ -73,7 +80,7 @@ const switchBody = z.object({
 });
 
 const changePasswordBody = z.object({
-  currentPassword: z.string().min(1).max(512),
+  currentPassword: z.string().min(1).max(512).optional(),
   newPassword: z.string().min(8, "password: at least 8 characters").max(512),
 });
 const verifyLoginBody = z.object({
@@ -380,10 +387,32 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db) {
     const rows = await db.select().from(schema.staffUsers).where(eq(schema.staffUsers.id, who.id)).limit(1);
     const user = rows[0];
     if (!user) return reply.code(401).send({ error: "unauthenticated" });
-    const ok = await verifyPassword(parsed.data.currentPassword, user.passwordHash);
-    if (!ok) {
-      await audit(db, { tenantId: who.tenantId, legalEntityId: who.legalEntityId, branchId: who.branchId, actorId: who.id, action: "auth.password_change_failed" });
-      return reply.code(401).send({ error: "invalid_credentials" });
+    const applies = await passwordRuleApplies(db, user);
+    let proof: "current_password" | "step_up";
+    if (parsed.data.currentPassword) {
+      const ok = await verifyPassword(parsed.data.currentPassword, user.passwordHash);
+      if (!ok) {
+        await audit(db, { tenantId: who.tenantId, legalEntityId: who.legalEntityId, branchId: who.branchId, actorId: who.id, action: "auth.password_change_failed" });
+        return reply.code(401).send({ error: "invalid_credentials" });
+      }
+      proof = "current_password";
+    } else if (applies && token && await stepUpFresh(db, token)) {
+      proof = "step_up";
+    } else if (applies) {
+      return reply.code(403).send({
+        error: "reauth_required",
+        detail: "Enter your current password, or confirm it's you again, before choosing a new one.",
+      });
+    } else {
+      return reply.code(400).send({ error: "invalid_request", detail: "Current password is required." });
+    }
+
+    let breachCheck: "ok" | "unavailable" | undefined;
+    if (applies) {
+      const verdict = await checkPrivilegedPassword(parsed.data.newPassword);
+      const refused = privilegedPasswordBody(verdict);
+      if (refused) return reply.code(422).send(refused);
+      if (verdict.ok) breachCheck = verdict.breachCheck;
     }
 
     await db
@@ -392,8 +421,24 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db) {
       .where(eq(schema.staffUsers.id, who.id));
     // new password invalidates every other device; this session stays alive
     await revokeAllSessions(db, who.id, token);
-    await audit(db, { tenantId: who.tenantId, legalEntityId: who.legalEntityId, branchId: who.branchId, actorId: who.id, action: "auth.password_changed" });
+    await audit(db, {
+      tenantId: who.tenantId, legalEntityId: who.legalEntityId, branchId: who.branchId, actorId: who.id,
+      action: "auth.password_changed",
+      detail: { proof, ...(breachCheck ? { breachCheck } : {}) },
+    });
     return { ok: true };
+  });
+
+  /* An owner or platform admin cannot drop the password, including when
+     Google, Microsoft, or a passkey is already connected. Other roles
+     have no removal route here. */
+  app.post("/api/auth/password/disconnect", async (req, reply) => {
+    const who = await resolveSession(db, req.cookies[SESSION_COOKIE]);
+    if (!who) return reply.code(401).send({ error: "unauthenticated" });
+    const user = (await db.select().from(schema.staffUsers).where(eq(schema.staffUsers.id, who.id)).limit(1))[0];
+    if (!user) return reply.code(401).send({ error: "unauthenticated" });
+    if (await passwordRuleApplies(db, user)) return reply.code(409).send(PASSWORD_REQUIRED);
+    return reply.code(404).send({ error: "not_found" });
   });
 
   /* ---- forgot password -------------------------------------------------
@@ -493,6 +538,13 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db) {
          the fifth wrong guess, so a million-wide space is never walked. */
       await db.update(schema.passwordResets).set({ attempts: row.attempts + 1 }).where(eq(schema.passwordResets.id, row.id));
       return refuse();
+    }
+
+    /* The emailed code is the re-authentication. A refused new password
+       leaves that code in place so the person can pick another. */
+    if (await passwordRuleApplies(db, user)) {
+      const refused = privilegedPasswordBody(await checkPrivilegedPassword(newPassword));
+      if (refused) return reply.code(422).send(refused);
     }
 
     await db.update(schema.staffUsers)

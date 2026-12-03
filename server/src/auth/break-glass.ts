@@ -12,6 +12,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { schema, type Db } from "../db/index.js";
 import { DEMO } from "../seed.js";
 import { hashPassword } from "./password.js";
+import { checkPrivilegedPassword, passwordRuleApplies } from "./account-password.js";
 import { revokeAllSessions } from "./sessions.js";
 import { audit } from "../audit.js";
 import { clearSignInLock } from "./signin-guard.js";
@@ -35,6 +36,13 @@ export async function applyResetStaffPassword(db: Db, raw: string): Promise<"res
   if (!user) {
     console.warn(`[break-glass] RESET_STAFF_PASSWORD set but staff id "${staffId}" not found`);
     return "missing";
+  }
+  if (await passwordRuleApplies(db, user)) {
+    const verdict = await checkPrivilegedPassword(password);
+    if (!verdict.ok) {
+      console.warn(`[break-glass] RESET_STAFF_PASSWORD refused for ${user.staffId}: ${verdict.reason}`);
+      return "malformed";
+    }
   }
   await db
     .update(schema.staffUsers)

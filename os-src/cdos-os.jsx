@@ -265,11 +265,13 @@
      A manager-issued password is temporary: the server flags it
      (mustChangePassword) and the desk won't open until the person picks
      their own. The change also signs out every other device. */
-  function SetPassword({ staffId, current, onDone, onBack }) {
+  function SetPassword({ staffId, current, owner, onDone, onBack }) {
     const [a, setA] = useState(''); const [b, setB] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+    const min = owner ? 12 : 8;
+    const hint = owner ? 'at least 12 characters' : 'at least 8 characters';
     const submit = async (e) => {
       e.preventDefault();
-      if (a.length < 8) { setErr('Pick at least 8 characters.'); return; }
+      if (a.length < min) { setErr(owner ? 'Pick at least 12 characters.' : 'Pick at least 8 characters.'); return; }
       if (a !== b) { setErr('The two entries don\u2019t match \u2014 type the same password twice.'); return; }
       setBusy(true); setErr('Saving\u2026');
       try {
@@ -277,7 +279,8 @@
           method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin',
           body: JSON.stringify({ currentPassword: current, newPassword: a }),
         });
-        if (!res.ok) { setErr('Couldn\u2019t save the new password (' + res.status + ') \u2014 try again.'); setBusy(false); return; }
+        const data = await res.json().catch(() => null);
+        if (!res.ok) { setErr((data && data.detail) || ('Couldn\u2019t save the new password (' + res.status + ') \u2014 try again.')); setBusy(false); return; }
       } catch (_) { setErr('Network error \u2014 try again in a moment.'); setBusy(false); return; }
       setErr(''); onDone();
     };
@@ -286,7 +289,7 @@
       <h1>Set your own password</h1>
       <div className="station">The password you signed in with was temporary — pick your own to continue. Only you will know it.</div>
       <form onSubmit={submit}>
-        <div><div className="lbl">New password</div><input type="password" value={a} onChange={e => setA(e.target.value)} placeholder="at least 8 characters" autoComplete="new-password" autoFocus /></div>
+        <div><div className="lbl">New password</div><input type="password" value={a} onChange={e => setA(e.target.value)} placeholder={hint} autoComplete="new-password" autoFocus /></div>
         <div><div className="lbl">Repeat it</div><input type="password" value={b} onChange={e => setB(e.target.value)} placeholder="••••••••" autoComplete="new-password" /></div>
         <div className="lock-err">{err}</div>
         <button className="go" type="submit" disabled={busy} style={{ opacity: busy ? 0.5 : 1 }}>Save &amp; continue →</button>
@@ -343,14 +346,14 @@
     const canNext = () => {
       if (step === 0) return !!d.country;
       if (step === 1) return d.businessName.trim().length > 0;
-      if (step === 2) return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email) && d.password.length >= 8 && d.slug.length >= 2 && !!d.ownerName.trim();
+      if (step === 2) return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email) && d.password.length >= 12 && d.slug.length >= 2 && !!d.ownerName.trim();
       if (step === 3) return !!d.plan;
       if (step === 4) return !!reg.follow || d.idThreshold > 0;
       return true;
     };
     const back = () => { setErr(''); step === 0 ? onBack() : setStep(s => s - 1); };
     const advance = () => {
-      if (!canNext()) { setErr(step === 2 ? 'Fill in your name, a valid email, an 8+ character password and a desk address.' : 'Pick an option to continue.'); return; }
+      if (!canNext()) { setErr(step === 2 ? 'Fill in your name, a valid email, a 12+ character password and a desk address.' : 'Pick an option to continue.'); return; }
       setErr('');
       if (step === 0 && reg.th) set('idThreshold', reg.th);
       if (step < 5) setStep(s => s + 1); else create();
@@ -426,7 +429,7 @@
         <div className="station" style={{ marginBottom: 14 }}>You’ll verify this email with a code, then it’s your sign-in.</div>
         {field('Your name', 'ownerName', 'Dana Kim')}
         {field('Work email', 'email', 'you@business.com', 'email')}
-        {field('Password', 'password', 'at least 8 characters', 'password')}
+        {field('Password', 'password', 'at least 12 characters', 'password')}
         {field('Desk address', 'slug', 'maplefx')}
         <div style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: -6 }}>{(d.slug || 'yourshop')}.currencydesk — where your desk lives</div>
       </div>)}
@@ -2496,7 +2499,7 @@
       srvUserRef.current = (u && u.tenantId) ? u : null; setSrvUser(u && u.tenantId ? u : null); setUser(rec.code); setAuthRec(rec);
       await hydrateTenant(); routeAfterAuth(rec);
     }} />;
-    if (stage === 'setpass') return <SetPassword staffId={user} current={pwTemp && pwTemp.current} onDone={async () => { setPwTemp(null); markPersistRole(authRec && authRec.role); await hydrateTenant(); routeAfterAuth(authRec); }} onBack={() => { setPwTemp(null); setStage('lock'); }} />;
+    if (stage === 'setpass') return <SetPassword staffId={user} current={pwTemp && pwTemp.current} owner={srvUser ? srvUser.role === 'administrator' : !!(authRec && authRec.role === 'Owner')} onDone={async () => { setPwTemp(null); markPersistRole(authRec && authRec.role); await hydrateTenant(); routeAfterAuth(authRec); }} onBack={() => { setPwTemp(null); setStage('lock'); }} />;
     if (stage === 'noassign') { const mgr = (settings.employees || []).find(e => e.role === 'Manager' && e.active !== false) || (settings.employees || []).find(e => e.role === 'Owner'); return <NoAssign rec={authRec} manager={mgr && mgr.name} onBack={() => setStage('lock')} />; }
     if (stage === 'station') return <StationPicker branches={branches} station={station} rec={authRec} onBack={() => setStage('lock')} onPick={(st) => { setStation(st); enterDesktop(); }} />;
 

@@ -1253,13 +1253,15 @@
     };
     const changeMyPassword = async () => {
       if (!pwForm) return;
-      if (pwForm.a.length < 8) { setPwForm(f => ({ ...f, msg: 'New password needs at least 8 characters.' })); return; }
+      const passwordMin = pinOwner ? 12 : 8;
+      if (pwForm.a.length < passwordMin) { setPwForm(f => ({ ...f, msg: pinOwner ? 'New password needs at least 12 characters.' : 'New password needs at least 8 characters.' })); return; }
       if (pwForm.a !== pwForm.b) { setPwForm(f => ({ ...f, msg: 'The two new entries don\u2019t match.' })); return; }
       setPwForm(f => ({ ...f, busy: true, msg: 'Saving\u2026' }));
       try {
         const res = await fetch('/api/auth/change-password', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ currentPassword: pwForm.cur, newPassword: pwForm.a }) });
+        const data = await res.json().catch(() => null);
         if (res.status === 401) { setPwForm(f => ({ ...f, busy: false, msg: 'Current password is wrong.' })); return; }
-        if (!res.ok) { setPwForm(f => ({ ...f, busy: false, msg: 'Couldn\u2019t save (' + res.status + ') \u2014 try again.' })); return; }
+        if (!res.ok) { setPwForm(f => ({ ...f, busy: false, msg: (data && data.detail) || ('Couldn\u2019t save (' + res.status + ') \u2014 try again.') })); return; }
       } catch (e2) { setPwForm(f => ({ ...f, busy: false, msg: 'Server unreachable \u2014 password changes need the live desk.' })); return; }
       log('Password changed', 'sign-in password');
       setPwForm({ cur: '', a: '', b: '', msg: 'Password changed.', busy: false });
@@ -1527,7 +1529,7 @@
                 ) : (
                   <div className="w-full" style={{ maxWidth: 300 }}>
                     <input type="password" autoComplete="current-password" value={pwForm.cur} onChange={ev => setPwForm(f => ({ ...f, cur: ev.target.value }))} placeholder="Current password" className="w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5" style={inSty} />
-                    <input type="password" autoComplete="new-password" value={pwForm.a} onChange={ev => setPwForm(f => ({ ...f, a: ev.target.value }))} placeholder="New password · min 8 chars" className="w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5" style={inSty} />
+                    <input type="password" autoComplete="new-password" value={pwForm.a} onChange={ev => setPwForm(f => ({ ...f, a: ev.target.value }))} placeholder={pinOwner ? 'New password · min 12 chars' : 'New password · min 8 chars'} className="w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5" style={inSty} />
                     <input type="password" autoComplete="new-password" value={pwForm.b} onChange={ev => setPwForm(f => ({ ...f, b: ev.target.value }))} placeholder="Repeat new password" className="w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5" style={inSty} />
                     {pwForm.msg && <div className="text-[11px] mb-1.5" style={{ color: pwForm.msg === 'Password changed.' ? CD.green : CD.flag }}>{pwForm.msg}</div>}
                     <div className="flex gap-2 justify-end">
