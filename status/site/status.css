@@ -1,0 +1,89 @@
+/* CurrencyDesk status. The public site's own paper, ink, green and type.
+   No framework, no outside request: the fonts are in this folder. */
+@font-face { font-family: "Instrument Serif"; font-weight: 400; font-display: swap; src: url("fonts/instrument-serif-400.woff2") format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400 900; font-display: swap; src: url("fonts/schibsted-grotesk-400-900.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("fonts/ibm-plex-mono-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url("fonts/ibm-plex-mono-500.woff2") format("woff2"); }
+
+:root {
+  --paper: #F4F0E6; --paper2: #EFEAE0; --panel: #FBF9F4; --ink: #17140F; --mute: #5C554C; --line: #D9D2C4;
+  --green: #1D6B45; --green-soft: #E4EFE7; --green-deep: #17583A;
+  --brass: #8A6212; --brass-soft: #F3E7CE; --bar-part: #C9962B;
+  --clay: #A8391F; --clay-soft: #F6E1DA; --bar-down: #C2452D;
+  --none: #D5CEC0;
+  --f: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Instrument Serif", Georgia, serif;
+  --m: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--f); font-size: 16px; line-height: 1.5; }
+a { color: var(--green-deep); text-underline-offset: 3px; }
+a:hover { color: var(--ink); }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+
+.top, main, footer { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; padding-block: 24px 8px; }
+.brand { font-weight: 700; font-size: 18px; letter-spacing: .01em; color: var(--ink); text-decoration: none; }
+.brand span { font-family: var(--m); font-weight: 500; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--green-deep); margin-left: 6px; }
+.back { font-size: 14px; }
+
+.banner { display: flex; align-items: center; gap: 18px; margin-block: 20px 36px; padding: 26px 28px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); }
+.banner h1 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: clamp(30px, 6vw, 44px); line-height: 1.1; letter-spacing: -.01em; }
+.banner p { margin: 6px 0 0; font-size: 14px; color: var(--mute); }
+.banner .dot { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--none); }
+.banner.is-up { background: var(--green-soft); border-color: #B9D3C3; }
+.banner.is-up .dot { background: var(--green); }
+.banner.is-up h1 { color: var(--green-deep); }
+.banner.is-degraded, .banner.is-partial { background: var(--brass-soft); border-color: #E1CC9A; }
+.banner.is-degraded .dot, .banner.is-partial .dot { background: var(--bar-part); }
+.banner.is-down { background: var(--clay-soft); border-color: #E3B7AA; }
+.banner.is-down .dot { background: var(--bar-down); }
+.banner.is-down h1 { color: var(--clay); }
+
+h2 { margin: 0 0 14px; font-family: var(--m); font-weight: 500; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+section { margin-bottom: 40px; }
+
+.group { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 16px; overflow: hidden; }
+.group > h3 { margin: 0; padding: 12px 20px; font-size: 14px; font-weight: 700; background: var(--paper2); border-bottom: 1px solid var(--line); }
+.row { padding: 16px 20px 14px; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.row-name { font-weight: 600; font-size: 16px; }
+.row-about { display: block; font-weight: 400; font-size: 13px; color: var(--mute); }
+.pill { font-family: var(--m); font-weight: 500; font-size: 12px; letter-spacing: .04em; padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: var(--paper2); color: var(--mute); }
+.pill.is-up { background: var(--green-soft); color: var(--green-deep); }
+.pill.is-degraded { background: var(--brass-soft); color: var(--brass); }
+.pill.is-down { background: var(--clay-soft); color: var(--clay); }
+
+.bars { display: flex; gap: 2px; height: 34px; margin-top: 12px; }
+.bars i { flex: 1 1 0; min-width: 0; border-radius: 2px; background: var(--none); }
+.bars i.d-up { background: var(--green); }
+.bars i.d-part { background: var(--bar-part); }
+.bars i.d-down { background: var(--bar-down); }
+.bars i:hover { opacity: .7; }
+.row-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-family: var(--m); font-size: 11px; color: var(--mute); }
+
+.key { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--mute); }
+.key i { display: inline-block; width: 10px; height: 14px; border-radius: 2px; margin-right: 7px; vertical-align: -2px; background: var(--none); }
+.key .k-up { background: var(--green); } .key .k-part { background: var(--bar-part); } .key .k-down { background: var(--bar-down); }
+
+.incident { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin-bottom: 12px; }
+.incident h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.incident p { margin: 0; font-size: 14px; color: var(--mute); }
+.incident .when { font-family: var(--m); font-size: 12px; }
+.incident.is-open { border-color: #E3B7AA; background: var(--clay-soft); }
+.quiet { color: var(--mute); font-size: 15px; margin: 0; }
+
+.how p { max-width: 62ch; margin: 0 0 10px; font-size: 15px; color: var(--mute); }
+footer { padding-block: 8px 48px; font-size: 14px; color: var(--mute); border-top: 1px solid var(--line); }
+
+@media (max-width: 560px) {
+  .top, main, footer { padding-inline: 16px; }
+  .banner { padding: 20px; gap: 14px; }
+  .row { padding-inline: 14px; }
+  .group > h3 { padding-inline: 14px; }
+  .bars { gap: 1px; height: 30px; }
+  /* Ninety bars do not fit a phone. The script shows the last 45 there. */
+}
+@media (prefers-reduced-motion: no-preference) { .bars i { transition: opacity .12s; } }
