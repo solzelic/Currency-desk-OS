@@ -1,3 +1,36 @@
+## KYC prices are recorded on the server, in cents (8 December 2026)
+
+A check price lives only in `server/src/kyc/catalog.ts`. The desk does not
+keep one, and a partner code stored in the browser is not applied. Basic
+is 299 cents, Verified 699, Verified Plus 1499, Company Verified 1999,
+a re-check 99, and the free in-person check is 0. Live alerts is one
+price, 49 cents a client a month, and that price includes news and
+adverse media. It is opt-in, and only for a business-relationship or
+high-risk client. Verified Plus includes 12 months, then the price is
+49 cents a month until the shop opts out. The sanctions re-screen on a
+list change stays free and cannot be turned off by declining the add-on.
+
+Pack 1, Pack 2 and Pack 3 put a cent balance on the shop. The cash prices
+are 29900, 149500 and 299000 cents, and the credit is 32890, 171925 and
+358800. Purchases add to one pool. A short balance is used first and the
+rest is recorded at list price. Owners and managers can buy. Tellers cannot.
+Credits do not expire and there is no refund. Rows are written for a test
+shop and on staging. A real shop sees the catalog and gets no row. Nothing
+is collected and Stripe is not called.
+
+Verified Plus names 12 months of `live_alerts` and three folded
+checks (passport chip, device and IP risk, proof of address), each
+unavailable. Company Verified is automatic, for an entity, and available
+only when `DIDIT_KYB_WORKFLOW_ID` is set. Applying those rules is the next
+PR. The Plus date is a label: it does not delete or downgrade the ID record.
+The 12-month re-check window only decides when the 99 cent re-check is
+offered. It does not block reuse.
+
+Not done: collecting the recorded charges, the Didit webhook writing a
+charge (the counter ID files were left alone), step-up prompts, the screens,
+and the card wording. Pack prices are set. Migration 093 does not need 090
+to 092.
+
 ## Server errors are kept, counted and emailed; a public status answer (8 December 2026)
 
 A request that failed with a 500 used to write one line to the host's log.

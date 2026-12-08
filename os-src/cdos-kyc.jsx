@@ -29,19 +29,8 @@
   const PKEY = 'cdos_kyc_provider';
   // The verification provider is swappable — defaults to Persona, set from Settings.
   let PROVIDER = (() => { try { return localStorage.getItem(PKEY) || 'Persona'; } catch (e) { return 'Persona'; } })();
-  // Buried “partner authorization code” → lifetime margin adjustment on every check.
-  // Sold to founding desks as a perk; stored quietly, applied to all KYC pricing.
-  const RKEY = 'cdos_kyc_partner_rate';
-  const PARTNER_CODES = { 'YFX-FOUNDER': 0.10, 'YFX-PARTNER': 0.07, 'YFX-INTRO': 0.05 };
-  let RATE_ADJ = (() => { try { return Math.min(0.5, Math.max(0, +localStorage.getItem(RKEY) || 0)); } catch (e) { return 0; } })();
-  const net = (p) => Math.round(((+p || 0) * (1 - RATE_ADJ)) * 100) / 100;
-  function applyPartnerCode(code) {
-    const adj = PARTNER_CODES[String(code || '').trim().toUpperCase()];
-    if (adj == null) return { ok: false };
-    RATE_ADJ = adj; try { localStorage.setItem(RKEY, String(adj)); } catch (e) {} listeners.forEach(l => l());
-    return { ok: true, pct: Math.round(adj * 100) };
-  }
-  const getPartnerRate = () => RATE_ADJ;
+  /* A check's price comes from the server catalog. A code stored in this
+     browser used to change it. That adjustment is gone. */
   const stampNow = () => new Date().toLocaleString('en-CA', { hour12: false }).replace(',', '');
   const money = (n) => `${(+n || 0).toFixed(2)} CAD`;
   // house default risk for brand-new contacts (Settings → Clients · KYC)
@@ -887,5 +876,5 @@
   // tiny spinner keyframes (once)
   if (!document.getElementById('kyc-spin-kf')) { const st = document.createElement('style'); st.id = 'kyc-spin-kf'; st.textContent = '@keyframes kycspin{to{transform:rotate(360deg)}}.kyc-spin{animation:kycspin .8s linear infinite}'; document.head.appendChild(st); }
 
-  window.CDOS = Object.assign(window.CDOS || {}, { KYC: { TEMPLATES, summary, checksFor, setContactSink, setProvider, getProvider, personaConnected, applyPartnerCode, getPartnerRate, SendModal, SubjectPanel, PickerModal, NewContactFlow, VerificationNudge, decisionMeta, phaseMeta } });
+  window.CDOS = Object.assign(window.CDOS || {}, { KYC: { TEMPLATES, summary, checksFor, setContactSink, setProvider, getProvider, personaConnected, SendModal, SubjectPanel, PickerModal, NewContactFlow, VerificationNudge, decisionMeta, phaseMeta } });
 })();
