@@ -25,6 +25,7 @@ import { registerSignInPreviewRoutes } from "./routes/signin-preview.js";
 import { registerStagingFreshShopRoutes } from "./routes/staging-fresh-shop.js";
 import { registerStagingDayOneRoutes } from "./routes/staging-day-one.js";
 import { registerStaffRoutes } from "./routes/staff.js";
+import { registerAuditTrailRoutes } from "./routes/audit-trail.js";
 import { registerDeskRoutes } from "./routes/desk.js";
 import { registerTenantRoutes } from "./routes/tenant.js";
 import { registerTenantStateRoutes } from "./routes/tenantState.js";
@@ -343,6 +344,7 @@ export async function buildApp(
   registerWorkspaceRoutes(app, db);
   registerPinRoutes(app, db);
   registerStaffRoutes(app, db);
+  registerAuditTrailRoutes(app, db);
   registerDeskRoutes(app, db);
   registerTenantRoutes(app, db);
   registerTenantStateRoutes(app, db);

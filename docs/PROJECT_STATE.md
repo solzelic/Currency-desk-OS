@@ -1,3 +1,39 @@
+## The Audit Trail screen reads the server (8 December 2026)
+
+The Audit Trail window used to draw twelve sample rows dated 18 June and
+whatever the browser had noted since the page loaded. None of it came from the
+server. The server has written every sign-in, staff change, posted and reversed
+deal, till handover and policy change to `audit_events` and to the append-only
+`ledger_audit_events` all along, and no route a shop could reach read them back.
+
+`GET /api/audit-trail` now reads both as one list, newest first, 200 at a time,
+with a cursor for earlier entries. A new permission, `audit:view`, is held by
+supervisor, compliance officer, branch manager, administrator and auditor. It
+reads the branches the person is authorized for. An administrator also reads
+events that belong to the business and no branch. A teller does not hold it
+and reads only their own events. Nothing outside the caller's tenant and legal
+entity is ever selected. Rows about a client's file are read only by a role
+that may open a client's file.
+
+What is sent is a label in plain words, the person's name, and one short line.
+From `audit_events` that line is built from an allow-list of detail keys, so
+the email addresses, IP addresses and browser strings stored there are not
+sent. A deal is shown by the reference on its receipt. An actor who is not this
+business's staff is shown as CurrencyDesk support or System, never as an id.
+
+With a server, the screen shows the server's rows and nothing else. It says
+when it is loading, when there is nothing yet, and when the read failed, and a
+failed read shows no rows. A teller's window is marked "Your own activity".
+The sample rows remain only in the demo that runs with no server.
+
+Who holds `audit:view` is a first choice and is Sol's to confirm. Not done: an
+export, a server-side search (search and filters work on the rows loaded), and
+the notes the browser keeps for itself (tagging a deal, opening a report) are
+still not written to the server, so they no longer appear on this screen.
+
+Checked with `server/tests/audit-trail.test.ts` (PGlite),
+`server/tests/audit-trail.postgres.test.ts` (PostgreSQL 16) and
+`tests/e2e/audit-trail-seam.spec.ts`. Not yet checked on hosted staging.
 ## Server dependencies brought up to patched versions (8 December 2026)
 
 `npm audit --omit=dev` in `server/` reported ten advisories on staging. Four of
