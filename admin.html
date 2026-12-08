@@ -395,6 +395,56 @@ function SampleBox({ delivery, template, label }) {
   </div>);
 }
 
+/* Server failures, from GET /api/admin/errors. One row per distinct
+   failure with how often and when. Resolving one moves it to the bottom;
+   if it happens again the server brings it back. */
+function ErrorsPage() {
+  const [d, setD] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [note, setNote] = useState('');
+  const load = () => api('/api/admin/errors').then(r => setD(r.errors || [])).catch(() => setD({ error: true }));
+  useEffect(() => { load(); }, []);
+  if (!d) return <div style={{ padding: 20, color: 'var(--mute)', fontFamily: MONO }}>Loading…</div>;
+  if (d.error) return <div style={{ padding: 20, color: 'var(--red)' }}>Could not load this.</div>;
+  const resolve = (fp) => {
+    setBusy(fp); setNote('');
+    api('/api/admin/errors/' + encodeURIComponent(fp) + '/resolve', { method: 'POST' })
+      .then(load)
+      .catch(() => setNote('That could not be marked as resolved. It needs the security role.'))
+      .then(() => setBusy(null));
+  };
+  const live = d.filter(e => !e.resolvedAt);
+  const done = d.filter(e => e.resolvedAt);
+  const row = (e) => (<div key={e.fingerprint} data-error-row style={{ borderBottom: '1px solid var(--line2)' }}>
+    <button onClick={() => setOpen(open === e.fingerprint ? null : e.fingerprint)} aria-expanded={open === e.fingerprint}
+      style={{ display: 'flex', gap: 12, alignItems: 'center', width: '100%', textAlign: 'left', padding: '13px 16px', background: 'none', border: 'none', color: 'var(--text)', cursor: 'pointer' }}>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', fontWeight: 700, fontSize: 13.5, fontFamily: MONO, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.method ? e.method + ' ' : ''}{e.whereAt}</span>
+        <span style={{ display: 'block', fontSize: 12.5, color: 'var(--mute)', marginTop: 2 }}>{e.name}{e.sqlState ? ' · SQLSTATE ' + e.sqlState : ''}{e.status ? ' · sent ' + e.status : ''} · last {fmtWhen(e.lastSeen)}</span>
+      </span>
+      <Pill tone={e.resolvedAt ? 'mute' : e.count > 20 ? 'red' : 'amber'}>{e.count} {e.count === 1 ? 'time' : 'times'}</Pill>
+      <span style={{ color: 'var(--faint)', fontSize: 11 }}>{open === e.fingerprint ? '▲' : '▼'}</span>
+    </button>
+    {open === e.fingerprint && (<div style={{ padding: '0 16px 16px', fontSize: 12.5, lineHeight: 1.6 }}>
+      <div style={{ color: 'var(--mute)' }}>First seen {fmtWhen(e.firstSeen)}{e.lastCommit ? ' · last on commit ' + e.lastCommit : ''} · {e.kind}</div>
+      {e.frames.length
+        ? <pre style={{ fontFamily: MONO, fontSize: 12, margin: '10px 0', padding: 12, background: 'var(--bg)', border: '1px solid var(--line2)', borderRadius: 10, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{e.frames.join('\n')}</pre>
+        : <div style={{ margin: '10px 0', color: 'var(--faint)' }}>No stack was available for this one.</div>}
+      {!e.resolvedAt && <button onClick={() => resolve(e.fingerprint)} disabled={busy === e.fingerprint}
+        style={{ padding: '7px 13px', borderRadius: 9, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--text)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{busy === e.fingerprint ? 'Saving…' : 'Mark as resolved'}</button>}
+      {e.resolvedAt && <span style={{ color: 'var(--faint)' }}>Resolved {fmtWhen(e.resolvedAt)}. It comes back here if it happens again.</span>}
+    </div>)}
+  </div>);
+  return (<div style={{ display: 'grid', gap: 16 }}>
+    {note && <div role="alert" style={{ padding: '11px 14px', borderRadius: 10, fontSize: 13, color: 'var(--red)', border: '1px solid var(--line)' }}>{note}</div>}
+    <Card title={live.length ? 'Open' : 'Nothing open'} pad={0} testId="errors-open">
+      {live.length ? live.map(row) : <div style={{ padding: 20, color: 'var(--faint)', fontSize: 13 }}>No server failure is waiting to be looked at.</div>}
+    </Card>
+    {done.length > 0 && <Card title="Resolved" pad={0}>{done.map(row)}</Card>}
+  </div>);
+}
+
 function CommsPage() {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
@@ -576,6 +626,8 @@ const PAGES = [
     blurb: 'Notes from the contact page. Each one was promised a straight answer, usually the same day.' },
   { id: 'comms', label: 'Emails', title: 'Emails',
     blurb: 'Everything CurrencyDesk says to anybody — what goes out, what fires it, and whether it is really sending.' },
+  { id: 'errors', label: 'Errors', title: 'Errors',
+    blurb: 'Every server failure, counted. Each one shows where it is in the code. The error text and the request are not kept, because they can hold customer data.' },
   { id: 'activity', label: 'Activity', title: 'Activity',
     blurb: 'Every change anybody made, in order. Six years of it, because that is what the rulebook asks for.' },
 ];
@@ -2526,6 +2578,7 @@ function App() {
 
       {!route.id && tab === 'overview' && <OverviewPage ov={ov} health={health} counts={counts} />}
       {!route.id && tab === 'comms' && <CommsPage />}
+      {!route.id && tab === 'errors' && <ErrorsPage />}
       {!route.id && tab === 'billing' && <BillingPage />}
       {!route.id && tab === 'settings' && <SettingsPage />}
 

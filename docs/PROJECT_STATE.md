@@ -1,3 +1,43 @@
+## Server errors are kept, counted and emailed; a public status answer (8 December 2026)
+
+A request that failed with a 500 used to write one line to the host's log.
+Nobody was told and nothing counted how often it happened.
+
+Every request that ends in a 5xx is now one counted row in `server_errors`
+(migration 089), whether something was thrown or the 5xx was sent on purpose.
+A failure outside any request is recorded on the way down too, best effort.
+A row holds the error's class name, the SQLSTATE of a database failure, the
+route as it was registered, the method, the status, the places in our own code
+the stack passes through, first and last seen, and the commit. It never holds
+the error's message or the URL that was asked for, because both can hold
+customer data (`server/src/error-reason.ts` already forbids them in logs).
+Recording never throws and is not awaited, so it cannot fail or slow a request.
+
+The platform team is emailed once per distinct failure, then at most once an
+hour while it keeps happening, and at most six emails an hour whatever is
+failing. Recipients are `ERROR_ALERT_EMAILS`, or `PLATFORM_ADMIN_EMAILS` on the
+live service when that is unset. Staging sends none unless `ERROR_ALERT_EMAILS`
+is set. The alert goes out even when the row could not be saved.
+
+The admin panel has an Errors page: open and resolved failures, how often,
+where in the code, and Mark as resolved (needs `security:manage`, audited). A
+resolved failure comes back if it happens again. Overview's health list has a
+Server errors line for the last 24 hours.
+
+`GET /api/status` is public and answers `api`, `database` and `rates` as `up`,
+`down`, `stale` or `unknown`. It does not read the database, because a probe
+that reads every few minutes would keep Neon awake. It reports what the process
+has already seen. The cost: with nobody using the desk, a database that stopped
+reads as up until the next person tries. It says nothing about the build.
+
+Not done: no error is captured from the browser, no slow-request or
+memory measure, no paging by text message, and the per-job timers (market pull,
+sanctions fetch, site domains) do not report their own failures here yet.
+`ERROR_ALERT_EMAILS` is not set anywhere. Not yet checked on hosted staging.
+
+Checked with `server/tests/monitoring.test.ts`, `tests/e2e/admin-errors.spec.ts`
+and the migration suite on PostgreSQL 16.
+
 ## Settings sign-in setup (26 November 2026)
 
 Settings now asks for fresh server confirmation before connecting or removing
