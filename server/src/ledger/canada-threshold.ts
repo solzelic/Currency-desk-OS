@@ -19,10 +19,8 @@
 
    If the Bank of Canada rate for this currency is unavailable or stale, the shop's board mid is used. If the Bank of Canada no longer publishes this currency, the shop's board mid is used, as the ordinary course rate.
 
-   That sentence is option A, the default in rates/boc-policy.ts.
-   The other reading (keep the last Bank of Canada rate, and use the
-   higher figure only for identification and review) is the same
-   function with LATE_BOC_POLICY set to "higher_for_id".
+   That is the owner's rule. A failed or late pull uses the board mid,
+   not the higher of the two rates. LATE_BOC_POLICY is set to "board".
 
    Money is Decimal. A float never enters this file.
    ============================================================ */
@@ -274,7 +272,7 @@ export async function canadaExchangeLines(
   const recorded = fromCode !== home ? incoming : outgoing;
   const eitherMissing = incoming.overEveryLine || outgoing.overEveryLine;
   const idHome = eitherMissing ? OVER_EVERY_LINE : higher(incoming.idHome, outgoing.idHome);
-  const cashInHome = fromCode === home ? incoming.home : incoming.home;
+  const cashInHome = incoming.home;
   const line = deal.reportLine && deal.reportLine.gt(0) ? deal.reportLine : null;
   const review = Boolean(
     recorded.bocInEffect && line && recorded.boardHome && recorded.bocHome

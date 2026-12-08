@@ -68,13 +68,14 @@ cash received.
 
 Large cash, s.30 and s.126, filed within 15 calendar days, s.132(3).
 Cash the desk received. The 24-hour total is one static day on the
-branch clock, from midnight to the next midnight, including one
-already at CAD 10,000. It does not cover the CAD 3,000 identification
-line, which is this deal alone. A receipt from the previous calendar
-day is a different window. The axes are conducted by, on behalf of,
-and for the benefit of. They are not added together. The same set of
-transactions on two axes is one report. A partial overlap is two
-reports.
+legal entity's clock, from local midnight to the next local midnight,
+including on a daylight-saving day. Every branch of the entity uses
+that one clock. It does not cover the CAD 3,000 identification line,
+which is this deal alone, and identification uses the higher leg. A
+receipt from the previous calendar day is a different window. The axes
+are conducted by, on behalf of, and for the benefit of. They are not
+added together. The same set of transactions on two axes is one
+report. A partial overlap is two reports.
 
 A later reversal does not take that cash back out. The reversal is
 cash paid out and is not a receipt. The exception is a reversal whose
@@ -146,12 +147,13 @@ These are not implemented. The pack does not pretend they are.
   FINTRAC also drops statutory holidays. There is no holiday
   calendar in the pack.
 - A stored start time (`settings.aggWindowStart`) is not applied
-  and is not rewritten. The identity gate uses the branch's static
-  day (`staticWindow` in `server/src/ledger/canada-rules.ts`):
-  midnight to the next midnight on `branches.timezone`,
-  America/Toronto when the branch has none. A receipt from the
-  previous calendar day does not count. The 3,000 line does not
-  use that window.
+  and is not rewritten. The identity gate uses one static day for
+  the legal entity (`staticWindow` in `server/src/ledger/canada-rules.ts`):
+  local midnight to the next local midnight, so a daylight-saving
+  day is 23 or 25 hours. The clock is the entity's earliest branch,
+  not the branch that is posting. A receipt from the previous
+  calendar day does not count. The 3,000 line does not use that
+  window.
 - Other fields s.36 asks for on a ticket (telephone, the rate, an
   account number) are not stored. The four fields the survey named
   are the ones this pack requires.

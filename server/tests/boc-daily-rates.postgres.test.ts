@@ -88,7 +88,10 @@ postgres("the Bank of Canada daily rate", () => {
   it("a failed pull is reported, not thrown, and stores nothing", async () => {
     const failed = await syncBocDailyRates(pool, async () => { throw new Error("valet is down"); });
     expect(failed).toMatchObject({ ok: false });
-    expect(failed.detail).toContain("valet is down");
+    expect(failed.detail).toBe("pull_failed");
+    expect(failed.alert).toBe(true);
+    const again = await syncBocDailyRates(pool, async () => { throw new Error("valet is down"); });
+    expect(again.alert).toBe(false);
     expect((await pool.query("SELECT count(*)::int AS n FROM boc_daily_rates")).rows[0].n).toBe(0);
   });
 
@@ -202,5 +205,24 @@ postgres("the Bank of Canada daily rate", () => {
     const resumed = await readAt("RUB", new Date("2026-12-08T22:00:00.000Z"));
     expect(resumed!.status).toBe("rate");
     expect(resumed!.rate!.toFixed(2)).toBe("0.02");
+  });
+
+  it("fails the whole pull on a bad date, an exponent, or a rate that jumps more than 25 percent", async () => {
+    expect(() => parseValetDaily({ observations: [{ d: "2026-02-31", FXUSDCAD: { v: "1.2000" } }] })).toThrow("pull_failed");
+    expect(() => parseValetDaily({ observations: [{ d: "2026-11-05", FXUSDCAD: { v: "1.2e1" } }] }, "2026-12-08")).toThrow("pull_failed");
+    expect(() => parseValetDaily({ observations: [{ d: "2099-01-01", FXUSDCAD: { v: "1.2000" } }] }, "2026-12-08")).toThrow("pull_failed");
+    const day = "2026-11-05";
+    await pool.query("INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES ($1,'USD',1.0000)", [day]);
+    const jumped = await syncBocDailyRates(pool, async () => ({
+      fetchedAt: new Date("2026-11-05T22:00:00.000Z"),
+      rows: [{ rateDate: day, currency: "USD", cadPerUnit: "1.3000" }],
+    }));
+    expect(jumped).toMatchObject({ ok: false, stored: 0, detail: "pull_failed" });
+    expect((await pool.query("SELECT cad_per_unit::text AS r FROM boc_daily_rates WHERE currency='USD'")).rows[0].r).toBe("1.000000000000");
+    const held = await syncBocDailyRates(pool, async () => ({
+      fetchedAt: new Date("2026-11-05T22:00:00.000Z"),
+      rows: [{ rateDate: day, currency: "USD", cadPerUnit: "1.2500" }],
+    }));
+    expect(held.ok).toBe(true);
   });
 });

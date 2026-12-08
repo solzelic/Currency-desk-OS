@@ -167,17 +167,16 @@ export async function listenServer(app: FastifyInstance, db: Db, pool: import("p
   } else {
     noteRatesOff();
   }
-  /* The Bank of Canada's daily rate (CD-146). Live stays on the
-     market-rate switch. Staging pulls even when that switch is off.
+  /* The Bank of Canada's daily rate (CD-146). Off on live unless
+     BOC_SYNC is exactly "on". Staging (STAGING exactly "1") runs it.
      Boot, every six hours, and once a day at 17:00 Toronto. */
   if (bocSyncEnabled()) {
     const ledger = ledgerPoolFor(app);
     if (ledger) {
       startBocSync(ledger, BOC_SYNC_MS, fetchBocDailyRates, {
         onPull: (result) => {
-          noteBoc({ at: Date.now(), ok: result.ok, newestDate: result.newestDate });
-          if (!result.ok) void notifyBocFeed(db, { kind: "failed", detail: result.detail });
-          else if (result.dateGap) void notifyBocFeed(db, { kind: "date_gap", detail: result.detail });
+          noteBoc(result.ok && !result.dateGap);
+          if (result.alert) void notifyBocFeed(db, result.ok ? "date_gap" : "failed");
         },
       });
     }

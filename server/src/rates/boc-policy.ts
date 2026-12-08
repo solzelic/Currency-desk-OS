@@ -1,18 +1,13 @@
 /* What a late Bank of Canada rate contributes (CD-146, #631).
 
-   OPEN, waiting on the owner. Two readings, one function.
-   (A) "board" — the shop's board mid, flagged. Compliance's reading.
-       Compliance says the owner told them this directly.
-   (B) "higher_for_id" — keep the last Bank of Canada rate for the
-       value, and use the higher of the two only for the identification
-       prompt and the review flag. The CEO's reading.
-
-   The default is (A). Switching is this one constant. */
+   The owner's rule is the board mid. A failed or late pull uses that
+   rate for the lines and flags it. The other reading is still in this
+   function so a later change is one constant. */
 import Decimal from "decimal.js";
 
 export type LateBocPolicy = "board" | "higher_for_id";
 
-/** Option A until the owner answers. */
+/** The owner's rule: the shop's board mid. */
 export const LATE_BOC_POLICY: LateBocPolicy = "board";
 
 export type LateBocInput = {

@@ -10,7 +10,7 @@ import {
 } from "../src/rates/boc-calendar.js";
 import { applyLateBocPolicy, LATE_BOC_POLICY } from "../src/rates/boc-policy.js";
 import { decideCanadaThreshold, virtualCurrencyLine } from "../src/ledger/canada-threshold.js";
-import { bocSyncEnabled, startBocTimers } from "../src/rates/boc.js";
+import { bocSyncEnabled, fetchBocDailyRates, startBocTimers } from "../src/rates/boc.js";
 
 const d = (v: string) => new Decimal(v);
 
@@ -96,11 +96,40 @@ describe("the late-rate choice", () => {
 describe("the pull", () => {
   afterEach(() => { vi.useRealTimers(); });
 
-  it("runs on staging when the market switch is off, and not on live", () => {
+  it("stays off on live and runs only for staging or an explicit on", () => {
+    expect(bocSyncEnabled({})).toBe(false);
+    expect(bocSyncEnabled({ RATES_SYNC: "on" })).toBe(false);
+    expect(bocSyncEnabled({ BOC_SYNC: "off" })).toBe(false);
+    expect(bocSyncEnabled({ STAGING: "1" })).toBe(true);
     expect(bocSyncEnabled({ STAGING: "1", RATES_SYNC: "off" })).toBe(true);
-    expect(bocSyncEnabled({ RATES_SYNC: "off" })).toBe(false);
-    expect(bocSyncEnabled({})).toBe(true);
-    expect(bocSyncEnabled({ STAGING: "1", BOC_SYNC: "off" })).toBe(false);
+    expect(bocSyncEnabled({ BOC_SYNC: "on" })).toBe(true);
+  });
+
+  it("does not follow a redirect and reads a capped body", async () => {
+    const seen: Array<RequestInit | undefined> = [];
+    const payload = new TextEncoder().encode(JSON.stringify({ observations: [{ d: "2026-11-05", FXUSDCAD: { v: "1.2000" } }] }));
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      seen.push(init);
+      let sent = false;
+      return {
+        ok: true,
+        body: {
+          getReader: () => ({
+            read: async () => (sent ? { done: true, value: undefined } : (sent = true, { done: false, value: payload })),
+            releaseLock: () => undefined,
+            cancel: async () => undefined,
+          }),
+        },
+      };
+    });
+    try {
+      const pull = await fetchBocDailyRates();
+      expect(seen[0]?.redirect).toBe("error");
+      expect(seen[0]?.signal).toBeTruthy();
+      expect(pull.rows).toEqual([{ rateDate: "2026-11-05", currency: "USD", cadPerUnit: "1.2000" }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("pulls at boot and again at the daily hour", async () => {

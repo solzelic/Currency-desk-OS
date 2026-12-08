@@ -29,7 +29,7 @@
 import { createRequire } from "node:module";
 import Decimal from "decimal.js";
 import type pg from "pg";
-import { branchZone } from "./branch-zone.js";
+import { entityZone } from "./branch-zone.js";
 import { idKindForDeal } from "./compliance-gate.js";
 import type { JurisdictionPack } from "./jurisdiction.js";
 
@@ -251,16 +251,19 @@ async function largeCashRule(
   };
 }
 
-/* Midnight in the branch's zone, then 24 elapsed hours. This is the
-   large-cash window: one static day, so a receipt belongs to one
-   window. It is not applied to the 3,000 identification line, which
-   is this deal alone. A rolling look-back is not the report window. */
+/* One static day on the legal entity's clock, from local midnight to
+   the next local midnight. Adding 24 hours is wrong on a daylight-saving
+   day, so the end is the following midnight in that zone. It is not
+   applied to the 3,000 identification line. */
 export function staticWindow(
   at: Date,
   timeZone: string,
 ): { start: Date; end: Date } {
   const start = zonedMidnight(at, timeZone);
-  return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
+  /* 36 hours after a local midnight is always the next calendar day's
+     afternoon, whether that day has 23, 24, or 25 hours. */
+  const end = zonedMidnight(new Date(start.getTime() + 36 * 60 * 60 * 1000), timeZone);
+  return { start, end };
 }
 
 function zoneOffsetMs(at: Date, timeZone: string): number {
@@ -436,7 +439,7 @@ export async function countryIdentification(
         );
         const trigger =
           deskReport && deskReport.lt(rule.trigger) ? deskReport : rule.trigger;
-        const window = staticWindow(args.deal.at ?? new Date(), await branchZone(client, args.branchId));
+        const window = staticWindow(args.deal.at ?? new Date(), await entityZone(client, args.legalEntityId));
         if (!window) return { split: true, refusal: ID_BLOCKED };
         const keys: Partial<Record<Axis, string | null>> = {
           conductor: args.deal.customerId?.trim() || null,

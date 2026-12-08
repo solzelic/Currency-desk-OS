@@ -358,7 +358,7 @@ export async function buildApp(
      body says what is wrong. */
   app.get("/api/status", async (_req, reply) => {
     const now = publicStatus();
-    return reply.send({ ok: now.ok, service: "currencydesk-server", components: now.components, boc: now.boc });
+    return reply.send({ ok: now.ok, service: "currencydesk-server", components: now.components });
   });
   registerSignInPreviewRoutes(app);
   registerAuthRoutes(app, db);

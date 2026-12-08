@@ -35,3 +35,29 @@ export async function branchZone(
   }
   return "America/Toronto";
 }
+
+/* One clock for the whole legal entity. The branch that is posting
+   does not choose it. Every branch of the entity uses the timezone
+   of the entity's earliest branch. */
+export async function entityZone(
+  client: pg.PoolClient,
+  legalEntityId: string,
+): Promise<string> {
+  await client.query("SAVEPOINT entity_zone");
+  try {
+    const found = await client.query(
+      `SELECT timezone FROM branches
+        WHERE legal_entity_id = $1 AND btrim(COALESCE(timezone, '')) <> ''
+        ORDER BY id
+        LIMIT 1`,
+      [legalEntityId],
+    );
+    await client.query("RELEASE SAVEPOINT entity_zone");
+    const stored = String(found.rows[0]?.timezone ?? "").trim();
+    if (stored) return stored;
+  } catch (error) {
+    await client.query("ROLLBACK TO SAVEPOINT entity_zone");
+    if ((error as { code?: string }).code !== "42P01") throw error;
+  }
+  return "America/Toronto";
+}

@@ -154,14 +154,14 @@ group("who is told", () => {
     expect(alertRecipients({ ERROR_ALERT_EMAILS: "", PLATFORM_ADMIN_EMAILS: "c@z.ca" })).toEqual([]);
   });
 
-  it("emails the desk when the Bank of Canada pull fails or the newest date is 6 days old", async () => {
+  it("emails the desk that the board mid is used, and does not copy the feed", async () => {
     process.env.ERROR_ALERT_EMAILS = "ops@currencydesk.example";
-    expect(await notifyBocFeed(handle.db, { kind: "failed", detail: "Bank of Canada Valet HTTP 503" })).toBe(true);
-    expect(await notifyBocFeed(handle.db, { kind: "date_gap", detail: "newest 2026-12-01" })).toBe(true);
+    expect(await notifyBocFeed(handle.db, "failed")).toBe(true);
+    expect(await notifyBocFeed(handle.db, "date_gap")).toBe(true);
     const mails = logged.filter((l) => l.includes("[email simulated]") && l.includes("ops@currencydesk.example"));
-    expect(mails.some((l) => l.includes("rate pull failed"))).toBe(true);
-    expect(mails.some((l) => l.includes("6 days old"))).toBe(true);
-    expect(mails.join("\n")).not.toMatch(/postgres:|password|secret/i);
+    expect(mails.some((l) => l.includes("pull failed") && l.includes("board mid"))).toBe(true);
+    expect(mails.some((l) => l.includes("6 or more days old") && l.includes("board mid"))).toBe(true);
+    expect(mails.join("\n")).not.toMatch(/HTTP|postgres:|password|secret/i);
   });
 
   it("writes an alert from the class, the place and the count", () => {
@@ -206,14 +206,15 @@ group("GET /api/status", () => {
     const res = await app.inject({ method: "GET", url: "/api/status" });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(Object.keys(body).sort()).toEqual(["boc", "components", "ok", "service"]);
-    expect(body.boc).toEqual({ lastPulled: null, newestDate: null, ok: null });
-    expect(Object.keys(body.components).sort()).toEqual(["api", "database", "rates"]);
+    expect(Object.keys(body).sort()).toEqual(["components", "ok", "service"]);
+    expect(Object.keys(body.components).sort()).toEqual(["api", "boc", "database", "rates"]);
+    expect(body.components.boc).toBe("stale");
+    expect(res.body).not.toMatch(/lastPulled|newestDate/);
     expect(res.body).not.toMatch(/commit|migration|version/i);
   });
 
   it("knows nothing until something has happened, then follows what it saw", async () => {
-    expect((await app.inject({ method: "GET", url: "/api/status" })).json().components).toEqual({ api: "up", database: "unknown", rates: "unknown" });
+    expect((await app.inject({ method: "GET", url: "/api/status" })).json().components).toEqual({ api: "up", database: "unknown", rates: "unknown", boc: "stale" });
     const cookies = await login("m.costa");
     await app.inject({ method: "GET", url: "/api/auth/me", cookies });
     expect((await app.inject({ method: "GET", url: "/api/status" })).json().components.database).toBe("up");

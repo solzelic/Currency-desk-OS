@@ -40,25 +40,28 @@ What is true now, on a desk with a Canadian pack and a dollar book:
 
 If the Bank of Canada rate for this currency is unavailable or stale, the shop's board mid is used. If the Bank of Canada no longer publishes this currency, the shop's board mid is used, as the ordinary course rate.
 
-That is option A, the default in `server/src/rates/boc-policy.ts`. The other
-reading keeps the last Bank of Canada rate for the value and uses the higher
-of the two only for the identification prompt and the review flag. Switching
-is the one constant `LATE_BOC_POLICY`. The owner has not answered which of
-the two stands. A weekend or a holiday is not stale: stale starts at 6
-calendar days, and the Christmas gap from 24 to 29 December 2026 is 5.
+That is the owner's rule. A failed pull or a rate 6 or more calendar days
+old uses the board mid and is flagged. It is not the higher of the two
+rates. `LATE_BOC_POLICY` in `server/src/rates/boc-policy.ts` is the one
+constant, set to `board`. A weekend or a holiday is not stale. The
+Christmas gap from 24 to 29 December 2026 is 5 days.
 
-The large-cash total uses the branch's static day, midnight to the next
-midnight, not a rolling 24 hours, and not the 3,000 line. When a Bank of
-Canada rate is in effect and only the board value crosses the report line,
-the deal is flagged for review and the report follows the Bank's value.
+The large-cash total uses one clock for the whole legal entity, from local
+midnight to the next local midnight, including on a daylight-saving day.
+It is not each branch's own clock, and it is not the 3,000 line. When a
+Bank of Canada rate is in effect and only the board value crosses the
+report line, the deal is flagged for review and the report follows the
+Bank's value. The Bank's home figure stored beside the deal is not read
+by a report or by the accounts. Those read `cash_in_home`.
 
-The pull runs at boot, every six hours, and daily at 17:00 Toronto.
-`recent=20`. Live still follows the `RATES_SYNC` switch. Staging pulls even
-when that switch is off. `GET /api/admin/health` shows the last pull and the
-newest Bank of Canada date. `GET /api/status` repeats those two from memory,
-with no database read and no secret. A failed pull, or a newest date 6 or
-more days old, emails `ERROR_ALERT_EMAILS` or else `PLATFORM_ADMIN_EMAILS`,
-on staging as well as live.
+The pull runs at boot, every six hours, and daily at 17:00 Toronto, and
+only when `STAGING` is exactly `1` or `BOC_SYNC` is exactly `on`. Live
+leaves both unset, so live does not pull. `recent=20`. `GET /api/admin/health`
+shows the last pull and the newest Bank of Canada date. `GET /api/status`
+keeps `ok`, `service`, and `components`, and `components.boc` is `ok` or
+`stale` with no timestamp. A failed pull, or a newest date 6 or more days
+old, emails `ERROR_ALERT_EMAILS` or else `PLATFORM_ADMIN_EMAILS` once per
+change of that state. The note says the board mid is used.
 
 Not done: the form's own 24-hour hint still values earlier rows from the board
 when a row carries no server figure; the server's check is the one that binds.

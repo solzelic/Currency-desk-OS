@@ -257,7 +257,7 @@ postgres("Canadian lines at the Bank of Canada rate", () => {
     expect(new Decimal(String(row.cash_in_home)).toFixed(2)).toBe("500.00");
     expect(row.t_source).toBeNull();
     expect(row.t_stale).toBeNull();
-    // the foreign currency paid out is still valued, and kept beside the dollars
+    // identification uses the higher leg, and that rate is kept beside the dollars
     expect(row.boc_rate).not.toBeNull();
   });
 
