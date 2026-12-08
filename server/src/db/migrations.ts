@@ -129,9 +129,11 @@ export const migrations: readonly Migration[] = [
   ["086_idv_counter_scan", "src/db/migrations/086_idv_counter_scan.sql"],
   /* 088 stores the face-match statement version. 087 is the remote pre-verify method. */
   ["088_idv_face_match_version", "src/db/migrations/088_idv_face_match_version.sql"],
+  /* 089 keeps server errors: one counted row per distinct failure, with no message and no URL. */
+  ["089_server_errors", "src/db/migrations/089_server_errors.sql"],
   /* 090 keeps the Bank of Canada's daily rate by date. 091 freezes it on a deal:
      the bank's date, the stale flag, and the sources a Canadian line can name.
-     089 is the server error table, on its own branch. */
+     The bank's rate is the compliance rate, not the price. */
   ["090_boc_daily_rates", "src/db/migrations/090_boc_daily_rates.sql"],
   ["091_canada_threshold_rate", "src/db/migrations/091_canada_threshold_rate.sql"],
 ] as const;

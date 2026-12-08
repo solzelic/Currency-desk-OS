@@ -22,6 +22,8 @@ import { ratesSyncIntervalMs, warnRatesSyncMinutes } from "./rates/sync-interval
 import { startRatesSync } from "./rates/sync-schedule.js";
 import { BOC_SYNC_MS, startBocSync } from "./rates/boc.js";
 import { ledgerPoolFor } from "./ledger/routes.js";
+import { noteRatesOff } from "./monitoring/signals.js";
+import { recordServerError } from "./monitoring/errors.js";
 import { startSanctionsFetch } from "./screening/fetch.js";
 import { siteDomainRefreshIntervalMs, startSiteDomainRefresh } from "./sites.js";
 import { applyResetStaffPassword } from "./auth/break-glass.js";
@@ -161,6 +163,8 @@ export async function listenServer(app: FastifyInstance, db: Db, pool: import("p
   if (process.env.RATES_SYNC !== "off") {
     warnRatesSyncMinutes(process.env.RATES_SYNC_MINUTES);
     startRatesSync(db, DEMO.branchId, ratesSyncIntervalMs(process.env.RATES_SYNC_MINUTES));
+  } else {
+    noteRatesOff();
   }
   /* The Bank of Canada's daily rate (CD-146), on the same switch: the
      compliance rate for the dollar lines, pulled four times a day and
@@ -169,6 +173,13 @@ export async function listenServer(app: FastifyInstance, db: Db, pool: import("p
     const ledger = ledgerPoolFor(app);
     if (ledger) startBocSync(ledger, BOC_SYNC_MS);
   }
+  /* A failure outside any request: a timer, a background pull, a promise
+     nobody awaited. The monitor is told and changes nothing: the process
+     still ends the way Node ends it. The save is best effort, because the
+     process may be gone before it lands. */
+  process.on("uncaughtExceptionMonitor", (error, origin) => {
+    void recordServerError(db, { kind: "process", where: origin, error });
+  });
   /* Daily official-list fetch. A failure keeps the last good list.
      SCREENING_FETCH=off is the test harness. Production leaves it unset. */
   if (process.env.SCREENING_FETCH !== "off") {

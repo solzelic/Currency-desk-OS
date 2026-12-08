@@ -861,6 +861,22 @@ CREATE TABLE IF NOT EXISTS idv_shop_config (
     )
   )
 );
+CREATE TABLE IF NOT EXISTS server_errors (
+  fingerprint text PRIMARY KEY,
+  kind text NOT NULL,
+  name text NOT NULL,
+  sql_state text,
+  where_at text NOT NULL,
+  method text,
+  status integer,
+  frames jsonb NOT NULL DEFAULT '[]',
+  count integer NOT NULL DEFAULT 1,
+  first_seen timestamptz NOT NULL DEFAULT now(),
+  last_seen timestamptz NOT NULL DEFAULT now(),
+  last_commit text,
+  resolved_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS server_errors_last_seen_idx ON server_errors(last_seen);
 `;
 
 /** App schema plus ledger migrations, on the connection string the caller passes.

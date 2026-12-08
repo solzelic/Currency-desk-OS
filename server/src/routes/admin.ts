@@ -26,6 +26,7 @@ import { clearPinAttempts, generatePin, hashPin, pinLockedUntil } from "./pin.js
 import { forgetClaimedCount, isStagingDoorEnquiry } from "./early-access.js";
 import { makeReference } from "./enquiries.js";
 import { audit } from "../audit.js";
+import { listServerErrors, resolveServerError } from "../monitoring/errors.js";
 import { reissueSignupId } from "../onboarding/reissue-id.js";
 import { idTail } from "../onboarding/cd-id-door.js";
 import { ensureDefaultChequeSchedule } from "../state/default-cheque-schedule.js";
@@ -1156,6 +1157,23 @@ export function registerAdminRoutes(app: FastifyInstance, db: Db) {
     }
     const found = await loadDeep(deployedCommit());
     return reply.code(found.status).send(found.body);
+  });
+
+  /* ---- what has failed ---------------------------------------------------
+     Every distinct server failure, counted, newest first, with the ones
+     already dealt with at the bottom. Marking one resolved hides it from
+     the health check; if it happens again it comes back by itself. */
+  app.get<{ Querystring: { limit?: string } }>("/api/admin/errors", async (req, reply) => {
+    if (!(await gate(req, reply))) return;
+    return { errors: await listServerErrors(db, Number(req.query.limit) || 100) };
+  });
+  app.post<{ Params: { fingerprint: string } }>("/api/admin/errors/:fingerprint/resolve", async (req, reply) => {
+    const who = await gate(req, reply, "security:manage");
+    if (!who) return;
+    const done = await resolveServerError(db, req.params.fingerprint);
+    if (!done) return reply.code(404).send({ error: "not_found" });
+    await audit(db, { tenantId: PLATFORM_TENANT, legalEntityId: "-", branchId: "-", actorId: who.id, action: "platform.error_resolved", detail: { key: req.params.fingerprint } });
+    return { ok: true };
   });
 
   /* ---- is anything broken right now -------------------------------------

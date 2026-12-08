@@ -5348,10 +5348,62 @@ if (typeof window !== "undefined") {
   /* ---- TILL & CASH DRAWER lives in cdos-till.jsx (Day Close folded in) ---- */
 
   /* ---- AUDIT TRAIL — searchable, day-grouped, append-only, with a 24h scrubber ---- */
+  /* One server event as the row this screen draws. The day and time are
+     the branch's, not the browser's, through the desk's own time helper. */
+  function auditRowFromServer(event, zone) {
+    return {
+      id: event.id,
+      ts: window.CDOS.deskStamp(new Date(event.at), '24h', zone),
+      user: event.actor,
+      action: event.label,
+      detail: event.detail || ''
+    };
+  }
   function Audit({
     audit,
-    settings
+    settings,
+    serverBacked
   }) {
+    /* With a server, the trail on screen is the server's and nothing else.
+       What the browser noted for itself is not a record and is not shown. */
+    const [srv, setSrv] = useState({
+      state: serverBacked ? 'loading' : 'off',
+      rows: [],
+      next: null,
+      scope: ''
+    });
+    const loadTrail = before => {
+      const Backend = window.CDOS.Backend;
+      if (!serverBacked || !Backend || !Backend.request) return;
+      const zone = window.CDOS.branchZone && window.CDOS.branchZone() || undefined;
+      setSrv(cur => ({
+        ...cur,
+        state: before ? 'more' : 'loading'
+      }));
+      Backend.request('/api/audit-trail?limit=200' + (before ? '&before=' + encodeURIComponent(before) : '')).then(body => {
+        const page = (body.events || []).map(e => auditRowFromServer(e, zone));
+        setSrv(cur => ({
+          state: 'ready',
+          rows: before ? cur.rows.concat(page) : page,
+          next: body.nextBefore || null,
+          scope: body.scope || ''
+        }));
+      })
+      /* A first page that fails leaves nothing on screen: an old list under
+         a failed refresh would read as the current record. */.catch(() => setSrv(cur => before ? {
+        ...cur,
+        state: 'error-more'
+      } : {
+        state: 'error',
+        rows: [],
+        next: null,
+        scope: ''
+      }));
+    };
+    useEffect(() => {
+      loadTrail(null);
+    }, [serverBacked]);
+    if (serverBacked) audit = srv.rows;
     const [q, setQ] = useState('');
     const [actionF, setActionF] = useState('all');
     const [staffF, setStaffF] = useState('all');
@@ -5624,6 +5676,28 @@ if (typeof window !== "undefined") {
         color: CD.mute
       }
     }, filtered.length, " ", filtered.length === 1 ? 'entry' : 'entries', " \xB7 ", groups.length, " ", groups.length === 1 ? 'day' : 'days', q || actionF !== 'all' || staffF !== 'all' ? ' · filtered' : ''), /*#__PURE__*/React.createElement("span", {
+      className: "inline-flex items-center gap-2"
+    }, serverBacked && srv.scope === 'own' && /*#__PURE__*/React.createElement("span", {
+      className: "text-[10px] px-2 py-0.5",
+      "data-audit-scope": "own",
+      style: {
+        color: CD.mute,
+        background: CD.lineSoft,
+        borderRadius: 999
+      }
+    }, "Your own activity"), serverBacked && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-audit-refresh": true,
+      onClick: () => loadTrail(null),
+      disabled: srv.state === 'loading',
+      className: "text-[11px] px-2 py-0.5",
+      style: {
+        color: CD.ink,
+        border: `1px solid ${CD.line}`,
+        borderRadius: 999,
+        background: CD.paper
+      }
+    }, srv.state === 'loading' ? 'Loading' : 'Refresh'), /*#__PURE__*/React.createElement("span", {
       className: "inline-flex items-center gap-1 text-[10px] px-2 py-0.5",
       style: {
         color: CD.mute,
@@ -5635,7 +5709,7 @@ if (typeof window !== "undefined") {
       n: "lock",
       s: 10,
       c: CD.mute
-    }), " APPEND-ONLY")), /*#__PURE__*/React.createElement("div", {
+    }), " APPEND-ONLY"))), /*#__PURE__*/React.createElement("div", {
       ref: scroller,
       className: "flex-1 overflow-auto"
     }, groups.length ? groups.map(([date, list]) => /*#__PURE__*/React.createElement("div", {
@@ -5664,6 +5738,7 @@ if (typeof window !== "undefined") {
       const on = nearestI === a.i;
       return /*#__PURE__*/React.createElement("div", {
         key: a.i,
+        "data-audit-row": true,
         ref: el => {
           if (el) rowRefs.current[a.i] = el;
         },
@@ -5715,7 +5790,38 @@ if (typeof window !== "undefined") {
           color: CD.mute
         }
       }, a.detail)));
-    }))) : /*#__PURE__*/React.createElement("div", {
+    }))) : serverBacked && srv.state === 'loading' ? /*#__PURE__*/React.createElement("div", {
+      className: "text-center py-16 text-[13px]",
+      "data-audit-state": "loading",
+      style: {
+        color: CD.faint
+      }
+    }, "Loading the audit trail.") : serverBacked && srv.state === 'error' ? /*#__PURE__*/React.createElement("div", {
+      className: "text-center py-16",
+      "data-audit-state": "error",
+      role: "alert",
+      style: {
+        color: CD.mute
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "text-[13px]"
+    }, "The audit trail could not be loaded. Nothing is shown rather than part of it."), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => loadTrail(null),
+      className: "mt-3 text-[12px] px-3 py-1.5",
+      style: {
+        border: `1px solid ${CD.line}`,
+        borderRadius: 8,
+        color: CD.ink,
+        background: CD.paper
+      }
+    }, "Try again")) : serverBacked && !audit.length ? /*#__PURE__*/React.createElement("div", {
+      className: "text-center py-16 text-[13px]",
+      "data-audit-state": "empty",
+      style: {
+        color: CD.faint
+      }
+    }, "Nothing has been recorded yet.") : /*#__PURE__*/React.createElement("div", {
       className: "text-center py-16",
       style: {
         color: CD.faint
@@ -5726,7 +5832,33 @@ if (typeof window !== "undefined") {
       c: CD.faint
     }), /*#__PURE__*/React.createElement("div", {
       className: "mt-2 text-[13px]"
-    }, "No entries match your search.")))));
+    }, "No entries match your search.")), serverBacked && (srv.state === 'ready' || srv.state === 'more') && srv.next && /*#__PURE__*/React.createElement("div", {
+      className: "text-center py-4"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-audit-more": true,
+      onClick: () => loadTrail(srv.next),
+      disabled: srv.state === 'more',
+      className: "text-[12px] px-3 py-1.5",
+      style: {
+        border: `1px solid ${CD.line}`,
+        borderRadius: 8,
+        color: CD.ink,
+        background: CD.paper
+      }
+    }, srv.state === 'more' ? 'Loading' : 'Show earlier entries')), serverBacked && srv.state === 'error-more' && /*#__PURE__*/React.createElement("div", {
+      className: "text-center py-3 text-[12px]",
+      role: "alert",
+      style: {
+        color: CD.flag
+      }
+    }, "Earlier entries could not be loaded. ", /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => loadTrail(srv.next),
+      style: {
+        textDecoration: 'underline'
+      }
+    }, "Try again")))));
   }
 
   /* ---- SETTINGS lives in cdos-settings.jsx (full MSB configuration) ---- */
@@ -82565,7 +82697,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         case 'audit':
           return /*#__PURE__*/React.createElement(Audit, {
             audit: audit,
-            settings: settings
+            settings: settings,
+            serverBacked: !!srvUser
           });
         case 'settings':
           return /*#__PURE__*/React.createElement(SettingsView, {
