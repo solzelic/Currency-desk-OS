@@ -887,6 +887,24 @@ button { font-family: inherit; }
 .win-rz-w { top: 8px; left: -3px; width: 8px; bottom: 8px; cursor: ew-resize; }
 .win-rz-s { left: 8px; right: 8px; bottom: -3px; height: 8px; cursor: ns-resize; }
 .win-rz-sw { left: -4px; bottom: -4px; width: 18px; height: 18px; cursor: nesw-resize; z-index: 6; }
+/* top edge and top corners. They sit inside the window: its overflow is hidden. */
+.win-rz-n { left: 14px; right: 14px; top: 0; height: 6px; cursor: ns-resize; }
+/* A top corner is an L: 16 px along the top and 16 px down the side, 9 px
+   deep. It reaches inside the rounded corner, where a pointer can land, and
+   stops short of the traffic lights and the tools, which stay clickable. */
+.win-rz-nw, .win-rz-ne { top: 0; width: 16px; height: 9px; z-index: 6; }
+.win-rz-nw { left: 0; cursor: nwse-resize; }
+.win-rz-ne { right: 0; cursor: nesw-resize; }
+.win-rz-nw::after, .win-rz-ne::after { content: ""; position: absolute; top: 0; width: 9px; height: 16px; }
+.win-rz-nw::after { left: 0; }
+.win-rz-ne::after { right: 0; }
+/* A finger or a pen on the bar or a handle moves the window, not the page. */
+.win-bar, .win-rz, .win-resize { touch-action: none; }
+.win-bar { -webkit-user-select: none; user-select: none; }
+/* While a window is dragged or resized nothing under the pointer may take it:
+   no window body, no iframe, and no text selection. */
+body.win-busy { -webkit-user-select: none; user-select: none; }
+body.win-busy .win-body, body.win-busy iframe { pointer-events: none; }
 .win-resize::after {
   content: ""; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px;
   border-right: 1px solid var(--faint); border-bottom: 1px solid var(--faint);
@@ -898,7 +916,7 @@ button { font-family: inherit; }
 /* Controls must always be their own click target: inner text/icons (and any
    overlay text-wrappers laid over them) never swallow the click. */
 .win-body button *, .win-body a *, .win-body [role="button"] * { pointer-events: none; }
-.win.dragging { transition: none; }
+.win.dragging, .win.resizing { transition: none; }
 .win.dragging .win-body, .win.resizing .win-body { pointer-events: none; }
 .win.max .win-body { border-radius: 0; }
 

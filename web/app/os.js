@@ -29196,7 +29196,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     }, q ? 'Try a different search.' : 'Add your first contact or post a transaction.')) : /*#__PURE__*/React.createElement("div", {
       className: "grid gap-3",
       style: {
-        gridTemplateColumns: 'repeat(auto-fill, minmax(268px, 1fr))'
+        gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))'
       }
     }, shown.map(c => {
       const [st, col, bg] = kycStatus(c.rec, settings, c.name);
@@ -77072,6 +77072,177 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   const AUTH_KEY = 'yorkfx_staff_auth';
 
   /* ====================== WINDOW ====================== */
+  /* Window geometry. Every rule about where a window may be lives here.
+     The desk is a desktop: windows overlap, sit behind each other and may
+     hang off the left, right or bottom edge. Two things never happen: a
+     title bar is never out of reach, and a window is never too small to use. */
+  const WIN_MIN_W = 320,
+    WIN_MIN_H = 240,
+    WIN_EDGE = 8,
+    WIN_KEEP = 96,
+    WIN_BAR = 40;
+  const deskSize = () => {
+    const el = document.getElementById('desktop');
+    return {
+      dw: el ? el.clientWidth : window.innerWidth,
+      dh: el ? el.clientHeight : window.innerHeight - 96
+    };
+  };
+  /* Where a window may rest. Its title bar stays on the desk and at least
+     WIN_KEEP px of its width stays in view, so it can always be grabbed again. */
+  const reachBox = b => {
+    const {
+      dw,
+      dh
+    } = deskSize();
+    const keep = Math.min(WIN_KEEP, b.w);
+    const x = Math.max(keep - b.w, Math.min(b.x, dw - keep));
+    const y = Math.max(0, Math.min(b.y, dh - WIN_BAR));
+    return x === b.x && y === b.y ? b : {
+      ...b,
+      x,
+      y
+    };
+  };
+  /* The corner, half or whole of the desk a window is tiled to. */
+  const snapRect = region => {
+    const {
+      dw,
+      dh
+    } = deskSize();
+    const hw = Math.floor(dw / 2),
+      hh = Math.floor(dh / 2);
+    return {
+      tl: {
+        x: 0,
+        y: 0,
+        w: hw,
+        h: hh
+      },
+      tr: {
+        x: dw - hw,
+        y: 0,
+        w: hw,
+        h: hh
+      },
+      bl: {
+        x: 0,
+        y: dh - hh,
+        w: hw,
+        h: hh
+      },
+      br: {
+        x: dw - hw,
+        y: dh - hh,
+        w: hw,
+        h: hh
+      },
+      left: {
+        x: 0,
+        y: 0,
+        w: hw,
+        h: dh
+      },
+      right: {
+        x: dw - hw,
+        y: 0,
+        w: hw,
+        h: dh
+      },
+      top: {
+        x: 0,
+        y: 0,
+        w: dw,
+        h: hh
+      },
+      bottom: {
+        x: 0,
+        y: dh - hh,
+        w: dw,
+        h: hh
+      },
+      full: {
+        x: 0,
+        y: 0,
+        w: dw,
+        h: dh
+      }
+    }[region] || null;
+  };
+  /* A new window opens large, because the work is tables. Each one steps
+     down and right of the last, so every window behind keeps a top and a
+     left edge to click. A small tool (the calculator) keeps its own size. */
+  const openBox = (meta, ws) => {
+    const {
+      dw,
+      dh
+    } = deskSize();
+    if (dw <= 430) return {
+      x: 0,
+      y: 0,
+      w: dw,
+      h: dh
+    }; // a phone has no spare desktop: fill the desk
+    const tool = meta.w < 600;
+    const stepX = dw >= 1200 ? 28 : 12,
+      stepY = dh >= 640 ? 22 : 10;
+    const roomX = stepX * 5,
+      roomY = stepY * 5;
+    const wantW = tool ? meta.w : Math.min(Math.max(meta.w, Math.round(dw * 0.86)), Math.max(meta.w, 1680));
+    const wantH = tool ? meta.h : Math.min(Math.max(meta.h, Math.round(dh * 0.9)), Math.max(meta.h, 1000));
+    /* Room is kept for the steps, but a window never opens smaller than its
+       own size would have fitted: on a short or narrow screen the height and
+       width matter more than the stagger, so the steps close up instead. */
+    const w = Math.max(WIN_MIN_W, Math.min(wantW, dw - 2 * WIN_EDGE - roomX), Math.min(meta.w, dw - 2 * WIN_EDGE));
+    const h = Math.max(WIN_MIN_H, Math.min(wantH, dh - 2 * WIN_EDGE - roomY), Math.min(meta.h, dh - 2 * WIN_EDGE));
+    const x0 = Math.max(WIN_EDGE, Math.round((dw - w - roomX) / 2));
+    const y0 = Math.max(WIN_EDGE, Math.round((dh - h - roomY) / 2));
+    const fit = (v, size, span) => Math.max(Math.min(WIN_EDGE, span - size), Math.min(v, span - WIN_EDGE - size));
+    /* The first step no window is still standing on. A window keeps its step
+       until it is moved, resized or tiled by hand. */
+    const taken = (ws || []).filter(v => v.slot != null).map(v => v.slot);
+    let k = 0;
+    while (k < 6 && taken.indexOf(k) >= 0) k++;
+    if (k === 6) k = (ws || []).length % 6;
+    return {
+      x: fit(x0 + k * stepX, w, dw),
+      y: fit(y0 + k * stepY, h, dh),
+      w,
+      h,
+      slot: k
+    };
+  };
+  /* The box a resize handle gives. `s` is the box when the handle was taken.
+     The edge opposite the handle does not move. A handle stops at the desk's
+     own edge and at the smallest usable window. */
+  const resizeBox = (dir, s, dx, dy) => {
+    const {
+      dw,
+      dh
+    } = deskSize();
+    let x = s.ox,
+      y = s.oy,
+      w = s.ow,
+      h = s.oh;
+    if (dir.indexOf('e') >= 0) w = Math.max(WIN_MIN_W, Math.min(s.ow + dx, Math.max(s.ow, dw - s.ox)));
+    if (dir.indexOf('s') >= 0) h = Math.max(WIN_MIN_H, Math.min(s.oh + dy, Math.max(s.oh, dh - s.oy)));
+    if (dir.indexOf('w') >= 0) {
+      const right = s.ox + s.ow;
+      x = Math.max(Math.min(0, s.ox), Math.min(s.ox + dx, right - WIN_MIN_W));
+      w = right - x;
+    }
+    if (dir.indexOf('n') >= 0) {
+      const bottom = s.oy + s.oh;
+      y = Math.max(Math.min(0, s.oy), Math.min(s.oy + dy, bottom - WIN_MIN_H));
+      h = bottom - y;
+    }
+    return {
+      x,
+      y,
+      w,
+      h
+    };
+  };
   function Win({
     win,
     meta,
@@ -77083,11 +77254,18 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     onZoom,
     onDrag,
     onResize,
+    onRestore,
     onSnap,
     onAdd,
     children
   }) {
-    const drag = useRef(null);
+    const elRef = useRef(null);
+    /* While a drag or a resize runs the box is painted straight to the DOM and
+       kept here. React hears about it once, on release. The desk re-renders
+       every second for its clock, and a render in the middle of a drag reads
+       this box, not the stored one, so the window never jumps back. */
+    const live = useRef(null);
+    const [busy, setBusy] = useState(null); // 'dragging' | 'resizing' | null
     const [shown, setShown] = useState(false);
     const [barHidden, setBarHidden] = useState(false);
     const [tileMenu, setTileMenu] = useState(false);
@@ -77131,30 +77309,94 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onSnap(win.id, region);
       setTileMenu(false);
     };
-    const startDrag = e => {
-      if (e.target.closest('.win-tb-btn') || e.target.closest('.win-back') || e.target.closest('.win-rtools')) return;
-      if (win.max) return; // maximised windows don't drag
-      onFocus(win.id);
-      drag.current = {
-        sx: e.clientX,
-        sy: e.clientY,
-        ox: win.x,
-        oy: win.y
-      };
-      const move = ev => {
-        const d = drag.current;
-        if (!d) return;
-        onDrag(win.id, Math.max(0, d.ox + ev.clientX - d.sx), Math.max(0, d.oy + ev.clientY - d.sy));
-      };
+    const paint = b => {
+      live.current = b;
+      const el = elRef.current;
+      if (el) {
+        el.style.left = b.x + 'px';
+        el.style.top = b.y + 'px';
+        el.style.width = b.w + 'px';
+        el.style.height = b.h + 'px';
+      }
+    };
+    /* One gesture, start to finish. The pointer is captured, so a window body
+       or an iframe under it cannot swallow the moves, and the gesture ends on
+       release, on a cancelled touch, or when the capture is lost. */
+    const gesture = (e, kind, move, done) => {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch (err) {}
+      document.body.classList.add('win-busy');
+      setBusy(kind);
       const up = () => {
-        drag.current = null;
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        document.body.classList.remove('win-busy');
+        setBusy(null);
+        const b = live.current;
+        live.current = null;
+        if (b) done(b);
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    };
+    const startDrag = e => {
+      if (e.button != null && e.button !== 0) return; // the main button only
+      if (e.target.closest('.win-tb-btn') || e.target.closest('.win-back') || e.target.closest('.win-rtools')) return;
+      onFocus(win.id);
+      const s = {
+        sx: e.clientX,
+        sy: e.clientY,
+        ox: win.x,
+        oy: win.y,
+        w: win.w,
+        h: win.h,
+        max: !!win.max,
+        moved: false
+      };
+      const move = ev => {
+        const dx = Math.round(ev.clientX - s.sx),
+          dy = Math.round(ev.clientY - s.sy); // whole pixels: a window never rests on half of one
+        if (!s.moved) {
+          if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return; // a click on the bar is not a drag
+          s.moved = true;
+          if (s.max) {
+            /* A full-size window pulled by its bar comes off full size and
+               follows the pointer, held at the same place along its bar. */
+            const desk = document.getElementById('desktop');
+            const left = desk ? desk.getBoundingClientRect().left : 0;
+            const {
+              dw
+            } = deskSize();
+            const p = win.prev || openBox(meta, []); // only its size is used
+            const at = dw > 0 ? Math.max(0, Math.min(1, (s.sx - left) / dw)) : 0.5;
+            const x = Math.round(ev.clientX - left - p.w * at);
+            s.ox = x - dx;
+            s.oy = -dy;
+            s.w = p.w;
+            s.h = p.h;
+            s.max = false;
+            onRestore(win.id, {
+              x,
+              y: 0,
+              w: p.w,
+              h: p.h
+            });
+          }
+        }
+        paint(reachBox({
+          x: s.ox + dx,
+          y: s.oy + dy,
+          w: s.w,
+          h: s.h
+        }));
+      };
+      gesture(e, 'dragging', move, b => onDrag(win.id, b.x, b.y));
     };
     const startResize = dir => e => {
+      if (e.button != null && e.button !== 0) return;
       e.stopPropagation();
       e.preventDefault();
       onFocus(win.id);
@@ -77166,34 +77408,19 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         ow: win.w,
         oh: win.h
       };
-      const move = ev => {
-        const dx = ev.clientX - s.sx,
-          dy = ev.clientY - s.sy;
-        const box = {};
-        if (dir.indexOf('e') >= 0) box.w = Math.max(300, s.ow + dx);
-        if (dir.indexOf('s') >= 0) box.h = Math.max(200, s.oh + dy);
-        if (dir.indexOf('w') >= 0) {
-          const nw = Math.max(300, s.ow - dx);
-          box.w = nw;
-          box.x = Math.max(0, s.ox + (s.ow - nw));
-        }
-        onResize(win.id, box);
-      };
-      const up = () => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
-      };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
+      const move = ev => paint(resizeBox(dir, s, Math.round(ev.clientX - s.sx), Math.round(ev.clientY - s.sy)));
+      gesture(e, 'resizing', move, b => onResize(win.id, b));
     };
+    const box = live.current || win;
     return /*#__PURE__*/React.createElement("div", {
-      className: 'win' + (shown ? ' show' : '') + (active ? ' active' : '') + (win.max ? ' max' : '') + (barHidden ? ' bar-hidden' : ''),
+      ref: elRef,
+      className: 'win' + (shown ? ' show' : '') + (active ? ' active' : '') + (win.max ? ' max' : '') + (barHidden ? ' bar-hidden' : '') + (busy ? ' ' + busy : ''),
       onPointerDown: () => onFocus(win.id),
       style: {
-        left: win.x,
-        top: win.y,
-        width: win.w,
-        height: win.h,
+        left: box.x,
+        top: box.y,
+        width: box.w,
+        height: box.h,
         zIndex: win.z,
         '--c': meta.accent || 'var(--cd-ink)',
         '--ft': meta.accent || 'var(--cd-ink)'
@@ -77298,6 +77525,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "win-body",
       "data-screen-label": meta.title
     }, children), !win.max && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+      className: "win-rz win-rz-n",
+      onPointerDown: startResize('n')
+    }), /*#__PURE__*/React.createElement("div", {
       className: "win-rz win-rz-e",
       onPointerDown: startResize('e')
     }), /*#__PURE__*/React.createElement("div", {
@@ -77306,6 +77536,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), /*#__PURE__*/React.createElement("div", {
       className: "win-rz win-rz-s",
       onPointerDown: startResize('s')
+    }), /*#__PURE__*/React.createElement("div", {
+      className: "win-rz win-rz-nw",
+      onPointerDown: startResize('nw')
+    }), /*#__PURE__*/React.createElement("div", {
+      className: "win-rz win-rz-ne",
+      onPointerDown: startResize('ne')
     }), /*#__PURE__*/React.createElement("div", {
       className: "win-rz win-rz-sw",
       onPointerDown: startResize('sw')
@@ -80345,12 +80581,23 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         };
       });
     }, []);
-    // keep every open window inside the visible desktop when the viewport changes
+    /* When the browser changes size every open window follows the desk.
+       A full-size window stays full size and a tiled one keeps its corner or
+       half. A window that was wholly on the desk stays wholly on it. One the
+       user had parked over an edge stays parked, with its bar in reach. */
+    const lastDesk = useRef(null);
     useEffect(() => {
+      lastDesk.current = deskSize();
       const onResize = () => {
-        const deskEl = document.getElementById('desktop');
-        const dw = deskEl ? deskEl.clientWidth : window.innerWidth;
-        const dh = deskEl ? deskEl.clientHeight : window.innerHeight - 96;
+        const was = lastDesk.current || deskSize();
+        const {
+          dw,
+          dh
+        } = deskSize();
+        lastDesk.current = {
+          dw,
+          dh
+        };
         setWins(ws => ws.map(w => {
           if (w.max) return w.w === dw && w.h === dh && w.x === 0 && w.y === 0 ? w : {
             ...w,
@@ -80359,16 +80606,28 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             x: 0,
             y: 0
           };
-          const W = Math.max(320, Math.min(w.w, dw - 16));
-          const H = Math.max(240, Math.min(w.h, dh - 16));
-          const X = Math.max(8, Math.min(w.x, dw - W - 8));
-          const Y = Math.max(8, Math.min(w.y, dh - H - 8));
-          return W === w.w && H === w.h && X === w.x && Y === w.y ? w : {
+          const tiled = w.snap ? snapRect(w.snap) : null;
+          if (tiled) return tiled.x === w.x && tiled.y === w.y && tiled.w === w.w && tiled.h === w.h ? w : {
             ...w,
+            ...tiled
+          };
+          const W = Math.max(WIN_MIN_W, Math.min(w.w, dw - 2 * WIN_EDGE));
+          const H = Math.max(WIN_MIN_H, Math.min(w.h, dh - 2 * WIN_EDGE));
+          const inside = w.x >= 0 && w.y >= 0 && w.x + w.w <= was.dw && w.y + w.h <= was.dh;
+          const b = inside ? {
+            x: Math.max(0, Math.min(w.x, dw - W)),
+            y: Math.max(0, Math.min(w.y, dh - H)),
             w: W,
-            h: H,
-            x: X,
-            y: Y
+            h: H
+          } : reachBox({
+            x: w.x,
+            y: w.y,
+            w: W,
+            h: H
+          });
+          return b.w === w.w && b.h === w.h && b.x === w.x && b.y === w.y ? w : {
+            ...w,
+            ...b
           };
         }));
       };
@@ -80954,30 +81213,6 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const baseApp = id => String(id).split('~')[0];
     const ledgerSeq = useRef(0);
     const winSeq = useRef(0);
-    // clamp a new window box to the visible desktop so no window (and none of its
-    // content — e.g. right-aligned action buttons) ever spills past the viewport.
-    const fitBox = (x, y, w, h) => {
-      const deskEl = document.getElementById('desktop');
-      const dw = deskEl ? deskEl.clientWidth : window.innerWidth;
-      const dh = deskEl ? deskEl.clientHeight : window.innerHeight - 96;
-      /* A phone has no spare desktop around a window. Fill the desk. */
-      if (dw <= 430) return {
-        x: 0,
-        y: 0,
-        w: dw,
-        h: dh
-      };
-      const W = Math.max(320, Math.min(w, dw - 16));
-      const H = Math.max(240, Math.min(h, dh - 16));
-      const X = Math.max(8, Math.min(x, dw - W - 8));
-      const Y = Math.max(8, Math.min(y, dh - H - 8));
-      return {
-        x: X,
-        y: Y,
-        w: W,
-        h: H
-      };
-    };
     function focusWin(id) {
       setWins(ws => ws.map(w => w.id === id ? {
         ...w,
@@ -80994,14 +81229,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
       setWins(ws => {
         const ex = ws.find(w => w.id === id);
+        /* Opening an app that is already open brings its window forward, and
+           back into reach if it was left where its bar cannot be taken. */
         if (ex) return ws.map(w => w.id === id ? {
-          ...w,
+          ...(w.max ? w : reachBox(w)),
           z: ++zTop.current,
           min: false
         } : w);
-        const meta = APPMETA[baseApp(id)];
-        const n = ws.length;
-        const box = fitBox(80 + n % 6 * 30, 64 + n % 6 * 26, meta.w, meta.h);
+        const box = openBox(APPMETA[baseApp(id)], ws);
         return [...ws, {
           id,
           ...box,
@@ -81023,18 +81258,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       min: true
     } : w));
     const zoomWin = id => {
-      const deskEl = document.getElementById('desktop');
-      const dw = deskEl ? deskEl.clientWidth : window.innerWidth;
-      const dh = deskEl ? deskEl.clientHeight : window.innerHeight - 96;
+      const {
+        dw,
+        dh
+      } = deskSize();
       setWins(ws => ws.map(w => {
         if (w.id !== id) return w;
+        /* Back from full size: a tiled window returns to its tile as the desk
+           is now, any other to the box it had, kept in reach. */
         if (w.max) {
-          const p = w.prev || {
-            x: 80,
-            y: 64,
-            w: APPMETA[baseApp(id)].w,
-            h: APPMETA[baseApp(id)].h
-          };
+          const p = w.snap && snapRect(w.snap) || reachBox(w.prev || openBox(APPMETA[baseApp(id)], ws.filter(v => v.id !== id)));
           return {
             ...w,
             x: p.x,
@@ -81062,15 +81295,28 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         };
       }));
     };
+    /* A window moved or resized by hand is no longer tiled. */
     const moveWin = (id, x, y) => setWins(ws => ws.map(w => w.id === id ? {
       ...w,
       x,
-      y
+      y,
+      snap: null,
+      slot: null
     } : w));
     const sizeWin = (id, box) => setWins(ws => ws.map(x => x.id === id ? {
       ...x,
-      ...box
+      ...box,
+      snap: null,
+      slot: null
     } : x));
+    /* A full-size window pulled by its bar: it takes the box the drag gives it. */
+    const restoreWin = (id, box) => setWins(ws => ws.map(w => w.id === id ? {
+      ...w,
+      ...box,
+      max: false,
+      snap: null,
+      slot: null
+    } : w));
     // open ANOTHER window of the same app — a live mirror. Every instance reads
     // the one shared data model, so a change made in any copy shows in them all.
     const duplicateWin = id => {
@@ -81078,8 +81324,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const nid = base + '~' + ++winSeq.current;
       const meta = APPMETA[base] || APPMETA.ledger;
       setWins(ws => {
-        const n = ws.length;
-        const box = fitBox(80 + n % 6 * 30, 64 + n % 6 * 26, meta.w, meta.h);
+        const box = openBox(meta, ws);
         return [...ws, {
           id: nid,
           ...box,
@@ -81091,71 +81336,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     // snap a window to a quadrant / half / full of the desktop so several apps
     // can be arranged side-by-side (top-left, top-right, bottom-left, …).
     const snapWin = (id, region) => {
-      const deskEl = document.getElementById('desktop');
-      const dw = deskEl ? deskEl.clientWidth : window.innerWidth;
-      const dh = deskEl ? deskEl.clientHeight : window.innerHeight - 96;
-      const hw = Math.floor(dw / 2),
-        hh = Math.floor(dh / 2);
-      const R = {
-        tl: {
-          x: 0,
-          y: 0,
-          w: hw,
-          h: hh
-        },
-        tr: {
-          x: dw - hw,
-          y: 0,
-          w: hw,
-          h: hh
-        },
-        bl: {
-          x: 0,
-          y: dh - hh,
-          w: hw,
-          h: hh
-        },
-        br: {
-          x: dw - hw,
-          y: dh - hh,
-          w: hw,
-          h: hh
-        },
-        left: {
-          x: 0,
-          y: 0,
-          w: hw,
-          h: dh
-        },
-        right: {
-          x: dw - hw,
-          y: 0,
-          w: hw,
-          h: dh
-        },
-        top: {
-          x: 0,
-          y: 0,
-          w: dw,
-          h: hh
-        },
-        bottom: {
-          x: 0,
-          y: dh - hh,
-          w: dw,
-          h: hh
-        },
-        full: {
-          x: 0,
-          y: 0,
-          w: dw,
-          h: dh
-        }
-      }[region];
+      const R = snapRect(region);
       if (!R) return;
+      /* The tile is remembered, so the window keeps its corner or half when
+         the browser changes size. */
       setWins(ws => ws.map(w => w.id === id ? {
         ...w,
         ...R,
+        snap: region,
+        slot: null,
         max: false,
         min: false,
         z: ++zTop.current
@@ -81180,9 +81369,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }
       }));
       setWins(ws => {
-        const meta = APPMETA.ledger;
-        const n = ws.length;
-        const box = fitBox(80 + n % 6 * 30, 64 + n % 6 * 26, meta.w, meta.h);
+        const box = openBox(APPMETA.ledger, ws);
         return [...ws, {
           id,
           ...box,
@@ -81203,9 +81390,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }
       }));
       setWins(ws => {
-        const meta = APPMETA.ledger;
-        const n = ws.length;
-        const box = fitBox(80 + n % 6 * 30, 64 + n % 6 * 26, meta.w, meta.h);
+        const box = openBox(APPMETA.ledger, ws);
         return [...ws, {
           id,
           ...box,
@@ -83116,6 +83301,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onZoom: zoomWin,
       onDrag: moveWin,
       onResize: sizeWin,
+      onRestore: restoreWin,
       onSnap: snapWin,
       onAdd: duplicateWin
     }, renderApp(w.id))), phoneMore && /*#__PURE__*/React.createElement("div", {
