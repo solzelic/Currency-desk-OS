@@ -44,6 +44,7 @@ import {
   type JurisdictionPack,
 } from "./jurisdiction.js";
 import { idKindForDeal } from "./compliance-gate.js";
+import { canadaThresholdValue } from "./canada-threshold.js";
 import {
   PH_BOOK_MESSAGE,
   PH_PAYOUT_BLOCK_MESSAGE,
@@ -858,11 +859,30 @@ export class LedgerService {
         purpose: quote.purpose,
         sourceOfFunds: quote.sourceOfFunds,
       });
+      /* A Canadian desk measures its lines at the Bank of Canada's
+         rate, not at the board mid the deal is priced at (s.125, #631).
+         Null on every other pack. The price above is not touched. */
+      const canada = await canadaThresholdValue(client, pack, {
+        currency: quote.from,
+        amount: input,
+        boardMid: fromMid,
+      });
+      if (canada && canada.home === null)
+        throw new LedgerError(
+          "RATE_NOT_AVAILABLE",
+          `There is no Bank of Canada rate and no board rate for ${quote.from}, so this deal cannot be valued in dollars.`,
+        );
+      /* What the cash received is worth for the lines. When the board is
+         the source, it is the figure the desk already computed from that
+         same mid, to the cent. */
+      const lineHome = canada
+        ? (canada.source === "board_no_boc" || canada.source === "board_stale" ? inputHome : canada.home!)
+        : inputHome;
       const compliance = await this.requireIdentification(
         client,
         actor,
         pack,
-        phValue ? phValue.pesos : inputHome,
+        phValue ? phValue.pesos : lineHome,
         customer.rows[0].id_status,
         {
           kind: "exchange",
@@ -877,6 +897,11 @@ export class LedgerService {
       if (phValue) {
         compliance.rate = phValue.rate;
         compliance.rateAt = phValue.rateAt;
+      }
+      if (canada && canada.source) {
+        compliance.rate = canada.rate ? fixed(canada.rate, 12) : null;
+        compliance.rateAt = canada.rateAt;
+        compliance.source = canada.source;
       }
       const serbia = await serbiaExchangeFacts(
         client,
@@ -1119,7 +1144,7 @@ export class LedgerService {
         },
       };
       await client.query(
-        "INSERT INTO ledger_transactions (transaction_id,transaction_ref,tenant_id,legal_entity_id,branch_id,workspace_id,till_id,customer_id,actor_id,from_currency,to_currency,input_amount,output_amount,rate,fee_cad,spread_cad,purpose,source_of_funds,third_party,third_party_name,compliance_captured_by,compliance_captured_at,quote_id,market_mid,rate_board_publication_id,market_snapshot_id,rate_source_type,quote_override_id,posted_at,realized_pnl_home,cost_of_sale_home,deal_kind,received_instrument,disbursed_instrument,jurisdiction_pack_id,jurisdiction_pack_version,home_currency,compliance_threshold_rate,compliance_threshold_rate_at,cash_in_home,identity_number,note_serials,receipt_facts,compliance_threshold_rate_source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44)",
+        "INSERT INTO ledger_transactions (transaction_id,transaction_ref,tenant_id,legal_entity_id,branch_id,workspace_id,till_id,customer_id,actor_id,from_currency,to_currency,input_amount,output_amount,rate,fee_cad,spread_cad,purpose,source_of_funds,third_party,third_party_name,compliance_captured_by,compliance_captured_at,quote_id,market_mid,rate_board_publication_id,market_snapshot_id,rate_source_type,quote_override_id,posted_at,realized_pnl_home,cost_of_sale_home,deal_kind,received_instrument,disbursed_instrument,jurisdiction_pack_id,jurisdiction_pack_version,home_currency,compliance_threshold_rate,compliance_threshold_rate_at,cash_in_home,identity_number,note_serials,receipt_facts,compliance_threshold_rate_source,compliance_threshold_rate_date,compliance_threshold_rate_stale) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46)",
         [
           transactionId,
           transactionRef,
@@ -1163,12 +1188,15 @@ export class LedgerService {
           compliance.rate,
           compliance.rateAt,
           /* Home value of what the customer paid, not the fee. Same
-             figure the large-cash window will read back. */
-          fixed(inputHome),
+             figure the large-cash window will read back. On a Canadian
+             desk it is the value at the Bank of Canada's rate. */
+          fixed(lineHome),
           serbia.identityNumber,
           serbia.noteSerials ? JSON.stringify(serbia.noteSerials) : null,
           serbia.receiptFacts ? JSON.stringify(serbia.receiptFacts) : null,
           compliance.source,
+          canada?.source ? canada.rateDate : null,
+          canada?.source ? canada.stale : null,
         ],
       );
       for (const [account, side, value] of journal)
@@ -1408,11 +1436,31 @@ export class LedgerService {
         purpose: request.purpose,
         sourceOfFunds: request.sourceOfFunds,
       });
+      /* A Canadian desk measures its lines at the Bank of Canada's
+         rate, not at the till rate the deal is priced at (s.125, #631).
+         Null on every other pack. `fromRate` is units per dollar, so the
+         board's dollars per unit is its inverse. */
+      const canada = await canadaThresholdValue(client, pack, {
+        currency: request.from,
+        amount: input,
+        boardMid: new Decimal(1).div(fromRate),
+      });
+      if (canada && canada.home === null)
+        throw new LedgerError(
+          "RATE_NOT_AVAILABLE",
+          `There is no Bank of Canada rate and no board rate for ${request.from}, so this deal cannot be valued in dollars.`,
+        );
+      /* A board mid derived from units-per-dollar carries a rounding in
+         its last place. When the board is the source, the figure the
+         desk already computed is the board's value, to the cent. */
+      const lineHome = canada
+        ? (canada.source === "board_no_boc" || canada.source === "board_stale" ? inputHome : canada.home!)
+        : inputHome;
       const compliance = await this.requireIdentification(
         client,
         actor,
         pack,
-        phValue ? phValue.pesos : inputHome,
+        phValue ? phValue.pesos : lineHome,
         customer.rows[0].id_status,
         {
           kind: "exchange",
@@ -1427,6 +1475,11 @@ export class LedgerService {
       if (phValue) {
         compliance.rate = phValue.rate;
         compliance.rateAt = phValue.rateAt;
+      }
+      if (canada && canada.source) {
+        compliance.rate = canada.rate ? fixed(canada.rate, 12) : null;
+        compliance.rateAt = canada.rateAt;
+        compliance.source = canada.source;
       }
       const serbia = await serbiaExchangeFacts(
         client,
@@ -1463,7 +1516,7 @@ export class LedgerService {
           client,
           actor.legalEntityId,
           pack,
-          inputHome,
+          lineHome,
           request.purpose,
           request.sourceOfFunds,
           { kind: "exchange" },
@@ -1534,7 +1587,7 @@ export class LedgerService {
         },
       };
       await client.query(
-        "INSERT INTO ledger_transactions (transaction_id,transaction_ref,tenant_id,legal_entity_id,branch_id,workspace_id,till_id,customer_id,actor_id,from_currency,to_currency,input_amount,output_amount,rate,fee_cad,spread_cad,purpose,source_of_funds,third_party,third_party_name,compliance_captured_by,compliance_captured_at,posted_at,deal_kind,received_instrument,disbursed_instrument,jurisdiction_pack_id,jurisdiction_pack_version,home_currency,compliance_threshold_rate,compliance_threshold_rate_at,cash_in_home,identity_number,note_serials,receipt_facts,compliance_threshold_rate_source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36)",
+        "INSERT INTO ledger_transactions (transaction_id,transaction_ref,tenant_id,legal_entity_id,branch_id,workspace_id,till_id,customer_id,actor_id,from_currency,to_currency,input_amount,output_amount,rate,fee_cad,spread_cad,purpose,source_of_funds,third_party,third_party_name,compliance_captured_by,compliance_captured_at,posted_at,deal_kind,received_instrument,disbursed_instrument,jurisdiction_pack_id,jurisdiction_pack_version,home_currency,compliance_threshold_rate,compliance_threshold_rate_at,cash_in_home,identity_number,note_serials,receipt_facts,compliance_threshold_rate_source,compliance_threshold_rate_date,compliance_threshold_rate_stale) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38)",
         [
           transactionId,
           transactionRef,
@@ -1566,12 +1619,15 @@ export class LedgerService {
           compliance.rateAt,
           /* Home value of what the customer paid, not the fee. The
              large-cash window reads this column. The fee is a separate
-             cash receipt and is not part of the exchange amount. */
-          fixed(inputHome),
+             cash receipt and is not part of the exchange amount. On a
+             Canadian desk it is the value at the Bank of Canada's rate. */
+          fixed(lineHome),
           serbia.identityNumber,
           serbia.noteSerials ? JSON.stringify(serbia.noteSerials) : null,
           serbia.receiptFacts ? JSON.stringify(serbia.receiptFacts) : null,
           compliance.source,
+          canada?.source ? canada.rateDate : null,
+          canada?.source ? canada.stale : null,
         ],
       );
       for (const [account, side, value] of journal)

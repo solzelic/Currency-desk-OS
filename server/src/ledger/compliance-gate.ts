@@ -13,7 +13,9 @@ import type { IdDealKind, JurisdictionPack } from "./jurisdiction.js";
 import { nbsMiddleHomePerUnit } from "./nbs-middle.js";
 import { SERBIA_PACK_ID } from "./serbia.js";
 
-export type ComplianceRateSource = "nbs_middle" | "none";
+/* boc_daily, board_no_boc and board_stale are a Canadian line valued
+   under PCMLTFR s.125. See canada-threshold.ts. */
+export type ComplianceRateSource = "nbs_middle" | "none" | "boc_daily" | "board_no_boc" | "board_stale";
 
 export type ComplianceStamp = {
   /** Home-currency units per 1 unit of the threshold currency. Null when

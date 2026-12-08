@@ -7,6 +7,7 @@ import {
 } from "../auth/permissions.js";
 import { pairAllowed, resolvePack } from "../ledger/jurisdiction.js";
 import { assertTradeable, fixedIn, roundTo } from "../ledger/currencies.js";
+import { canadaThresholdValue } from "../ledger/canada-threshold.js";
 import { withSerializationRetry } from "../ledger/retry.js";
 import {
   LedgerError,
@@ -272,8 +273,22 @@ export class QuoteService {
         if (error instanceof LedgerError) throw error;
         throw new LedgerError("INVALID_REQUEST", cashierQuoteMessage(error));
       }
+      /* What the cash handed over is worth for the dollar lines, so the
+         screen shows the tier the post will apply and does not work one
+         out from the board (#631). Null on a desk that is not Canadian.
+         The same call the post makes, with the same board mid. */
+      const line = await canadaThresholdValue(client, pack, {
+        currency: request.from,
+        amount: terms.input,
+        boardMid: request.from === home ? null : new Decimal(leg(request.from, false).mid),
+      });
       await client.query("COMMIT");
-      return this.forReader(role, { from: request.from, to: request.to, inputAmount: fixedIn(terms.input, request.from), outputAmount: fixedIn(terms.outputAmount, request.to), customerRate: fixed(terms.customerRate, 12), feeCad: fixed(terms.fee), spreadCad: fixed(terms.spreadCad), marketMid: fixed(terms.mid, 12), buyOrSellSide: terms.buyOrSellSide }, true);
+      return {
+        ...this.forReader(role, { from: request.from, to: request.to, inputAmount: fixedIn(terms.input, request.from), outputAmount: fixedIn(terms.outputAmount, request.to), customerRate: fixed(terms.customerRate, 12), feeCad: fixed(terms.fee), spreadCad: fixed(terms.spreadCad), marketMid: fixed(terms.mid, 12), buyOrSellSide: terms.buyOrSellSide }, true),
+        threshold: line
+          ? { home: line.home ? fixed(line.home) : null, overEveryLine: line.overEveryLine, source: line.source, stale: line.stale, rateDate: line.rateDate }
+          : null,
+      };
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
