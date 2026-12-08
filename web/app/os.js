@@ -5349,30 +5349,11 @@ if (typeof window !== "undefined") {
 
   /* ---- AUDIT TRAIL — searchable, day-grouped, append-only, with a 24h scrubber ---- */
   /* One server event as the row this screen draws. The day and time are
-     the branch's, not the browser's. */
+     the branch's, not the browser's, through the desk's own time helper. */
   function auditRowFromServer(event, zone) {
-    const at = new Date(event.at);
-    const pad = n => String(n).padStart(2, '0');
-    let clock = '';
-    try {
-      const parts = new Intl.DateTimeFormat('en-US', {
-        hourCycle: 'h23',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        timeZone: zone
-      }).formatToParts(at);
-      const pick = type => {
-        const part = parts.find(x => x.type === type);
-        return part ? part.value : '00';
-      };
-      clock = pad(+pick('hour') % 24) + ':' + pick('minute') + ':' + pick('second');
-    } catch (e) {
-      clock = pad(at.getHours()) + ':' + pad(at.getMinutes()) + ':' + pad(at.getSeconds());
-    }
     return {
       id: event.id,
-      ts: deskDay(at, zone) + ' ' + clock,
+      ts: window.CDOS.deskStamp(new Date(event.at), '24h', zone),
       user: event.actor,
       action: event.label,
       detail: event.detail || ''
