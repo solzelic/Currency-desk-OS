@@ -66,6 +66,12 @@ const PLAN_TONE = {
   pro: 'green',
   premium: 'purple'
 };
+function planLabel(id) {
+  const cat = window.CDOS && window.CDOS.planCatalog;
+  const name = cat && cat.label(id);
+  return name || id || '';
+}
+const PLAN_CHOICES = window.CDOS && window.CDOS.planCatalog && window.CDOS.planCatalog.plans || [];
 const STATUS_TONE = {
   active: 'green',
   trial: 'amber',
@@ -3562,7 +3568,7 @@ function BillingPage() {
       fontSize: 12,
       color: 'var(--mute)'
     }
-  }, s.plan || '—'), /*#__PURE__*/React.createElement("span", {
+  }, planLabel(s.plan) || '—'), /*#__PURE__*/React.createElement("span", {
     style: {
       fontFamily: MONO,
       fontSize: 12.5
@@ -3591,10 +3597,9 @@ function BillingPage() {
     }
   }, /*#__PURE__*/React.createElement("span", {
     style: {
-      textTransform: 'capitalize',
       fontSize: 13.5
     }
-  }, p.plan), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
+  }, planLabel(p.plan)), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
     style: {
       fontFamily: MONO,
       fontSize: 12,
@@ -4031,7 +4036,7 @@ function DeskPage({
       dot: true
     }, suspended ? 'Suspended' : t.plan === 'trial' ? 'Trial' : 'Active'), /*#__PURE__*/React.createElement(Pill, {
       tone: PLAN_TONE[t.plan]
-    }, t.plan)),
+    }, planLabel(t.plan))),
     actions: /*#__PURE__*/React.createElement(React.Fragment, null, owner && /*#__PURE__*/React.createElement("button", {
       onClick: () => goto(composeTo('s', owner.id)),
       style: btn('transparent', 'var(--text)')
@@ -4395,20 +4400,19 @@ function DeskPage({
       gap: 8,
       flexWrap: 'wrap'
     }
-  }, ['basic', 'pro', 'premium'].map(p => /*#__PURE__*/React.createElement("button", {
-    key: p,
+  }, PLAN_CHOICES.map(p => /*#__PURE__*/React.createElement("button", {
+    key: p.id,
     onClick: () => act(() => api('/api/admin/tenants/' + id, {
       method: 'PATCH',
       body: JSON.stringify({
-        plan: p
+        plan: p.id
       })
     }), 'plan'),
     disabled: busy === 'plan',
-    style: btn(t.plan === p ? 'var(--hover)' : 'transparent', t.plan === p ? 'var(--text)' : 'var(--mute)', {
-      textTransform: 'capitalize',
+    style: btn(t.plan === p.id ? 'var(--hover)' : 'transparent', t.plan === p.id ? 'var(--text)' : 'var(--mute)', {
       fontSize: 12.5
     })
-  }, p)))), /*#__PURE__*/React.createElement(Card, {
+  }, p.name)))), /*#__PURE__*/React.createElement(Card, {
     title: "Retention"
   }, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -6677,13 +6681,10 @@ function App() {
     }
   }, /*#__PURE__*/React.createElement("option", {
     value: "all"
-  }, "All plans"), /*#__PURE__*/React.createElement("option", {
-    value: "basic"
-  }, "Basic"), /*#__PURE__*/React.createElement("option", {
-    value: "pro"
-  }, "Pro"), /*#__PURE__*/React.createElement("option", {
-    value: "premium"
-  }, "Premium"))), /*#__PURE__*/React.createElement("label", {
+  }, "All plans"), PLAN_CHOICES.map(p => /*#__PURE__*/React.createElement("option", {
+    key: p.id,
+    value: p.id
+  }, p.name)))), /*#__PURE__*/React.createElement("label", {
     style: ctrl
   }, "Sort ", /*#__PURE__*/React.createElement("select", {
     value: sort,
@@ -6765,7 +6766,7 @@ function App() {
     style: td
   }, /*#__PURE__*/React.createElement(Pill, {
     tone: PLAN_TONE[t.plan]
-  }, t.plan)), /*#__PURE__*/React.createElement("td", {
+  }, planLabel(t.plan))), /*#__PURE__*/React.createElement("td", {
     style: td
   }, t.owner ? /*#__PURE__*/React.createElement("span", {
     style: {

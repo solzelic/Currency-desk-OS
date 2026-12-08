@@ -3442,6 +3442,89 @@
 });
 
 
+/* ---- shared/plan-catalog.js ---- */
+/* Subscription prices. One list for the desk and the server.
+
+   The stored tier ids stay basic, pro and premium, because that is what
+   a tenant row already holds. The names and the dollars are the current
+   list: Rates US$299, Full System US$599, AI Bundle US$749 a month.
+   Annual billing is 10% off. There is no setup fee.
+
+   A KYC check tier named Basic is a different thing and is not in here.
+   The server requires this file. The desk shell loads it too. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module && module.exports) module.exports = api;
+  if (root) {
+    var cdos = root.CDOS || (root.CDOS = {});
+    cdos.planCatalog = api;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  var plans = [
+    {
+      id: "basic",
+      design: "rates",
+      name: "Rates",
+      monthlyUsd: 299,
+      tag: "Rate board only",
+      feat: ["Live buy/sell Rate Board", "Published customer storefront", "Scrolling ticker tape", "Single location", "Email support"],
+      excl: ["Ledger, Transfers & Cheques", "Compliance & KYC", "AI Assistant"],
+    },
+    {
+      id: "pro",
+      design: "full",
+      name: "Full System",
+      monthlyUsd: 599,
+      tag: "The full platform",
+      feat: ["Everything in Rates", "Ledger, Transfers, Cheques & bill pay", "Clients · KYC + Compliance filings", "Dashboard, Reports & Vault", "Till, Branch network & multi-location", "Unlimited staff seats"],
+      excl: ["AI Assistant"],
+    },
+    {
+      id: "premium",
+      design: "ai",
+      name: "AI Bundle",
+      monthlyUsd: 749,
+      tag: "Everything, incl. AI",
+      best: true,
+      feat: ["Everything in Full System", "AI desk Assistant on your live numbers", "Priority phone & email support", "Early access to new tools"],
+      excl: [],
+    },
+  ];
+
+  function byId(id) {
+    for (var i = 0; i < plans.length; i++) if (plans[i].id === id) return plans[i];
+    return null;
+  }
+
+  function label(id) {
+    var plan = byId(id);
+    return plan ? plan.name : "";
+  }
+
+  /* What a shop is charged for one period, in US dollars. Annual is
+     twelve months with the discount taken off. A setup fee is not added. */
+  function chargeUsd(monthlyUsd, cycle) {
+    var monthly = Number(monthlyUsd);
+    if (cycle === "annual") return monthly * 12 * (1 - 0.1);
+    return monthly;
+  }
+
+  return {
+    currency: "USD",
+    annualOff: 0.1,
+    setupFeeUsd: 0,
+    plans: plans,
+    byId: byId,
+    label: label,
+    chargeUsd: chargeUsd,
+    monthlyCents: function (id) {
+      var plan = byId(id);
+      return plan ? plan.monthlyUsd * 100 : null;
+    },
+  };
+});
+
+
 /* ---- os-src/cdos-backend.js ---- */
 (function () {
   "use strict";
@@ -10068,32 +10151,19 @@ if (typeof module !== "undefined" && module.exports) {
         color: CD.faint
       }
     }, "To sign in as a different staff member, use the avatar menu in the top bar.", !canSys && ' System & app settings are managed by an owner.')), tab === 'billing' && (() => {
-      const PLANS = [{
-        id: 'basic',
-        name: 'Rates',
-        price: 299,
-        tag: 'Rate board only',
-        feat: ['Live buy/sell Rate Board', 'Published customer storefront', 'Scrolling ticker tape', 'Single location', 'Email support'],
-        excl: ['Ledger, Transfers & Cheques', 'Compliance & KYC', 'AI Assistant']
-      }, {
-        id: 'pro',
-        name: 'Full System',
-        price: 599,
-        tag: 'The full platform',
-        feat: ['Everything in Rates', 'Ledger, Transfers, Cheques & bill pay', 'Clients · KYC + Compliance filings', 'Dashboard, Reports & Vault', 'Till, Branch network & multi-location', 'Unlimited staff seats'],
-        excl: ['AI Assistant']
-      }, {
-        id: 'premium',
-        name: 'AI Bundle',
-        price: 749,
-        tag: 'Everything, incl. AI',
-        best: true,
-        feat: ['Everything in Full System', 'AI desk Assistant on your live numbers', 'Priority phone & email support', 'Early access to new tools'],
-        excl: []
-      }];
+      const catalog = window.CDOS.planCatalog;
+      const PLANS = catalog.plans.map(p => ({
+        id: p.id,
+        name: p.name,
+        price: p.monthlyUsd,
+        tag: p.tag,
+        feat: p.feat,
+        excl: p.excl,
+        best: !!p.best
+      }));
       const plan = settings.billingPlan || 'premium';
       const cycle = settings.billingCycle || 'monthly';
-      const price = pl => pl == null ? null : cycle === 'annual' ? pl.price * 12 * 0.9 : pl.price;
+      const price = pl => pl == null ? null : catalog.chargeUsd(pl.price, cycle);
       const cur = PLANS.find(p => p.id === plan) || PLANS[2];
       const seats = (window.CDOS.STAFF || []).length;
       const locs = (branches || []).length;
@@ -10297,7 +10367,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           style: {
             color: cycle === 'annual' ? CD.green : CD.mute
           }
-        }, cycle === 'annual' ? `${fmt(pl.price * 0.9, 'USD')}/mo equivalent · 10% annual savings` : pl.tag), /*#__PURE__*/React.createElement("div", {
+        }, cycle === 'annual' ? `${fmt(pl.price * (1 - catalog.annualOff), 'USD')}/mo equivalent · 10% annual savings` : pl.tag), /*#__PURE__*/React.createElement("div", {
           className: "space-y-1 flex-1"
         }, pl.feat.map((f, i) => /*#__PURE__*/React.createElement("div", {
           key: i,
@@ -55984,11 +56054,7 @@ ${snap}`;
     onOpen,
     onUpgrade
   }) {
-    const planName = {
-      basic: 'Basic',
-      pro: 'Pro',
-      premium: 'Premium'
-    }[plan] || '';
+    const planName = window.CDOS.planCatalog && window.CDOS.planCatalog.label(plan) || '';
     return /*#__PURE__*/React.createElement("div", {
       className: "st-wrap"
     }, /*#__PURE__*/React.createElement("div", {
@@ -70526,7 +70592,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       style: {
         color: CD.faint
       }
-    }, "Texting is included in every plan \u2014 even Basic. Past ", num(tg.monthIncl), ", overage is 1.5\xA2 per text. ", lead)), /*#__PURE__*/React.createElement("div", {
+    }, "Texting is included in every plan \u2014 even ", window.CDOS.planCatalog.label('basic'), ". Past ", num(tg.monthIncl), ", overage is 1.5\xA2 per text. ", lead)), /*#__PURE__*/React.createElement("div", {
       className: "text-[10px] px-1",
       style: {
         color: CD.faint
@@ -78035,22 +78101,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       cur: 'USD',
       th: 10000
     }];
-    const PLANS = [{
-      id: 'basic',
-      name: 'Basic',
-      price: 199,
-      tag: 'Live rate board + customer Texts'
-    }, {
-      id: 'pro',
-      name: 'Pro',
-      price: 499,
-      tag: 'The full platform — ledger, transfers, compliance'
-    }, {
-      id: 'premium',
-      name: 'Premium',
-      price: 749,
-      tag: 'Everything, plus the AI desk assistant'
-    }];
+    const PLANS = window.CDOS.planCatalog.plans.map(p => ({
+      id: p.id,
+      name: p.name,
+      price: p.monthlyUsd,
+      tag: p.tag
+    }));
     const THRESH = [{
       v: 10000,
       t: 'Only at 10,000',
@@ -78457,7 +78513,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       style: {
         marginBottom: 14
       }
-    }, "Start free \u2014 no card today. You won\u2019t be charged during your trial."), PLANS.map(pl => optRow(d.plan === pl.id, pl.name + ' · $' + pl.price + '/mo', pl.tag, () => set('plan', pl.id)))), step === 4 && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    }, "Start free \u2014 no card today. You won\u2019t be charged during your trial."), PLANS.map(pl => optRow(d.plan === pl.id, pl.name + ' · US$' + pl.price + '/mo', pl.tag, () => set('plan', pl.id)))), step === 4 && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
       style: {
         fontFamily: 'var(--f-mono)',
         fontSize: 10,
@@ -78519,7 +78575,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       style: {
         color: 'var(--ink)'
       }
-    }, d.country), " \xB7 ", reg.reg, " \xB7 ", reg.cur), /*#__PURE__*/React.createElement("div", null, d.plan.charAt(0).toUpperCase() + d.plan.slice(1), " plan \xB7 free trial \xB7 ", reg.follow ? 'ID at 5,000 EUR' : 'ID at ' + Number(d.idThreshold).toLocaleString() + ' ' + reg.cur), /*#__PURE__*/React.createElement("div", null, d.slug || 'yourshop', ".currencydesk"))), err && /*#__PURE__*/React.createElement("div", {
+    }, d.country), " \xB7 ", reg.reg, " \xB7 ", reg.cur), /*#__PURE__*/React.createElement("div", null, window.CDOS.planCatalog.label(d.plan) || d.plan, " plan \xB7 free trial \xB7 ", reg.follow ? 'ID at 5,000 EUR' : 'ID at ' + Number(d.idThreshold).toLocaleString() + ' ' + reg.cur), /*#__PURE__*/React.createElement("div", null, d.slug || 'yourshop', ".currencydesk"))), err && /*#__PURE__*/React.createElement("div", {
       className: "lock-err",
       style: {
         marginTop: 12

@@ -11,6 +11,7 @@
      GET /api/admin/me               → am I a platform admin? (drives the UI)
    ============================================================ */
 import type { FastifyInstance } from "fastify";
+import { createRequire } from "node:module";
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -87,10 +88,14 @@ const teamPatchBody = z.object({
   name: z.string().trim().max(120).optional(),
 }).refine((b) => b.role !== undefined || b.status !== undefined || b.name !== undefined, { message: "nothing to change" });
 
-/* List prices in cents, mirroring the Stripe catalog. Held here so MRR can be
-   worked out from a price id without a round trip to Stripe on every page
-   load; if the catalog changes these move with it. */
-const PLAN_LIST_CENTS: Record<"basic" | "pro" | "premium", number> = { basic: 29900, pro: 49900, premium: 74900 };
+/* List prices in cents, from the one subscription list. Held here so MRR
+   can be worked out from a price id without a round trip to Stripe on
+   every page load. Annual is the same 10% off that list names. */
+const planCatalog = createRequire(import.meta.url)("../../../shared/plan-catalog.js") as {
+  annualOff: number;
+  plans: { id: "basic" | "pro" | "premium"; monthlyUsd: number }[];
+};
+const PLAN_LIST_CENTS = Object.fromEntries(planCatalog.plans.map((p) => [p.id, p.monthlyUsd * 100])) as Record<"basic" | "pro" | "premium", number>;
 const patchTenantBody = z
   .object({ plan: PLAN.optional(), suspended: z.boolean().optional() })
   .refine((b) => b.plan !== undefined || b.suspended !== undefined, { message: "nothing to change" });
@@ -1291,7 +1296,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Db) {
         const p = cfg.prices[plan];
         if (p.monthly === s.priceId) return PLAN_LIST_CENTS[plan];
         // annual list price spread across the year it covers
-        if (p.annual === s.priceId) return Math.round((PLAN_LIST_CENTS[plan] * 12 * 0.9) / 12);
+        if (p.annual === s.priceId) return Math.round((PLAN_LIST_CENTS[plan] * 12 * (1 - planCatalog.annualOff)) / 12);
       }
       return 0;
     };

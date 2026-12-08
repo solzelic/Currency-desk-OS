@@ -31,6 +31,7 @@
 <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="/shared/plan-catalog.js"></script>
 <script type="text/babel" data-presets="react">
 const { useState, useEffect, useMemo, useRef } = React;
 const MONO = "var(--m)";
@@ -56,6 +57,12 @@ const hueOf = (s) => { let h = 0; for (let i = 0; i < (s || '').length; i++) h =
 const fmtDay = (s) => { try { return new Date(s).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return s; } };
 const fmtWhen = (s) => { try { return new Date(s).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return s; } };
 const PLAN_TONE = { trial: 'amber', basic: 'mute', pro: 'green', premium: 'purple' };
+function planLabel(id) {
+  const cat = window.CDOS && window.CDOS.planCatalog;
+  const name = cat && cat.label(id);
+  return name || id || '';
+}
+const PLAN_CHOICES = (window.CDOS && window.CDOS.planCatalog && window.CDOS.planCatalog.plans) || [];
 const STATUS_TONE = { active: 'green', trial: 'amber', suspended: 'red' };
 const toneColor = (t) => ({ green: 'var(--green)', amber: 'var(--amber)', red: 'var(--red)', purple: 'var(--purple)', blue: 'var(--blue)', mute: 'var(--mute)' }[t] || 'var(--mute)');
 
@@ -1382,7 +1389,7 @@ function BillingPage() {
               <span style={{ flex: 1, fontWeight: 600, fontSize: 13.5 }}>{s.tenantName}</span>
               {s.cancelAtPeriodEnd && <Pill tone="amber">ending</Pill>}
               <Pill tone={s.status === 'active' ? 'green' : 'mute'}>{s.status}</Pill>
-              <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--mute)' }}>{s.plan || '—'}</span>
+              <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--mute)' }}>{planLabel(s.plan) || '—'}</span>
               <span style={{ fontFamily: MONO, fontSize: 12.5 }}>{cash(s.mrrCents)}</span>
             </div>))}
             {d.subscribers.length === 0 && <div style={{ padding: 24, color: 'var(--faint)', textAlign: 'center' }}>Nobody is subscribed yet.</div>}
@@ -1393,7 +1400,7 @@ function BillingPage() {
       <div style={{ display: 'grid', gap: 16 }}>
         <Card title="By plan">
           {d.byPlan.map(p => (<div key={p.plan} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '9px 0', borderBottom: '1px solid var(--line2)' }}>
-            <span style={{ textTransform: 'capitalize', fontSize: 13.5 }}>{p.plan}</span>
+            <span style={{ fontSize: 13.5 }}>{planLabel(p.plan)}</span>
             <span><span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--faint)', marginRight: 9 }}>{p.subscribers}</span>
               <span style={{ fontFamily: MONO, fontSize: 13 }}>{cash(p.mrrCents)}</span></span>
           </div>))}
@@ -1544,7 +1551,7 @@ function DeskPage({ id, onChanged }) {
   return (<div>
     <PageHead back="All desks" backTo="#/desks" title={t.name}
       sub={t.slug + '  ·  ' + t.id + '  ·  joined ' + fmtDay(t.createdAt)}
-      pills={<><Pill tone={suspended ? 'red' : (t.plan === 'trial' ? 'amber' : 'green')} dot>{suspended ? 'Suspended' : (t.plan === 'trial' ? 'Trial' : 'Active')}</Pill><Pill tone={PLAN_TONE[t.plan]}>{t.plan}</Pill></>}
+      pills={<><Pill tone={suspended ? 'red' : (t.plan === 'trial' ? 'amber' : 'green')} dot>{suspended ? 'Suspended' : (t.plan === 'trial' ? 'Trial' : 'Active')}</Pill><Pill tone={PLAN_TONE[t.plan]}>{planLabel(t.plan)}</Pill></>}
       actions={<>
         {owner && <button onClick={() => goto(composeTo('s', owner.id))} style={btn('transparent', 'var(--text)')}>Email owner</button>}
         <button onClick={() => act(() => api('/api/admin/tenants/' + id, { method: 'PATCH', body: JSON.stringify({ suspended: !suspended }) }), 'suspend')} disabled={busy === 'suspend'}
@@ -1679,8 +1686,8 @@ function DeskPage({ id, onChanged }) {
 
         <Card title="Plan">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {['basic', 'pro', 'premium'].map(p => <button key={p} onClick={() => act(() => api('/api/admin/tenants/' + id, { method: 'PATCH', body: JSON.stringify({ plan: p }) }), 'plan')} disabled={busy === 'plan'}
-              style={btn(t.plan === p ? 'var(--hover)' : 'transparent', t.plan === p ? 'var(--text)' : 'var(--mute)', { textTransform: 'capitalize', fontSize: 12.5 })}>{p}</button>)}
+            {PLAN_CHOICES.map(p => <button key={p.id} onClick={() => act(() => api('/api/admin/tenants/' + id, { method: 'PATCH', body: JSON.stringify({ plan: p.id }) }), 'plan')} disabled={busy === 'plan'}
+              style={btn(t.plan === p.id ? 'var(--hover)' : 'transparent', t.plan === p.id ? 'var(--text)' : 'var(--mute)', { fontSize: 12.5 })}>{p.name}</button>)}
           </div>
         </Card>
 
@@ -2600,7 +2607,7 @@ function App() {
           <label style={ctrl}>Status <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, outline: 'none', cursor: 'pointer' }}>
             <option value="all">All ({counts.desks})</option><option value="active">Active ({counts.active})</option><option value="trial">Trial ({counts.trial})</option><option value="suspended">Suspended ({counts.suspended})</option></select></label>
           <label style={ctrl}>Plan <select value={planFilter} onChange={e => setPlanFilter(e.target.value)} style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, outline: 'none', cursor: 'pointer' }}>
-            <option value="all">All plans</option><option value="basic">Basic</option><option value="pro">Pro</option><option value="premium">Premium</option></select></label>
+            <option value="all">All plans</option>{PLAN_CHOICES.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <label style={ctrl}>Sort <select value={sort} onChange={e => setSort(e.target.value)} style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, outline: 'none', cursor: 'pointer' }}><option value="joined">Newest</option><option value="name">Name</option><option value="plan">Plan</option></select></label>
         </div>
         <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden' }}>
@@ -2613,7 +2620,7 @@ function App() {
               {rows.map(t => (<tr key={t.id} onClick={() => goto('#/desks/' + t.id)} style={{ cursor: 'pointer' }} onMouseEnter={e => e.currentTarget.style.background = 'var(--hover)'} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                 <td style={td}><div style={{ fontWeight: 600 }}>{t.name}</div><div style={{ fontFamily: MONO, fontSize: 11.5, color: 'var(--faint)' }}>{t.slug}</div></td>
                 <td style={td}><Pill tone={STATUS_TONE[t.status]} dot>{t.status}</Pill></td>
-                <td style={td}><Pill tone={PLAN_TONE[t.plan]}>{t.plan}</Pill></td>
+                <td style={td}><Pill tone={PLAN_TONE[t.plan]}>{planLabel(t.plan)}</Pill></td>
                 <td style={td}>{t.owner ? <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}><Avatar name={t.owner.name} /><span><span style={{ display: 'block' }}>{t.owner.name}</span><span style={{ display: 'block', fontFamily: MONO, fontSize: 11, color: 'var(--faint)' }}>{t.owner.staffId}</span></span></span> : <span style={{ color: 'var(--faint)' }}>—</span>}</td>
                 <td style={{ ...td, fontFamily: MONO, color: 'var(--mute)' }}>{t.staffCount}</td>
                 <td style={{ ...td, color: 'var(--mute)' }}>{t.country || '—'}</td>

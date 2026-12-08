@@ -32,6 +32,11 @@
    own step, marked who: "customer", because nobody but the owner may
    set it.
    ============================================================ */
+import { createRequire } from "node:module";
+
+const planCatalog = createRequire(import.meta.url)("../../../shared/plan-catalog.js") as {
+  plans: { design: string; name: string; monthlyUsd: number }[];
+};
 
 export type FieldType =
   | "text" | "email" | "tel" | "select" | "number" | "money" | "currencies"
@@ -115,14 +120,11 @@ export const JURISDICTION: Record<
 
 const COUNTRIES = Object.entries(JURISDICTION).map(([value, j]) => ({ value, label: j.country }));
 
-/* The design's plans, at the design's prices. Held here as well because
-   this is what the desk is created on, and a plan id the browser made up
-   must not become a tenant's plan. */
-export const PLANS = [
-  { value: "rates", label: "Rates", monthly: 299 },
-  { value: "full", label: "Full System", monthly: 499 },
-  { value: "ai", label: "AI Bundle", monthly: 749 },
-];
+/* The design's plans, at the one subscription price list
+   (shared/plan-catalog.js). Held here as well because this is what the
+   desk is created on, and a plan id the browser made up must not become
+   a tenant's plan. */
+export const PLANS = planCatalog.plans.map((p) => ({ value: p.design, label: p.name, monthly: p.monthlyUsd }));
 
 export const ADDONS = [
   { value: "website", label: "Custom website & rate connection", once: 3500 },

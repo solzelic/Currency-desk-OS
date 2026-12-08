@@ -424,11 +424,7 @@
       { c: 'Serbia', flag: '🇷🇸', reg: 'NBS / APML', cur: 'RSD', th: 0, follow: true },
       { c: 'Somewhere else', flag: '🌐', reg: 'your regulator', cur: 'USD', th: 10000 },
     ];
-    const PLANS = [
-      { id: 'basic', name: 'Basic', price: 199, tag: 'Live rate board + customer Texts' },
-      { id: 'pro', name: 'Pro', price: 499, tag: 'The full platform — ledger, transfers, compliance' },
-      { id: 'premium', name: 'Premium', price: 749, tag: 'Everything, plus the AI desk assistant' },
-    ];
+    const PLANS = window.CDOS.planCatalog.plans.map((p) => ({ id: p.id, name: p.name, price: p.monthlyUsd, tag: p.tag }));
     const THRESH = [
       { v: 10000, t: 'Only at 10,000', d: 'The legal minimum — nothing extra.' },
       { v: 5000, t: 'At 5,000', d: 'A cautious middle ground.' },
@@ -547,7 +543,7 @@
         <div style={{ fontFamily: 'var(--f-mono)', fontSize: 10, letterSpacing: '0.12em', color: ACC, marginBottom: 6 }}>YOUR PLAN</div>
         <h1 style={{ marginBottom: 6 }}>Pick a plan</h1>
         <div className="station" style={{ marginBottom: 14 }}>Start free — no card today. You won’t be charged during your trial.</div>
-        {PLANS.map(pl => optRow(d.plan === pl.id, pl.name + ' · $' + pl.price + '/mo', pl.tag, () => set('plan', pl.id)))}
+        {PLANS.map(pl => optRow(d.plan === pl.id, pl.name + ' · US$' + pl.price + '/mo', pl.tag, () => set('plan', pl.id)))}
       </div>)}
 
       {step === 4 && (<div>
@@ -571,7 +567,7 @@
         <div className="station" style={{ marginBottom: 14 }}>We’ll email a code to <b style={{ color: 'var(--ink)' }}>{d.email}</b> to verify it, then your desk is live.</div>
         <div style={{ ...inSty, padding: '12px 14px', fontSize: 12.5, color: 'var(--mute)', lineHeight: 1.7 }}>
           <div><b style={{ color: 'var(--ink)' }}>{d.country}</b> · {reg.reg} · {reg.cur}</div>
-          <div>{d.plan.charAt(0).toUpperCase() + d.plan.slice(1)} plan · free trial · {reg.follow ? 'ID at 5,000 EUR' : ('ID at ' + Number(d.idThreshold).toLocaleString() + ' ' + reg.cur)}</div>
+          <div>{(window.CDOS.planCatalog.label(d.plan) || d.plan)} plan · free trial · {reg.follow ? 'ID at 5,000 EUR' : ('ID at ' + Number(d.idThreshold).toLocaleString() + ' ' + reg.cur)}</div>
           <div>{(d.slug || 'yourshop')}.currencydesk</div>
         </div>
       </div>)}

@@ -680,7 +680,7 @@
       <div className="p-3.5 mb-3" style={cardSty}>
         <div className="flex items-center justify-between mb-1"><span className="text-sm font-semibold" style={{ color: CD.ink }}>This month</span><span className="text-[11px]" style={{ color: CD.mute, fontFamily: 'Space Mono', fontVariantNumeric: 'tabular-nums' }}>{num(tg.monthSent)} of {num(tg.monthIncl)} texts</span></div>
         <div style={{ height: 8, background: CD.lineSoft, borderRadius: 999, overflow: 'hidden' }}><div style={{ width: pct + '%', height: '100%', background: pct > 90 ? CD.flag : ACC, borderRadius: 999 }}></div></div>
-        <div className="text-[10px] mt-1.5" style={{ color: CD.faint }}>Texting is included in every plan — even Basic. Past {num(tg.monthIncl)}, overage is 1.5¢ per text. {lead}</div>
+        <div className="text-[10px] mt-1.5" style={{ color: CD.faint }}>Texting is included in every plan — even {window.CDOS.planCatalog.label('basic')}. Past {num(tg.monthIncl)}, overage is 1.5¢ per text. {lead}</div>
       </div>
       <div className="text-[10px] px-1" style={{ color: CD.faint }}>Consent, quiet hours and instant STOP handling follow CASL. Every message is kept in the Texts app’s History.</div>
       {preview && <WidgetModal tg={tg} onClose={() => setPreview(false)} onTry={() => { try { window.dispatchEvent(new Event('cdos_tg_try')); } catch (e) {} }} />}

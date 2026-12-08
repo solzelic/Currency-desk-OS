@@ -117,6 +117,9 @@ const isPhone = (ua: string | undefined): boolean =>
    face-match sentence. The uncompiled shell loads these as scripts, so
    they are on the list for that fallback and hidden with os-src once
    the compiled desk, which carries them inside os.js, is on disk.
+   shared/plan-catalog.js is the subscription price list. The compiled
+   desk carries it inside os.js. The control panel does not, so the
+   panel's page loads the file itself, and it stays public either way.
    Nothing else under shared/ is. */
 const UNCOMPILED_SHARED = new Set([
   "/shared/id-document-types.js",
@@ -165,7 +168,9 @@ const isPublicAsset = (pathname: string, compiled: { os: boolean; admin: boolean
     file === "/rates-public/window-screen.html" ||
     /* The one set of currency flags and names, for the desk and those
        pages. The flag images are under /assets/. */
-    file === "/shared/currency-face.js"
+    file === "/shared/currency-face.js" ||
+    /* Subscription prices. The panel page loads this beside admin.js. */
+    file === "/shared/plan-catalog.js"
   );
 };
 
