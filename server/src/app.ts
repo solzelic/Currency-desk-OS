@@ -412,7 +412,7 @@ export async function buildApp(
     registerClientRoutes(app, db, ledgerDatabaseUrl);
     registerScreeningRoutes(app, db, ledgerDatabaseUrl);
     registerIdvCreditRoutes(app, db, ledgerDatabaseUrl);
-    registerKycRoutes(app, db, ledgerDatabaseUrl);
+    registerKycRoutes(app, db);
   }
   /* One ledger pool. Client lookup is a read on that pool, not a second connection. */
   const shared = ledgerPoolFor(app);

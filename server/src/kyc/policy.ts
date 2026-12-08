@@ -8,8 +8,32 @@ import { catalogItem } from "./catalog.js";
 export type TierFlags = {
   businessRelationship: boolean;
   highRisk: boolean;
+  /** Set only with a consent row. It does not change the 79 cent price. */
+  newsOptIn: boolean;
   liveAlertsEnabled: boolean;
 };
+
+/** News history needs the opt-in and a real source. Neither is assumed. */
+export function mayWriteNewsHistory(newsOptIn: boolean, source: string | null | undefined): boolean {
+  return newsOptIn === true && typeof source === "string" && source.trim().length > 0;
+}
+
+/** The owner. Clearing a business-relationship or high-risk flag stops here. */
+export function isComplianceOwner(role: string): boolean {
+  return role === "administrator";
+}
+
+/** Live alerts months that can be recorded: this month and the previous one. */
+export function liveAlertsPeriodAllowed(period: string, today: string): boolean {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return false;
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const current = today.slice(0, 7);
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevYear = month === 1 ? year - 1 : year;
+  const previous = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
+  return period === current || period === previous;
+}
 
 export function liveAlertsEligible(flags: TierFlags): boolean {
   return flags.businessRelationship === true || flags.highRisk === true;
@@ -65,7 +89,8 @@ export async function onListChange(
     matchRaisedInApp: matched,
     phoneInstant: matched && sku != null,
     storedInHistory: matched && sku != null,
-    newsDelivered: matched && sku != null,
+    /* News is not written until the client has opted in and a source exists. */
+    newsDelivered: false,
     chargedCents: 0,
   };
 }

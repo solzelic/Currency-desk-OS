@@ -1,14 +1,14 @@
 /* Prices, pack purchases, and recorded charges. The body cannot
    name a price. Owners and managers buy packs. A teller cannot. */
 
-import type { FastifyInstance } from "fastify";
-import pg from "pg";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { hasBackendPermission } from "../auth/permissions.js";
 import { resolveSession, SESSION_COOKIE, type SessionUser } from "../auth/sessions.js";
 import type { Db } from "../db/index.js";
+import { ledgerPoolFor } from "../ledger/routes.js";
 import { CATALOG_VERSION, catalogItem, catalogView, itemAvailable, packByCode, wholeChecksForBalance } from "./catalog.js";
-import { KycRefused, buyPack, poolBalance, readClientTier, recordCheckCharge, recordLiveAlertsMonth, setLiveAlertsEnabled, splitAgainstBalance, writeTierFlags, type ShopScope } from "./money.js";
+import { KycRefused, buyPack, poolBalance, readClientTier, recordChargeForRecord, recordLiveAlertsMonth, setLiveAlertsEnabled, splitAgainstBalance, type ShopScope } from "./money.js";
 import { liveAlertsSku, recheckDecision } from "./policy.js";
 
 const MONEY_KEYS = new Set(["price", "amount", "discount", "rate", "total"]);
@@ -25,15 +25,10 @@ export function namesAPrice(value: unknown): boolean {
 
 const packBody = z.object({ pack: z.enum(["pack_1", "pack_2", "pack_3"]) }).strict();
 const chargeBody = z.object({
-  sku: z.string().min(1).max(80),
-  clientId: z.string().min(1).max(80),
-  outcome: z.string().min(1).max(40),
-  recordId: z.string().min(1).max(80).optional(),
-  inquiryId: z.string().min(1).max(80).optional(),
-}).strict();
-const flagsBody = z.object({
-  businessRelationship: z.boolean(),
-  highRisk: z.boolean(),
+  recordId: z.string().min(1).max(80),
+  sku: z.string().min(1).max(80).optional(),
+  clientId: z.string().min(1).max(80).optional(),
+  outcome: z.string().min(1).max(40).optional(),
 }).strict();
 const alertsBody = z.object({ enabled: z.boolean() }).strict();
 const monthBody = z.object({ period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }).strict();
@@ -48,6 +43,7 @@ const recheckBody = z.object({
 }).strict();
 
 const BUYERS = new Set(["administrator", "branch_manager"]);
+const READERS = new Set(["administrator", "branch_manager", "compliance_officer"]);
 
 function scopeOf(user: SessionUser): ShopScope {
   return {
@@ -55,12 +51,18 @@ function scopeOf(user: SessionUser): ShopScope {
     legalEntityId: user.legalEntityId,
     branchId: user.branchId,
     staffId: user.staffId,
+    userId: user.id,
   };
 }
 
-export function registerKycRoutes(app: FastifyInstance, db: Db, databaseUrl: string) {
-  const pool = new pg.Pool({ connectionString: databaseUrl });
-  app.addHook("onClose", async () => { await pool.end(); });
+function idempotencyKey(req: FastifyRequest): string {
+  const raw = req.headers["idempotency-key"];
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+export function registerKycRoutes(app: FastifyInstance, db: Db) {
+  const pool = ledgerPoolFor(app);
+  if (!pool) return;
 
   async function userOf(req: { cookies: Record<string, string | undefined> }): Promise<SessionUser | null> {
     return resolveSession(db, req.cookies[SESSION_COOKIE]);
@@ -81,20 +83,22 @@ export function registerKycRoutes(app: FastifyInstance, db: Db, databaseUrl: str
     const user = await userOf(req);
     if (!user) return reply.code(401).send({ error: "AUTHENTICATION_REQUIRED" });
     if (namesAPrice(req.query)) return reply.code(400).send({ error: "price_not_accepted" });
-    const cents = z.object({ cents: z.coerce.number().int().nonnegative().max(1_000_000_000_000) }).safeParse(req.query);
-    if (!cents.success) return reply.code(400).send({ error: "invalid_request" });
-    return { cents: cents.data.cents, exampleMix: wholeChecksForBalance(cents.data.cents) };
+    const cents = z.object({ cents: z.coerce.number().int().nonnegative().max(1_000_000_000_000).optional() }).safeParse(req.query ?? {});
+    const amount = cents.success && cents.data.cents !== undefined ? cents.data.cents : 0;
+    return { cents: amount, exampleMix: wholeChecksForBalance(amount) };
   });
 
   app.get("/api/kyc/quote", async (req, reply) => {
     const user = await userOf(req);
     if (!user) return reply.code(401).send({ error: "AUTHENTICATION_REQUIRED" });
     if (namesAPrice(req.query)) return reply.code(400).send({ error: "price_not_accepted" });
-    const parsed = z.object({ sku: z.string().min(1).max(80) }).safeParse(req.query);
-    if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
-    const item = catalogItem(parsed.data.sku);
-    if (!item) return reply.code(400).send({ error: "unknown_sku" });
-    const { balanceCents } = await poolBalance(pool, user.legalEntityId);
+    const parsed = z.object({ sku: z.string().min(1).max(80).optional() }).safeParse(req.query ?? {});
+    const sku = parsed.success ? parsed.data.sku : undefined;
+    const item = sku ? catalogItem(sku) : undefined;
+    if (!item) {
+      return { sku: null, listCents: null, currency: "CAD", catalogVersion: CATALOG_VERSION, available: false, packCents: 0, chargedCents: 0 };
+    }
+    const balanceCents = READERS.has(user.role) ? (await poolBalance(pool, user.legalEntityId)).balanceCents : 0;
     const split = splitAgainstBalance(item.listCents, balanceCents);
     return {
       sku: item.code,
@@ -102,8 +106,8 @@ export function registerKycRoutes(app: FastifyInstance, db: Db, databaseUrl: str
       currency: item.currency,
       catalogVersion: CATALOG_VERSION,
       available: itemAvailable(item),
-      packCents: split.packCents,
-      chargedCents: split.chargedCents,
+      packCents: READERS.has(user.role) ? split.packCents : 0,
+      chargedCents: item.listCents - (READERS.has(user.role) ? split.packCents : 0),
       funding: split.funding,
     };
   });
@@ -111,6 +115,7 @@ export function registerKycRoutes(app: FastifyInstance, db: Db, databaseUrl: str
   app.get("/api/kyc/packs", async (req, reply) => {
     const user = await userOf(req);
     if (!user) return reply.code(401).send({ error: "AUTHENTICATION_REQUIRED" });
+    if (!READERS.has(user.role)) return reply.code(403).send({ error: "forbidden" });
     return poolBalance(pool, user.legalEntityId);
   });
 
@@ -120,9 +125,10 @@ export function registerKycRoutes(app: FastifyInstance, db: Db, databaseUrl: str
     if (!BUYERS.has(user.role)) return reply.code(403).send({ error: "forbidden" });
     if (namesAPrice(req.body)) return reply.code(400).send({ error: "price_not_accepted" });
     const parsed = packBody.safeParse(req.body);
-    if (!parsed.success || !packByCode(parsed.data.pack)) return reply.code(400).send({ error: "invalid_request" });
+    const key = idempotencyKey(req);
+    if (!parsed.success || !packByCode(parsed.data.pack) || !key) return reply.code(400).send({ error: "invalid_request" });
     try {
-      const result = await buyPack(pool, scopeOf(user), parsed.data.pack);
+      const result = await buyPack(pool, db, scopeOf(user), parsed.data.pack, key);
       return reply.code(result.recorded ? 201 : 200).send(result);
     } catch (error) {
       return refused(error, reply);
@@ -135,40 +141,20 @@ export function registerKycRoutes(app: FastifyInstance, db: Db, databaseUrl: str
     if (!hasBackendPermission(user.role, "customer:write")) return reply.code(403).send({ error: "forbidden" });
     if (namesAPrice(req.body)) return reply.code(400).send({ error: "price_not_accepted" });
     const parsed = chargeBody.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
-    const { recordId, inquiryId } = parsed.data;
-    if ((recordId ? 1 : 0) + (inquiryId ? 1 : 0) !== 1) return reply.code(400).send({ error: "invalid_request" });
-    try {
-      const result = await recordCheckCharge(pool, scopeOf(user), {
-        clientId: parsed.data.clientId,
-        sku: parsed.data.sku,
-        outcome: parsed.data.outcome,
-        ref: recordId ? { recordId } : { inquiryId: inquiryId! },
-      });
-      return reply.code(result.recorded ? 201 : 200).send(result);
-    } catch (error) {
-      return refused(error, reply);
-    }
-  });
-
-  app.put("/api/kyc/clients/:clientId/tier-flags", async (req, reply) => {
-    const user = await userOf(req);
-    if (!user) return reply.code(401).send({ error: "AUTHENTICATION_REQUIRED" });
-    if (!BUYERS.has(user.role)) return reply.code(403).send({ error: "forbidden" });
-    if (namesAPrice(req.body)) return reply.code(400).send({ error: "price_not_accepted" });
-    const clientId = (req.params as { clientId?: string }).clientId ?? "";
-    const parsed = flagsBody.safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
-    try {
-      return await writeTierFlags(pool, scopeOf(user), clientId, parsed.data);
-    } catch (error) {
-      return refused(error, reply);
-    }
+    if (!parsed.success) return reply.code(200).send({ recorded: false, reason: "invalid_request", chargeId: null });
+    const result = await recordChargeForRecord(pool, db, scopeOf(user), parsed.data.recordId, {
+      sku: parsed.data.sku,
+      clientId: parsed.data.clientId,
+      outcome: parsed.data.outcome,
+    });
+    if (!result.recorded && result.reason === "conflict") return reply.code(409).send({ error: "conflict" });
+    return reply.code(200).send(result);
   });
 
   app.get("/api/kyc/clients/:clientId/tier", async (req, reply) => {
     const user = await userOf(req);
     if (!user) return reply.code(401).send({ error: "AUTHENTICATION_REQUIRED" });
+    if (!READERS.has(user.role)) return reply.code(403).send({ error: "forbidden" });
     const clientId = (req.params as { clientId?: string }).clientId ?? "";
     const flags = await readClientTier(pool, user.legalEntityId, clientId);
     const sku = liveAlertsSku(flags);
@@ -184,7 +170,7 @@ export function registerKycRoutes(app: FastifyInstance, db: Db, databaseUrl: str
     const parsed = alertsBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
     try {
-      return await setLiveAlertsEnabled(pool, scopeOf(user), clientId, parsed.data.enabled);
+      return await setLiveAlertsEnabled(pool, db, scopeOf(user), clientId, parsed.data.enabled);
     } catch (error) {
       return refused(error, reply);
     }
@@ -199,7 +185,7 @@ export function registerKycRoutes(app: FastifyInstance, db: Db, databaseUrl: str
     const parsed = monthBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
     try {
-      const result = await recordLiveAlertsMonth(pool, scopeOf(user), { clientId, period: parsed.data.period });
+      const result = await recordLiveAlertsMonth(pool, db, scopeOf(user), { clientId, period: parsed.data.period });
       return reply.code(result.recorded ? 201 : 200).send(result);
     } catch (error) {
       return refused(error, reply);

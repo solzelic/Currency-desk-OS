@@ -7,8 +7,13 @@
    One row holds both parts. */
 
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import pg from "pg";
+import { audit } from "../audit.js";
 import { isStagingRuntime } from "../auth/staging-runtime.js";
+import { civilTodayInZone } from "../civil-date.js";
+import type { Db } from "../db/index.js";
+import { schema } from "../db/index.js";
 import {
   CATALOG_VERSION,
   type CatalogItem,
@@ -19,7 +24,13 @@ import {
   packByCode,
   wholeChecksForBalance,
 } from "./catalog.js";
-import { liveAlertsSku, type TierFlags } from "./policy.js";
+import {
+  isComplianceOwner,
+  liveAlertsPeriodAllowed,
+  liveAlertsSku,
+  mayWriteNewsHistory,
+  type TierFlags,
+} from "./policy.js";
 
 export type Funding = "recorded" | "pack_pool" | "split";
 
@@ -39,6 +50,7 @@ export type ShopScope = {
   legalEntityId: string;
   branchId: string;
   staffId: string;
+  userId: string;
 };
 
 export type Split = {
@@ -57,8 +69,8 @@ export function splitAgainstBalance(listCents: number, balanceCents: number): Sp
   return { packCents, chargedCents, funding };
 }
 
-export function chargesRecorded(isTestShop: boolean, env: NodeJS.ProcessEnv = process.env): boolean {
-  if (isTestShop) return true;
+export function chargesRecorded(shopIsTest: boolean, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (shopIsTest) return true;
   return isStagingRuntime(undefined, env);
 }
 
@@ -80,24 +92,37 @@ async function withShop<T>(pool: pg.Pool, legalEntityId: string, fn: (client: Cl
     return result;
   } catch (error) {
     try { await client.query("ROLLBACK"); } catch { /* already aborted */ }
+    if (isUniqueViolation(error)) throw new KycRefused("conflict", 409);
     throw error;
   } finally {
     client.release();
   }
 }
 
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: string }).code === "23505";
+}
+
+async function shopIsTest(db: Db, tenantId: string): Promise<boolean> {
+  const rows = await db.select({ isTestShop: schema.tenants.isTestShop }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  return rows[0]?.isTestShop === true;
+}
+
+async function wroteAudit(db: Db, scope: ShopScope, action: string, detail: Record<string, unknown>) {
+  await audit(db, {
+    tenantId: scope.tenantId,
+    legalEntityId: scope.legalEntityId,
+    branchId: scope.branchId,
+    actorId: scope.userId,
+    action,
+    detail,
+  });
+}
+
 function cents(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isSafeInteger(n)) throw new KycRefused("bad_amount", 500);
   return n;
-}
-
-async function shopIsTest(client: Client, tenantId: string): Promise<boolean> {
-  const found = await client.query<{ is_test_shop: boolean }>(
-    "SELECT is_test_shop FROM tenants WHERE id = $1",
-    [tenantId],
-  );
-  return found.rows[0]?.is_test_shop === true;
 }
 
 async function balanceOf(client: Client, legalEntityId: string): Promise<number> {
@@ -161,9 +186,17 @@ function periodOk(period: string): boolean {
 async function findCharge(client: Client, scope: ShopScope, clientId: string, ref: ChargeRef): Promise<ChargeRow | null> {
   let row: DbCharge | null;
   if (ref.recordId) {
-    row = await chargeBy(client, `SELECT ${CHARGE_COLS} FROM kyc_charges WHERE kind = 'charge' AND record_id = $1`, [ref.recordId]);
+    row = await chargeBy(
+      client,
+      `SELECT ${CHARGE_COLS} FROM kyc_charges WHERE kind = 'charge' AND legal_entity_id = $1 AND record_id = $2`,
+      [scope.legalEntityId, ref.recordId],
+    );
   } else if (ref.inquiryId) {
-    row = await chargeBy(client, `SELECT ${CHARGE_COLS} FROM kyc_charges WHERE kind = 'charge' AND inquiry_id = $1`, [ref.inquiryId]);
+    row = await chargeBy(
+      client,
+      `SELECT ${CHARGE_COLS} FROM kyc_charges WHERE kind = 'charge' AND legal_entity_id = $1 AND inquiry_id = $2`,
+      [scope.legalEntityId, ref.inquiryId],
+    );
   } else {
     row = await chargeBy(
       client,
@@ -173,8 +206,22 @@ async function findCharge(client: Client, scope: ShopScope, clientId: string, re
     );
   }
   if (!row) return null;
-  if (row.legal_entity_id !== scope.legalEntityId) throw new KycRefused("conflict", 409);
   return toCharge(row);
+}
+
+const METHOD_SKU: Record<string, string> = {
+  in_person: "in_person",
+  returning_client: "recheck",
+  counter_id_scan: "basic",
+  id_and_selfie: "verified",
+  id_selfie_database: "verified_plus",
+  counter_full: "verified",
+};
+
+function skuFromCheck(method: string | null, stored: string | null): string | null {
+  const fromMethod = method ? METHOD_SKU[method] ?? null : null;
+  if (stored && fromMethod && stored !== fromMethod) return null;
+  return stored || fromMethod;
 }
 
 async function writeCharge(
@@ -223,47 +270,92 @@ async function pricedItem(code: string, env: NodeJS.ProcessEnv): Promise<Catalog
   return item;
 }
 
-export async function recordCheckCharge(
+export type ChargeClaim = { sku?: string; clientId?: string; outcome?: string };
+
+/** The charge is derived from this shop's check record. A failure is a
+    result, not an exception, so it cannot block the check or the deal. */
+export async function recordChargeForRecord(
   pool: pg.Pool,
+  db: Db,
   scope: ShopScope,
-  input: { clientId: string; sku: string; outcome: string; ref: ChargeRef },
+  recordId: string,
+  claim: ChargeClaim = {},
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ChargeResult> {
-  if (!input.clientId || (!input.ref.recordId && !input.ref.inquiryId)) throw new KycRefused("invalid_request", 400);
-  if (input.ref.period) throw new KycRefused("invalid_request", 400);
-  if (!outcomeIsBillable(input.outcome)) return { recorded: false, reason: "not_a_pass", chargeId: null };
-  const item = await pricedItem(input.sku, env);
-  return withShop(pool, scope.legalEntityId, async (client) => {
-    const prior = await findCharge(client, scope, input.clientId, input.ref);
-    if (prior) return prior;
-    if (!chargesRecorded(await shopIsTest(client, scope.tenantId), env)) {
-      return { recorded: false, reason: "real_shop", chargeId: null };
+  if (!recordId) return { recorded: false, reason: "invalid_request", chargeId: null };
+  const recordedShop = chargesRecorded(await shopIsTest(db, scope.tenantId), env);
+  const fresh = { id: "" };
+  try {
+    const result: ChargeResult = await withShop(pool, scope.legalEntityId, async (client): Promise<ChargeResult> => {
+      const found = await client.query<{ client_id: string; sku: string | null; method: string; result: string }>(
+        `SELECT client_id, sku, method, result FROM idv_check_records
+          WHERE record_id = $1 AND tenant_id = $2 AND legal_entity_id = $3`,
+        [recordId, scope.tenantId, scope.legalEntityId],
+      );
+      const row = found.rows[0];
+      if (!row) return { recorded: false, reason: "not_found", chargeId: null };
+      const sku = skuFromCheck(row.method, row.sku);
+      if (!sku) return { recorded: false, reason: "mismatch", chargeId: null };
+      if (claim.sku && claim.sku !== sku) return { recorded: false, reason: "mismatch", chargeId: null };
+      if (claim.clientId && claim.clientId !== row.client_id) return { recorded: false, reason: "mismatch", chargeId: null };
+      if (claim.outcome && claim.outcome !== row.result) return { recorded: false, reason: "mismatch", chargeId: null };
+      if (!outcomeIsBillable(row.result)) return { recorded: false, reason: "not_a_pass", chargeId: null };
+      let item: CatalogItem;
+      try {
+        item = await pricedItem(sku, env);
+      } catch (error) {
+        if (error instanceof KycRefused) return { recorded: false, reason: error.code, chargeId: null };
+        throw error;
+      }
+      const prior = await findCharge(client, scope, row.client_id, { recordId });
+      if (prior) return prior;
+      if (!recordedShop) return { recorded: false, reason: "real_shop", chargeId: null };
+      const split = splitAgainstBalance(item.listCents, await balanceOf(client, scope.legalEntityId));
+      const written = await writeCharge(client, scope, row.client_id, item, { recordId }, split);
+      fresh.id = written.chargeId;
+      return written;
+    });
+    if (fresh.id && result.recorded && result.chargeId === fresh.id) {
+      await wroteAudit(db, scope, "kyc.charge_recorded", { chargeId: result.chargeId, sku: result.sku, listCents: result.listCents });
     }
-    const split = splitAgainstBalance(item.listCents, await balanceOf(client, scope.legalEntityId));
-    return writeCharge(client, scope, input.clientId, item, input.ref, split);
-  });
+    return result;
+  } catch (error) {
+    if (error instanceof KycRefused) return { recorded: false, reason: error.code, chargeId: null };
+    return { recorded: false, reason: "not_recorded", chargeId: null };
+  }
 }
 
 export async function recordLiveAlertsMonth(
   pool: pg.Pool,
+  db: Db,
   scope: ShopScope,
-  input: { clientId: string; period: string },
+  input: { clientId: string; period: string; today?: string; timeZone?: string },
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ChargeResult> {
-  if (!input.clientId || !periodOk(input.period)) throw new KycRefused("invalid_request", 400);
-  return withShop(pool, scope.legalEntityId, async (client) => {
-    const flags = await readFlags(client, scope.legalEntityId, input.clientId);
-    const sku = liveAlertsSku(flags);
-    if (!sku) throw new KycRefused(flags.liveAlertsEnabled ? "not_eligible" : "not_enabled", 409);
-    const item = catalogItem(sku)!;
-    const prior = await findCharge(client, scope, input.clientId, { period: input.period });
-    if (prior) return prior;
-    if (!chargesRecorded(await shopIsTest(client, scope.tenantId), env)) {
-      return { recorded: false, reason: "real_shop", chargeId: null };
+  if (!input.clientId || !periodOk(input.period)) return { recorded: false, reason: "invalid_request", chargeId: null };
+  const today = input.today ?? civilTodayInZone(new Date(), input.timeZone || "America/Toronto");
+  if (!liveAlertsPeriodAllowed(input.period, today)) return { recorded: false, reason: "period", chargeId: null };
+  const recordedShop = chargesRecorded(await shopIsTest(db, scope.tenantId), env);
+  try {
+    const written = await withShop(pool, scope.legalEntityId, async (client) => {
+      const flags = await readFlags(client, scope.legalEntityId, input.clientId);
+      const sku = liveAlertsSku(flags);
+      if (!sku) return { recorded: false as const, reason: flags.liveAlertsEnabled ? "not_eligible" : "not_enabled", chargeId: null };
+      const item = catalogItem(sku)!;
+      const prior = await findCharge(client, scope, input.clientId, { period: input.period });
+      if (prior) return prior;
+      if (!recordedShop) return { recorded: false as const, reason: "real_shop", chargeId: null };
+      const split = splitAgainstBalance(item.listCents, await balanceOf(client, scope.legalEntityId));
+      return writeCharge(client, scope, input.clientId, item, { period: input.period }, split);
+    });
+    if (written.recorded) {
+      await wroteAudit(db, scope, "kyc.charge_recorded", { chargeId: written.chargeId, sku: written.sku, listCents: written.listCents });
     }
-    const split = splitAgainstBalance(item.listCents, await balanceOf(client, scope.legalEntityId));
-    return writeCharge(client, scope, input.clientId, item, { period: input.period }, split);
-  });
+    return written;
+  } catch (error) {
+    if (error instanceof KycRefused) return { recorded: false, reason: error.code, chargeId: null };
+    return { recorded: false, reason: "not_recorded", chargeId: null };
+  }
 }
 
 export type PurchaseResult = {
@@ -278,14 +370,34 @@ export type PurchaseResult = {
 
 export async function buyPack(
   pool: pg.Pool,
+  db: Db,
   scope: ShopScope,
   packCode: string,
+  idempotencyKey: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<PurchaseResult> {
   const pack: Pack | undefined = packByCode(packCode);
   if (!pack) throw new KycRefused("unknown_pack", 400);
-  return withShop(pool, scope.legalEntityId, async (client) => {
-    if (!chargesRecorded(await shopIsTest(client, scope.tenantId), env)) {
+  if (!idempotencyKey || idempotencyKey.length > 200) throw new KycRefused("invalid_request", 400);
+  const recordedShop = chargesRecorded(await shopIsTest(db, scope.tenantId), env);
+  const created = { id: "" };
+  const result = await withShop(pool, scope.legalEntityId, async (client) => {
+    const existing = await client.query<{ purchase_id: string; cash_cents: string; credit_cents: string }>(
+      `SELECT purchase_id, cash_cents::text, credit_cents::text FROM kyc_pack_purchases
+        WHERE legal_entity_id = $1 AND idempotency_key = $2`,
+      [scope.legalEntityId, idempotencyKey],
+    );
+    if (existing.rows[0]) {
+      return {
+        recorded: true,
+        purchaseId: existing.rows[0].purchase_id,
+        pack: pack.code,
+        cashCents: cents(existing.rows[0].cash_cents),
+        creditCents: cents(existing.rows[0].credit_cents),
+        balanceCents: await balanceOf(client, scope.legalEntityId),
+      };
+    }
+    if (!recordedShop) {
       return {
         recorded: false,
         reason: "real_shop",
@@ -297,11 +409,12 @@ export async function buyPack(
       };
     }
     const purchaseId = `kpack_${randomUUID()}`;
+    created.id = purchaseId;
     await client.query(
       `INSERT INTO kyc_pack_purchases (
-         purchase_id, tenant_id, legal_entity_id, pack_code, cash_cents, credit_cents, catalog_version, purchased_by
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [purchaseId, scope.tenantId, scope.legalEntityId, pack.code, pack.cashCents, pack.creditCents, CATALOG_VERSION, scope.staffId],
+         purchase_id, tenant_id, legal_entity_id, pack_code, cash_cents, credit_cents, catalog_version, purchased_by, idempotency_key
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [purchaseId, scope.tenantId, scope.legalEntityId, pack.code, pack.cashCents, pack.creditCents, CATALOG_VERSION, scope.staffId, idempotencyKey],
     );
     await client.query(
       `INSERT INTO kyc_pack_pool_ledger (
@@ -318,6 +431,10 @@ export async function buyPack(
       balanceCents: await balanceOf(client, scope.legalEntityId),
     };
   });
+  if (created.id && result.purchaseId === created.id) {
+    await wroteAudit(db, scope, "kyc.pack_purchased", { purchaseId: result.purchaseId, pack: pack.code, creditCents: pack.creditCents });
+  }
+  return result;
 }
 
 export async function poolBalance(pool: pg.Pool, legalEntityId: string): Promise<{ balanceCents: number; exampleMix: ExampleMix }> {
@@ -333,6 +450,7 @@ export async function poolBalance(pool: pg.Pool, legalEntityId: string): Promise
 const EMPTY_FLAGS: TierFlags = {
   businessRelationship: false,
   highRisk: false,
+  newsOptIn: false,
   liveAlertsEnabled: false,
 };
 
@@ -340,9 +458,10 @@ async function readFlags(client: Client, legalEntityId: string, clientId: string
   const found = await client.query<{
     business_relationship: boolean;
     high_risk: boolean;
+    news_opt_in: boolean;
     live_alerts_enabled: boolean;
   }>(
-    `SELECT business_relationship, high_risk, live_alerts_enabled
+    `SELECT business_relationship, high_risk, news_opt_in, live_alerts_enabled
        FROM kyc_client_tiers WHERE legal_entity_id = $1 AND client_id = $2`,
     [legalEntityId, clientId],
   );
@@ -351,6 +470,7 @@ async function readFlags(client: Client, legalEntityId: string, clientId: string
   return {
     businessRelationship: row.business_relationship,
     highRisk: row.high_risk,
+    newsOptIn: row.news_opt_in,
     liveAlertsEnabled: row.live_alerts_enabled,
   };
 }
@@ -364,16 +484,31 @@ export async function readClientTier(pool: pg.Pool, legalEntityId: string, clien
   }
 }
 
-/** PR 2's detector calls this. It does not decide either fact itself,
-    and it does not touch the add-on or the required re-screen. */
+/** Sets business relationship or high risk. A clear needs the owner and a reason.
+    News opt-in is not set here. Every set or clear is appended. */
 export async function writeTierFlags(
   pool: pg.Pool,
+  db: Db,
   scope: ShopScope,
   clientId: string,
-  flags: { businessRelationship: boolean; highRisk: boolean },
+  flags: { businessRelationship?: boolean; highRisk?: boolean },
+  actor: { role: string; reason?: string },
 ): Promise<TierFlags> {
-  if (!clientId) throw new KycRefused("invalid_request", 400);
-  return withShop(pool, scope.legalEntityId, async (client) => {
+  const changes: Array<["business_relationship" | "high_risk", boolean]> = [];
+  if (typeof flags.businessRelationship === "boolean") changes.push(["business_relationship", flags.businessRelationship]);
+  if (typeof flags.highRisk === "boolean") changes.push(["high_risk", flags.highRisk]);
+  if (!clientId || changes.length === 0) throw new KycRefused("invalid_request", 400);
+  for (const [, value] of changes) {
+    if (value !== true && value !== false) throw new KycRefused("invalid_request", 400);
+    if (value === false) {
+      if (!isComplianceOwner(actor.role)) throw new KycRefused("forbidden", 403);
+      if (!actor.reason || actor.reason.trim().length === 0) throw new KycRefused("reason_required", 400);
+    }
+  }
+  const saved = await withShop(pool, scope.legalEntityId, async (client) => {
+    const current = await readFlags(client, scope.legalEntityId, clientId);
+    const nextBR = flags.businessRelationship ?? current.businessRelationship;
+    const nextHR = flags.highRisk ?? current.highRisk;
     await client.query(
       `INSERT INTO kyc_client_tiers (
          tenant_id, legal_entity_id, client_id, business_relationship, high_risk, updated_by
@@ -383,7 +518,47 @@ export async function writeTierFlags(
          high_risk = EXCLUDED.high_risk,
          updated_by = EXCLUDED.updated_by,
          updated_at = now()`,
-      [scope.tenantId, scope.legalEntityId, clientId, flags.businessRelationship, flags.highRisk, scope.staffId],
+      [scope.tenantId, scope.legalEntityId, clientId, nextBR, nextHR, scope.staffId],
+    );
+    for (const [flag, value] of changes) {
+      await client.query(
+        `INSERT INTO kyc_client_flag_events (
+           event_id, tenant_id, legal_entity_id, client_id, flag, value, reason, staff_id
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [`kflag_${randomUUID()}`, scope.tenantId, scope.legalEntityId, clientId, flag, value, value ? null : actor.reason?.trim(), scope.staffId],
+      );
+    }
+    return readFlags(client, scope.legalEntityId, clientId);
+  });
+  await wroteAudit(db, scope, "kyc.flag_changed", { clientId, changes: changes.map(([flag, value]) => ({ flag, value })) });
+  return saved;
+}
+
+/** Opt in to news only together with the consent row. */
+export async function recordNewsConsent(
+  pool: pg.Pool,
+  scope: ShopScope,
+  clientId: string,
+  textVersion: string,
+): Promise<TierFlags> {
+  if (!clientId || !textVersion.trim()) throw new KycRefused("invalid_request", 400);
+  return withShop(pool, scope.legalEntityId, async (client) => {
+    const current = await readFlags(client, scope.legalEntityId, clientId);
+    await client.query(
+      `INSERT INTO kyc_news_consents (
+         consent_id, tenant_id, legal_entity_id, client_id, staff_id, text_version
+       ) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [`kcon_${randomUUID()}`, scope.tenantId, scope.legalEntityId, clientId, scope.staffId, textVersion.trim()],
+    );
+    await client.query(
+      `INSERT INTO kyc_client_tiers (
+         tenant_id, legal_entity_id, client_id, business_relationship, high_risk, news_opt_in, updated_by
+       ) VALUES ($1,$2,$3,$4,$5,true,$6)
+       ON CONFLICT (legal_entity_id, client_id) DO UPDATE SET
+         news_opt_in = true,
+         updated_by = EXCLUDED.updated_by,
+         updated_at = now()`,
+      [scope.tenantId, scope.legalEntityId, clientId, current.businessRelationship, current.highRisk, scope.staffId],
     );
     return readFlags(client, scope.legalEntityId, clientId);
   });
@@ -392,12 +567,13 @@ export async function writeTierFlags(
 /** Cancel turns the add-on off. The required re-screen has no column here. */
 export async function setLiveAlertsEnabled(
   pool: pg.Pool,
+  db: Db,
   scope: ShopScope,
   clientId: string,
   enabled: boolean,
 ): Promise<TierFlags> {
   if (!clientId || typeof enabled !== "boolean") throw new KycRefused("invalid_request", 400);
-  return withShop(pool, scope.legalEntityId, async (client) => {
+  const saved = await withShop(pool, scope.legalEntityId, async (client) => {
     const current = await readFlags(client, scope.legalEntityId, clientId);
     if (enabled && !(current.businessRelationship || current.highRisk)) throw new KycRefused("not_eligible", 409);
     await client.query(
@@ -415,18 +591,28 @@ export async function setLiveAlertsEnabled(
     );
     return readFlags(client, scope.legalEntityId, clientId);
   });
+  await wroteAudit(db, scope, "kyc.live_alerts_toggled", { clientId, enabled });
+  return saved;
 }
 
 export async function storeListChange(
   pool: pg.Pool,
   scope: ShopScope,
   clientId: string,
-  plan: { storedInHistory: boolean; newsDelivered: boolean },
+  plan: { rescreenRan: boolean; matchRaisedInApp: boolean; storedInHistory: boolean },
+  news: { optIn: boolean; source: string | null } = { optIn: false, source: null },
 ): Promise<void> {
-  if (!plan.storedInHistory && !plan.newsDelivered) return;
+  if (!plan.rescreenRan && !plan.storedInHistory) return;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    if (plan.rescreenRan) {
+      await client.query(
+        `INSERT INTO kyc_required_monitoring_log (log_id, tenant_id, legal_entity_id, client_id, matched)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [`kmon_${randomUUID()}`, scope.tenantId, scope.legalEntityId, clientId, plan.matchRaisedInApp],
+      );
+    }
     if (plan.storedInHistory) {
       await client.query(
         `INSERT INTO kyc_alert_history (alert_id, tenant_id, legal_entity_id, client_id, kind)
@@ -434,7 +620,7 @@ export async function storeListChange(
         [`kalt_${randomUUID()}`, scope.tenantId, scope.legalEntityId, clientId],
       );
     }
-    if (plan.newsDelivered) {
+    if (mayWriteNewsHistory(news.optIn, news.source)) {
       await client.query(
         `INSERT INTO kyc_alert_history (alert_id, tenant_id, legal_entity_id, client_id, kind)
          VALUES ($1,$2,$3,$4,'news')`,
@@ -448,6 +634,14 @@ export async function storeListChange(
   } finally {
     client.release();
   }
+}
+
+export async function monitoringLogCount(pool: pg.Pool, legalEntityId: string, clientId: string): Promise<number> {
+  const found = await pool.query<{ n: string }>(
+    "SELECT count(*)::text AS n FROM kyc_required_monitoring_log WHERE legal_entity_id = $1 AND client_id = $2",
+    [legalEntityId, clientId],
+  );
+  return cents(found.rows[0]?.n ?? 0);
 }
 
 export async function alertHistoryCount(pool: pg.Pool, legalEntityId: string, clientId: string): Promise<number> {

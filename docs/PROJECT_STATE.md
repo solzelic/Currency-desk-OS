@@ -8,7 +8,9 @@ price, 79 cents a client a month, and that price includes news and
 adverse media. It is opt-in, and only for a business-relationship or
 high-risk client. Verified Plus includes 12 months, then the price is
 79 cents a month until the shop opts out. The sanctions re-screen on a
-list change stays free and cannot be turned off by declining the add-on.
+list change stays free, is written to an append-only log kept for five
+years, and cannot be turned off by declining the add-on. News is not
+delivered until the client has opted in and a source exists.
 
 Pack 1, Pack 2 and Pack 3 put a cent balance on the shop. The cash prices
 are 29900, 149500 and 299000 cents, and the credit is 32890, 171925 and

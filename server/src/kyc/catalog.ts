@@ -1,8 +1,9 @@
 /* KYC prices. Integer cents, CAD, no tax. The browser renders what
    GET /api/kyc/catalog returns. It does not keep a price of its own.
 
-   A workflow item is available only when its env name is present and
-   non-empty. Callers read that fact. They never read the value. */
+   A Didit tier is available only when the Didit adapter confirms the
+   workflow runs. This file does not read workflow env names. */
+import { diditTierAvailable } from "../idv/providers/didit.js";
 
 export const CATALOG_VERSION = 1;
 export const CURRENCY = "CAD" as const;
@@ -40,8 +41,6 @@ export type CatalogItem = {
   auto_applied: boolean;
   /** The client can be on this item only when the client is an entity. */
   entity_only: boolean;
-  /** Didit workflow env name. Null does not call Didit. */
-  workflowEnv: string | null;
   period: "check" | "month";
   /** What the price pays for. Screening is never in this list. */
   delivers: readonly string[];
@@ -69,7 +68,6 @@ const check = (
   picked: false,
   auto_applied: false,
   entity_only: false,
-  workflowEnv: null,
   period: "check",
   delivers: [],
   includes: [],
@@ -91,17 +89,10 @@ export const LIVE_ALERTS_RULING_ID = LIVE_ALERTS_RULING;
 
 export const ITEMS: readonly CatalogItem[] = [
   check("in_person", "Photo ID, in person", 0, { picked: true }),
-  check("basic", "Basic", BASIC_CENTS, {
-    picked: true,
-    workflowEnv: "DIDIT_DOC_WORKFLOW_ID",
-  }),
-  check("verified", "Verified", 699, {
-    picked: true,
-    workflowEnv: "DIDIT_VERIFIED_WORKFLOW_ID",
-  }),
+  check("basic", "Basic", BASIC_CENTS, { picked: true }),
+  check("verified", "Verified", 699, { picked: true }),
   check("verified_plus", "Verified Plus", 1499, {
     picked: true,
-    workflowEnv: "DIDIT_PLUS_WORKFLOW_ID",
     /* The 12 months is a label. Granting the months is PR 2.
        Expiry does not delete or downgrade the ID record. */
     includes: [{ item: "live_alerts", months: 12 }],
@@ -110,12 +101,12 @@ export const ITEMS: readonly CatalogItem[] = [
   check("company_verified", "Company Verified", 1999, {
     auto_applied: true,
     entity_only: true,
-    workflowEnv: "DIDIT_KYB_WORKFLOW_ID",
   }),
   check("recheck", "Re-check", 99),
   check("live_alerts", "Live alerts", 79, {
     period: "month",
-    delivers: ["instant_phone", "per_client_history", "news_alerts", "adverse_media"],
+    /* News and adverse media stay off this list until a source exists. */
+    delivers: ["instant_phone", "per_client_history"],
   }),
 ];
 
@@ -125,20 +116,17 @@ export function catalogItem(code: string): CatalogItem | undefined {
   return BY_CODE.get(code as SkuCode);
 }
 
-/** True when the name is set to a non-empty string. The value is not returned. */
-export function workflowEnvSet(env: NodeJS.ProcessEnv, name: string): boolean {
-  const value = env[name];
-  return typeof value === "string" && value.trim().length > 0;
-}
-
 /** Folded-in checks stay unavailable. No env turns them on in this PR. */
 export function foldedAvailable(feature: FoldedFeature): boolean {
   return feature.available;
 }
 
+/** A Didit tier is available only when the adapter says that workflow runs. */
 export function itemAvailable(item: CatalogItem, env: NodeJS.ProcessEnv = process.env): boolean {
-  if (item.workflowEnv == null) return true;
-  return workflowEnvSet(env, item.workflowEnv);
+  if (item.code === "basic" || item.code === "verified" || item.code === "verified_plus" || item.code === "company_verified") {
+    return diditTierAvailable(item.code, env);
+  }
+  return true;
 }
 
 export type PackCode = "pack_1" | "pack_2" | "pack_3";

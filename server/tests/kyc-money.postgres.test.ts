@@ -15,7 +15,8 @@ import {
   chargeCount,
   poolBalance,
   purchaseCount,
-  recordCheckCharge,
+  monitoringLogCount,
+  recordChargeForRecord,
   recordLiveAlertsMonth,
   setLiveAlertsEnabled,
   storeListChange,
@@ -39,11 +40,19 @@ vi.mock("../src/billing/stripe.js", async () => {
 const url = process.env.TEST_DATABASE_URL;
 const postgres = url ? describe : describe.skip;
 const workflowEnv = {
-  DIDIT_DOC_WORKFLOW_ID: "wf-present-token",
-  DIDIT_VERIFIED_WORKFLOW_ID: "wf-present-token",
-  DIDIT_PLUS_WORKFLOW_ID: "wf-present-token",
-  DIDIT_KYB_WORKFLOW_ID: "wf-present-token",
+  DIDIT_DOC_WORKFLOW_ID: "11111111-1111-4111-8111-111111111111",
 } as NodeJS.ProcessEnv;
+const METHOD: Record<string, string> = {
+  basic: "counter_id_scan",
+  verified: "id_and_selfie",
+  verified_plus: "id_selfie_database",
+  company_verified: "id_and_selfie",
+  recheck: "returning_client",
+  in_person: "in_person",
+};
+const TIER: Record<string, string> = {
+  basic: "3", verified: "3", verified_plus: "4", company_verified: "3", recheck: "2", in_person: "1",
+};
 
 postgres("KYC money on Postgres", () => {
   let handle: DbHandle;
@@ -59,8 +68,8 @@ postgres("KYC money on Postgres", () => {
   const other = `tnt-kyc-b-${randomUUID().slice(0, 8)}`;
   const otherEntity = `le-${other}`;
 
-  const scope: ShopScope = { tenantId: shop, legalEntityId: entity, branchId: branch, staffId: "kyc.owner" };
-  const otherScope: ShopScope = { tenantId: other, legalEntityId: otherEntity, branchId: `br-${other}`, staffId: "kyc.b" };
+  const scope: ShopScope = { tenantId: shop, legalEntityId: entity, branchId: branch, staffId: "kyc.owner", userId: `${shop}:owner` };
+  const otherScope: ShopScope = { tenantId: other, legalEntityId: otherEntity, branchId: `br-${other}`, staffId: "kyc.b", userId: `${other}:owner` };
 
   beforeAll(async () => {
     process.env.DATABASE_URL = url;
@@ -86,7 +95,8 @@ postgres("KYC money on Postgres", () => {
     ownerCookie = await staff(`${shop}:owner`, "kyc.owner", "administrator", shop, entity, branch);
     managerCookie = await staff(`${shop}:manager`, "kyc.manager", "branch_manager", shop, entity, branch);
     tellerCookie = await staff(`${shop}:teller`, "kyc.teller", "teller", shop, entity, branch);
-    realCookie = await staff(`${DEMO.tenantId}:kyc-real`, "kyc.real", "administrator", DEMO.tenantId, DEMO.legalEntityId, DEMO.branchId);
+    const realUser = `${DEMO.tenantId}:kyc-${randomUUID().slice(0, 8)}`;
+    realCookie = await staff(realUser, `kyc.${randomUUID().slice(0, 8)}`, "administrator", DEMO.tenantId, DEMO.legalEntityId, DEMO.branchId);
   });
 
   afterAll(async () => {
@@ -94,16 +104,34 @@ postgres("KYC money on Postgres", () => {
     await handle.close();
   });
 
-  it("applies migration 093 without 090, 091, or 092", async () => {
-    const found = await pool.query("SELECT migration_id FROM schema_migrations WHERE migration_id = '093_kyc_money'");
+  it("applies migration 094", async () => {
+    const found = await pool.query("SELECT migration_id FROM schema_migrations WHERE migration_id = '094_kyc_money'");
     expect(found.rowCount).toBe(1);
   });
 
+  async function passCheck(who: ShopScope, sku: string, result = "pass", recordId = `rec-${randomUUID()}`) {
+    await pool.query(
+      `INSERT INTO idv_check_records
+        (record_id, tenant_id, legal_entity_id, branch_id, client_id, tier, method, result, staff_id, sku)
+       VALUES ($1,$2,$3,$4,'client-draw',$5,$6,$7,$8,$9)`,
+      [recordId, who.tenantId, who.legalEntityId, who.branchId, TIER[sku], METHOD[sku], result, who.staffId, sku],
+    );
+    return recordId;
+  }
+
+  async function charge(who: ShopScope, sku: string, result = "pass", recordId?: string) {
+    const id = await passCheck(who, sku, result, recordId);
+    return recordChargeForRecord(pool, handle.db, who, id, {}, workflowEnv);
+  }
+
   it("stacks every purchase into one balance", async () => {
-    const first = await buyPack(pool, scope, "pack_1", workflowEnv);
-    const second = await buyPack(pool, scope, "pack_1", workflowEnv);
-    const third = await buyPack(pool, scope, "pack_2", workflowEnv);
-    const fourth = await buyPack(pool, scope, "pack_3", workflowEnv);
+    const first = await buyPack(pool, handle.db, scope, "pack_1", randomUUID(), workflowEnv);
+    const second = await buyPack(pool, handle.db, scope, "pack_1", randomUUID(), workflowEnv);
+    const third = await buyPack(pool, handle.db, scope, "pack_2", randomUUID(), workflowEnv);
+    const sameKey = randomUUID();
+    const fourth = await buyPack(pool, handle.db, scope, "pack_3", sameKey, workflowEnv);
+    const replay = await buyPack(pool, handle.db, scope, "pack_3", sameKey, workflowEnv);
+    expect(replay.purchaseId).toBe(fourth.purchaseId);
     expect([first, second, third, fourth].every((row) => row.recorded)).toBe(true);
     const expected = 32_890 * 2 + 171_925 + 358_800;
     expect(fourth.balanceCents).toBe(expected);
@@ -115,19 +143,11 @@ postgres("KYC money on Postgres", () => {
     const before = (await poolBalance(pool, entity)).balanceCents;
     const prices: Array<[string, number]> = [
       ["basic", 299],
-      ["verified", 699],
-      ["verified_plus", 1499],
-      ["company_verified", 1999],
       ["recheck", 99],
     ];
     let spent = 0;
     for (const [sku, price] of prices) {
-      const row = await recordCheckCharge(pool, scope, {
-        clientId: "client-draw",
-        sku,
-        outcome: "pass",
-        ref: { recordId: `rec-${sku}-${randomUUID()}` },
-      }, workflowEnv);
+      const row = await charge(scope, sku);
       expect(row.recorded).toBe(true);
       if (row.recorded) {
         expect(row.funding).toBe("pack_pool");
@@ -148,33 +168,38 @@ postgres("KYC money on Postgres", () => {
     await handle.db.insert(schema.tenants).values({ id: short, name: short, plan: "trial", isTestShop: true });
     await handle.db.insert(schema.legalEntities).values({ id: shortEntity, tenantId: short, name: short });
     await handle.db.insert(schema.branches).values({ id: shortBranch, tenantId: short, legalEntityId: shortEntity, name: "Short" });
-    const shortScope: ShopScope = { tenantId: short, legalEntityId: shortEntity, branchId: shortBranch, staffId: "kyc.short" };
-    await buyPack(pool, shortScope, "pack_1", workflowEnv);
-    for (let i = 0; i < 21; i += 1) {
-      const row = await recordCheckCharge(pool, shortScope, {
-        clientId: "client-plus", sku: "verified_plus", outcome: "pass", ref: { recordId: `plus-${i}` },
-      }, workflowEnv);
-      expect(row.recorded && row.funding).toBe("pack_pool");
-    }
-    const split = await recordCheckCharge(pool, shortScope, {
-      clientId: "client-plus", sku: "verified_plus", outcome: "pass", ref: { recordId: "plus-split" },
-    }, workflowEnv);
-    expect(split).toMatchObject({ recorded: true, funding: "split", packCents: 1411, chargedCents: 88, listCents: 1499 });
+    const shortScope: ShopScope = { tenantId: short, legalEntityId: shortEntity, branchId: shortBranch, staffId: "kyc.short", userId: `${short}:owner` };
+    const shortPurchase = `kpack_${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO kyc_pack_purchases
+        (purchase_id, tenant_id, legal_entity_id, pack_code, cash_cents, credit_cents, catalog_version, purchased_by, idempotency_key)
+       VALUES ($1,$2,$3,'pack_1',200,200,1,'kyc.short',$4)`,
+      [shortPurchase, short, shortEntity, randomUUID()],
+    );
+    await pool.query(
+      `INSERT INTO kyc_pack_pool_ledger
+        (entry_id, tenant_id, legal_entity_id, entry_type, amount_cents, pack_code, purchase_id)
+       VALUES ($1,$2,$3,'grant',200,'pack_1',$4)`,
+      [`kpool_${randomUUID()}`, short, shortEntity, shortPurchase],
+    );
+    const split = await charge(shortScope, "basic");
+    expect(split).toMatchObject({ recorded: true, funding: "split", packCents: 200, chargedCents: 99, listCents: 299 });
     expect((await poolBalance(pool, shortEntity)).balanceCents).toBe(0);
-    const rest = await recordCheckCharge(pool, shortScope, {
-      clientId: "client-plus", sku: "verified_plus", outcome: "pass", ref: { recordId: "plus-rest" },
-    }, workflowEnv);
-    expect(rest).toMatchObject({ recorded: true, funding: "recorded", packCents: 0, chargedCents: 1499 });
-    const again = await recordCheckCharge(pool, shortScope, {
-      clientId: "client-plus", sku: "verified_plus", outcome: "pass", ref: { recordId: "plus-rest" },
-    }, workflowEnv);
+    const rest = await charge(shortScope, "basic");
+    expect(rest).toMatchObject({ recorded: true, funding: "recorded", packCents: 0, chargedCents: 299 });
+    const againId = rest.recorded ? await (async () => {
+      const found = await pool.query<{ record_id: string }>(
+        "SELECT record_id FROM kyc_charges WHERE charge_id = $1",
+        [rest.chargeId],
+      );
+      return found.rows[0]?.record_id ?? "";
+    })() : "";
+    const again = await recordChargeForRecord(pool, handle.db, shortScope, againId, {}, workflowEnv);
     expect(again).toMatchObject({ chargeId: rest.recorded ? rest.chargeId : "" });
-    expect(await chargeCount(pool, shortEntity)).toBe(23);
-    const declined = await recordCheckCharge(pool, shortScope, {
-      clientId: "client-plus", sku: "basic", outcome: "declined", ref: { recordId: "plus-no" },
-    }, workflowEnv);
+    expect(await chargeCount(pool, shortEntity)).toBe(2);
+    const declined = await charge(shortScope, "basic", "declined");
     expect(declined).toEqual({ recorded: false, reason: "not_a_pass", chargeId: null });
-    expect(await chargeCount(pool, shortEntity)).toBe(23);
+    expect(await chargeCount(pool, shortEntity)).toBe(2);
   });
 
   it("lets an owner or a manager buy, and refuses a teller and a client price", async () => {
@@ -189,7 +214,9 @@ postgres("KYC money on Postgres", () => {
     expect(priced.statusCode).toBe(400);
     expect(priced.json().error).toBe("price_not_accepted");
     const manager = await app.inject({
-      method: "POST", url: "/api/kyc/packs", cookies: managerCookie, payload: { pack: "pack_1" },
+      method: "POST", url: "/api/kyc/packs", cookies: managerCookie,
+      headers: { "idempotency-key": randomUUID() },
+      payload: { pack: "pack_1" },
     });
     expect(manager.statusCode).toBe(201);
     expect(manager.json().creditCents).toBe(32_890);
@@ -203,34 +230,48 @@ postgres("KYC money on Postgres", () => {
     expect(catalog.json().items.find((item: { code: string }) => item.code === "basic").listCents).toBe(299);
     expect(JSON.stringify(catalog.json())).not.toContain("wf-present-token");
     const bought = await app.inject({
-      method: "POST", url: "/api/kyc/packs", cookies: realCookie, payload: { pack: "pack_2" },
+      method: "POST", url: "/api/kyc/packs", cookies: realCookie,
+      headers: { "idempotency-key": randomUUID() },
+      payload: { pack: "pack_2" },
     });
     expect(bought.statusCode).toBe(200);
     expect(bought.json().recorded).toBe(false);
     expect(await purchaseCount(pool, DEMO.legalEntityId)).toBe(0);
+    const realRecord = `real-${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO idv_check_records
+        (record_id, tenant_id, legal_entity_id, branch_id, client_id, tier, method, result, staff_id, sku)
+       VALUES ($1,$2,$3,$4,'real-client','1','in_person','pass','kyc.real','in_person')`,
+      [realRecord, DEMO.tenantId, DEMO.legalEntityId, DEMO.branchId],
+    );
     const charged = await app.inject({
       method: "POST", url: "/api/kyc/charges", cookies: realCookie,
-      payload: { sku: "in_person", clientId: "real-client", outcome: "pass", recordId: `real-${randomUUID()}` },
+      payload: { recordId: realRecord },
     });
     expect(charged.statusCode).toBe(200);
-    expect(charged.json().recorded).toBe(false);
+    expect(charged.json()).toMatchObject({ recorded: false, reason: "real_shop" });
     expect(await chargeCount(pool, DEMO.legalEntityId)).toBe(0);
     expect(calls.stripe).toBe(0);
   });
 
-  it("refuses a charge for a workflow that is not available", async () => {
-    await expect(recordCheckCharge(pool, scope, {
-      clientId: "client-hide", sku: "company_verified", outcome: "pass", ref: { recordId: `hide-${randomUUID()}` },
-    }, {})).rejects.toMatchObject({ code: "not_available" });
+  it("does not record a charge when the adapter has not confirmed the tier", async () => {
+    const row = await charge(scope, "verified");
+    expect(row).toEqual({ recorded: false, reason: "not_available", chargeId: null });
   });
 
   it("bills Live alerts from the opt-in and still re-screens after cancel", async () => {
     const clientId = `client-live-${randomUUID().slice(0, 8)}`;
-    await writeTierFlags(pool, scope, clientId, { businessRelationship: true, highRisk: false });
-    await setLiveAlertsEnabled(pool, scope, clientId, true);
-    const month = await recordLiveAlertsMonth(pool, scope, { clientId, period: "2026-12" }, workflowEnv);
+    await writeTierFlags(pool, handle.db, scope, clientId, { businessRelationship: true }, { role: "administrator" });
+    await expect(writeTierFlags(pool, handle.db, scope, clientId, { businessRelationship: false }, { role: "teller" })).rejects.toMatchObject({ code: "forbidden" });
+    await expect(writeTierFlags(pool, handle.db, scope, clientId, { businessRelationship: false }, { role: "administrator" })).rejects.toMatchObject({ code: "reason_required" });
+    await writeTierFlags(pool, handle.db, scope, clientId, { businessRelationship: false }, { role: "administrator", reason: "Not this client" });
+    await writeTierFlags(pool, handle.db, scope, clientId, { businessRelationship: true }, { role: "administrator" });
+    await setLiveAlertsEnabled(pool, handle.db, scope, clientId, true);
+    const month = await recordLiveAlertsMonth(pool, handle.db, scope, { clientId, period: "2026-12", today: "2026-12-08" }, workflowEnv);
+    const old = await recordLiveAlertsMonth(pool, handle.db, scope, { clientId, period: "2026-01", today: "2026-12-08" }, workflowEnv);
+    expect(old).toMatchObject({ recorded: false, reason: "period" });
     expect(month).toMatchObject({ recorded: true, sku: "live_alerts", listCents: 79 });
-    const flags = await setLiveAlertsEnabled(pool, scope, clientId, false);
+    const flags = await setLiveAlertsEnabled(pool, handle.db, scope, clientId, false);
     expect(flags.liveAlertsEnabled).toBe(false);
     expect(flags.businessRelationship).toBe(true);
     expect(requiredRescreen(flags)).toEqual({ runs: true, chargedCents: 0, canDecline: false });
@@ -244,11 +285,14 @@ postgres("KYC money on Postgres", () => {
     expect(plan.storedInHistory).toBe(false);
     await storeListChange(pool, scope, clientId, plan);
     expect(await alertHistoryCount(pool, entity, clientId)).toBe(0);
+    expect(await monitoringLogCount(pool, entity, clientId)).toBe(1);
     const on = { ...flags, liveAlertsEnabled: true };
     const delivered = await onListChange(on, async () => ({ matched: true }));
-    await storeListChange(pool, scope, clientId, delivered);
-    expect(await alertHistoryCount(pool, entity, clientId)).toBe(2);
+    await storeListChange(pool, scope, clientId, delivered, { optIn: false, source: null });
+    expect(await alertHistoryCount(pool, entity, clientId)).toBe(1);
+    expect(await monitoringLogCount(pool, entity, clientId)).toBe(2);
     expect(delivered.chargedCents).toBe(0);
+    expect(delivered.newsDelivered).toBe(false);
   });
 
   it("keeps an expired Plus label from downgrading the check record", async () => {
@@ -291,7 +335,7 @@ postgres("KYC money on Postgres", () => {
 
   it("refuses another shop's balance and an update of a charge", async () => {
     const mine = await poolBalance(pool, entity);
-    await buyPack(pool, otherScope, "pack_1", workflowEnv);
+    await buyPack(pool, handle.db, otherScope, "pack_1", randomUUID(), workflowEnv);
     expect((await poolBalance(pool, entity)).balanceCents).toBe(mine.balanceCents);
     await expect(pool.query("UPDATE kyc_charges SET charged_cents = 0 WHERE legal_entity_id = $1", [entity])).rejects.toThrow(/append-only/);
     await expect(pool.query("DELETE FROM kyc_pack_purchases WHERE legal_entity_id = $1", [entity])).rejects.toThrow(/append-only/);
@@ -301,5 +345,39 @@ postgres("KYC money on Postgres", () => {
     const mix = await app.inject({ method: "GET", url: "/api/kyc/mix?cents=32890", cookies: tellerCookie });
     expect(mix.statusCode).toBe(200);
     expect(mix.json().exampleMix).toMatchObject({ basic: 110, verified: 47, verified_plus: 21 });
+    const bare = await app.inject({ method: "GET", url: "/api/kyc/mix", cookies: tellerCookie });
+    expect(bare.statusCode).toBe(200);
+    const quote = await app.inject({ method: "GET", url: "/api/kyc/quote", cookies: tellerCookie });
+    expect(quote.statusCode).toBe(200);
+    const packs = await app.inject({ method: "GET", url: "/api/kyc/packs", cookies: tellerCookie });
+    expect(packs.statusCode).toBe(403);
+  });
+
+  it("keeps the pool from going negative when two charges race", async () => {
+    const race = `tnt-kyc-race-${randomUUID().slice(0, 8)}`;
+    const raceEntity = `le-${race}`;
+    const raceBranch = `br-${race}`;
+    await handle.db.insert(schema.tenants).values({ id: race, name: race, plan: "trial", isTestShop: true });
+    await handle.db.insert(schema.legalEntities).values({ id: raceEntity, tenantId: race, name: race });
+    await handle.db.insert(schema.branches).values({ id: raceBranch, tenantId: race, legalEntityId: raceEntity, name: "Race" });
+    const raceScope: ShopScope = { tenantId: race, legalEntityId: raceEntity, branchId: raceBranch, staffId: "kyc.race", userId: `${race}:owner` };
+    const purchase = `kpack_${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO kyc_pack_purchases
+        (purchase_id, tenant_id, legal_entity_id, pack_code, cash_cents, credit_cents, catalog_version, purchased_by, idempotency_key)
+       VALUES ($1,$2,$3,'pack_1',299,299,1,'kyc.race',$4)`,
+      [purchase, race, raceEntity, randomUUID()],
+    );
+    await pool.query(
+      `INSERT INTO kyc_pack_pool_ledger
+        (entry_id, tenant_id, legal_entity_id, entry_type, amount_cents, pack_code, purchase_id)
+       VALUES ($1,$2,$3,'grant',299,'pack_1',$4)`,
+      [`kpool_${randomUUID()}`, race, raceEntity, purchase],
+    );
+    const [left, right] = await Promise.all([charge(raceScope, "basic"), charge(raceScope, "basic")]);
+    expect(left.recorded && right.recorded).toBe(true);
+    const packCents = (left.recorded ? left.packCents : 0) + (right.recorded ? right.packCents : 0);
+    expect(packCents).toBe(299);
+    expect((await poolBalance(pool, raceEntity)).balanceCents).toBe(0);
   });
 });

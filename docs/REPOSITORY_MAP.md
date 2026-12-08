@@ -123,7 +123,7 @@ The root allow-list in `server/src/app.ts` still names `CurrencyDesk OS.html`, `
 - Adding a migration touches **three places**: the SQL file, the list in
   `server/src/db/migrations.ts`, and (for Drizzle-managed tables) the `DDL`
   constant in `server/src/db/index.ts` + `server/src/db/schema.ts`.
-- Migration `093_kyc_money` adds the KYC charge ledger, the pack credit
+- Migration `094_kyc_money` adds the KYC charge ledger, the pack credit
   pool, the client tier flags, and alert history. 090 and 091 are the
   rate PR and 092 is the counter ID PR, so this file leaves that gap.
   The runner applies an id that is not recorded yet; it does not require

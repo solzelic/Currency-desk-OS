@@ -25,6 +25,8 @@ import {
   addCalendarMonths,
   counterScanReady,
   liveAlertsListCents,
+  liveAlertsPeriodAllowed,
+  mayWriteNewsHistory,
   onListChange,
   plusIncludedMonths,
   plusLabelForBranch,
@@ -55,15 +57,13 @@ describe("KYC catalog", () => {
     for (const item of ITEMS) expect(item.currency).toBe("CAD");
   });
 
-  it("keeps Company Verified automatic, entity-only, and gated on its workflow name", () => {
+  it("keeps Company Verified automatic and entity-only, and unavailable until the adapter wires it", () => {
     const company = catalogItem("company_verified")!;
     expect(company.auto_applied).toBe(true);
     expect(company.entity_only).toBe(true);
     expect(company.picked).toBe(false);
-    expect(company.workflowEnv).toBe("DIDIT_KYB_WORKFLOW_ID");
     expect(itemAvailable(company, {})).toBe(false);
-    expect(itemAvailable(company, { DIDIT_KYB_WORKFLOW_ID: "   " })).toBe(false);
-    expect(itemAvailable(company, present)).toBe(true);
+    expect(itemAvailable(company, present)).toBe(false);
     expect(ITEMS.filter((item) => item.auto_applied).map((item) => item.code)).toEqual(["company_verified"]);
   });
 
@@ -79,7 +79,8 @@ describe("KYC catalog", () => {
     expect(plus.folded_in.map((feature) => foldedAvailable(feature))).toEqual([false, false, false]);
     const view = catalogView(present);
     const shown = view.items.find((item) => item.code === "verified_plus")!;
-    expect(shown.available).toBe(true);
+    expect(shown.available).toBe(false);
+    expect(shown).not.toHaveProperty("workflowEnv");
     expect(shown.folded_in.every((feature) => feature.available === false)).toBe(true);
     expect(JSON.stringify(view)).not.toContain("wf-present-token");
     expect(JSON.stringify(view)).not.toContain("savingsPercent");
@@ -89,17 +90,17 @@ describe("KYC catalog", () => {
     expect(JSON.stringify(view).toLowerCase()).not.toContain("unscreened");
   });
 
-  it("hides a workflow SKU until its env name is set", () => {
+  it("marks a tier available only when the adapter confirms the workflow", () => {
+    const docId = "11111111-1111-4111-8111-111111111111";
     expect(itemAvailable(catalogItem("basic")!, {})).toBe(false);
-    expect(itemAvailable(catalogItem("verified")!, {})).toBe(false);
-    expect(itemAvailable(catalogItem("verified_plus")!, {})).toBe(false);
-    expect(itemAvailable(catalogItem("basic")!, { DIDIT_DOC_WORKFLOW_ID: "wf-present-token" })).toBe(true);
-    expect(itemAvailable(catalogItem("verified")!, { DIDIT_DOC_WORKFLOW_ID: "wf-present-token" })).toBe(false);
+    expect(itemAvailable(catalogItem("basic")!, { DIDIT_DOC_WORKFLOW_ID: "wf-present-token" })).toBe(false);
+    expect(itemAvailable(catalogItem("basic")!, { DIDIT_DOC_WORKFLOW_ID: docId })).toBe(true);
+    expect(itemAvailable(catalogItem("verified")!, present)).toBe(false);
+    expect(itemAvailable(catalogItem("verified_plus")!, present)).toBe(false);
+    expect(itemAvailable(catalogItem("company_verified")!, present)).toBe(false);
     expect(itemAvailable(catalogItem("in_person")!, {})).toBe(true);
     expect(itemAvailable(catalogItem("recheck")!, {})).toBe(true);
-    expect(catalogItem("basic")!.workflowEnv).toBe("DIDIT_DOC_WORKFLOW_ID");
-    expect(catalogItem("verified")!.workflowEnv).toBe("DIDIT_VERIFIED_WORKFLOW_ID");
-    expect(catalogItem("verified_plus")!.workflowEnv).toBe("DIDIT_PLUS_WORKFLOW_ID");
+    expect(JSON.stringify(catalogView({ DIDIT_DOC_WORKFLOW_ID: docId }))).not.toContain("DIDIT_");
   });
 
   it("prices the three packs in cents and shows the bonus as free checks", () => {
@@ -176,17 +177,29 @@ describe("Live alerts", () => {
   const eligible: TierFlags = {
     businessRelationship: true,
     highRisk: false,
+    newsOptIn: false,
     liveAlertsEnabled: true,
   };
+
+  it("does not write a news history without opt-in and a source", () => {
+    expect(mayWriteNewsHistory(false, "a-source")).toBe(false);
+    expect(mayWriteNewsHistory(true, null)).toBe(false);
+    expect(mayWriteNewsHistory(true, "  ")).toBe(false);
+    expect(mayWriteNewsHistory(true, "a-source")).toBe(true);
+  });
+
+  it("records a Live alerts month only for this month or the previous one", () => {
+    expect(liveAlertsPeriodAllowed("2026-12", "2026-12-08")).toBe(true);
+    expect(liveAlertsPeriodAllowed("2026-11", "2026-12-08")).toBe(true);
+    expect(liveAlertsPeriodAllowed("2026-10", "2026-12-08")).toBe(false);
+  });
 
   it("is one 79 cent price when the client has opted in", () => {
     expect(liveAlertsListCents(eligible)).toBe(79);
     expect(liveAlertsListCents({ ...eligible, liveAlertsEnabled: false })).toBeNull();
     expect(liveAlertsListCents({ ...eligible, businessRelationship: false })).toBeNull();
     expect(liveAlertsListCents({ ...eligible, businessRelationship: false, highRisk: true })).toBe(79);
-    expect(catalogItem("live_alerts")!.delivers).toEqual([
-      "instant_phone", "per_client_history", "news_alerts", "adverse_media",
-    ]);
+    expect(catalogItem("live_alerts")!.delivers).toEqual(["instant_phone", "per_client_history"]);
   });
 
   it("keeps the required re-screen when the add-on is declined", async () => {
@@ -213,7 +226,7 @@ describe("Live alerts", () => {
     const on = await onListChange(eligible, async () => ({ matched: true }));
     expect(on.phoneInstant).toBe(true);
     expect(on.storedInHistory).toBe(true);
-    expect(on.newsDelivered).toBe(true);
+    expect(on.newsDelivered).toBe(false);
     expect(on.matchRaisedInApp).toBe(true);
     expect(on.chargedCents).toBe(0);
     const clear = await onListChange(eligible, async () => ({ matched: false }));
@@ -224,7 +237,8 @@ describe("Live alerts", () => {
 
   it("describes delivery, not the screening", () => {
     const item = catalogItem("live_alerts")!;
-    expect(item.delivers.join(" ")).not.toMatch(/screen/i);
+    expect(item.delivers).toEqual(["instant_phone", "per_client_history"]);
+    expect(item.delivers.join(" ")).not.toMatch(/screen|news|adverse/i);
     expect(item.listCents).toBe(79);
     expect(item.name).toBe("Live alerts");
   });
