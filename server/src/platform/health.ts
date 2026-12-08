@@ -24,6 +24,7 @@ import type { Db } from "../db/index.js";
 import { stripeBillingConfig } from "../billing/stripe.js";
 import { hasHostedSite } from "../sites.js";
 import { delivery } from "../comms.js";
+import { openServerErrorCount } from "../monitoring/errors.js";
 
 export type CheckState = "ok" | "warn" | "down" | "off";
 
@@ -65,6 +66,26 @@ export async function systemHealth(db: Db): Promise<{ state: CheckState; checks:
         ? `Answering, but slowly — ${ms}ms for a single row.`
         : `Answering in ${ms}ms.`,
   });
+
+  /* Server errors. Requests that ended in a 5xx, and failures outside any
+     request, over the last day. Skipped when the database is the thing
+     that is down, because that is where they are kept. */
+  if (dbOk) {
+    let open: { groups: number; times: number } | null = null;
+    try { open = await openServerErrorCount(db, Date.now() - 24 * 60 * 60_000); } catch { open = null; }
+    checks.push({
+      id: "errors",
+      title: "Server errors",
+      state: !open ? "warn" : open.groups === 0 ? "ok" : "warn",
+      detail: !open
+        ? "The error list could not be read."
+        : open.groups === 0
+          ? "No server errors in the last 24 hours."
+          : `${open.groups} distinct failure${open.groups === 1 ? "" : "s"} in the last 24 hours, ${open.times} time${open.times === 1 ? "" : "s"} in all.`,
+      fix: open && open.groups > 0 ? "Open Errors to see where each one is in the code." : undefined,
+      href: "#/errors",
+    });
+  }
 
   /* Email. The one that will embarrass you at scale: sends fall back to
      the log when the provider is unset, so forty invitations can appear

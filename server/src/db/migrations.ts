@@ -129,6 +129,8 @@ export const migrations: readonly Migration[] = [
   ["086_idv_counter_scan", "src/db/migrations/086_idv_counter_scan.sql"],
   /* 088 stores the face-match statement version. 087 is the remote pre-verify method. */
   ["088_idv_face_match_version", "src/db/migrations/088_idv_face_match_version.sql"],
+  /* 089 keeps server errors: one counted row per distinct failure, with no message and no URL. */
+  ["089_server_errors", "src/db/migrations/089_server_errors.sql"],
 ] as const;
 
 type MigrationReader = {

@@ -1125,3 +1125,25 @@ export const enquiryReplies = pgTable(
   },
   (t) => [index("enquiry_replies_idx").on(t.enquiryId, t.createdAt)],
 );
+
+/* Server errors: one counted row per distinct failure. Written and read
+   by src/monitoring/errors.ts. No message and no URL is ever stored. */
+export const serverErrors = pgTable(
+  "server_errors",
+  {
+    fingerprint: text("fingerprint").primaryKey(),
+    kind: text("kind").notNull(),
+    name: text("name").notNull(),
+    sqlState: text("sql_state"),
+    whereAt: text("where_at").notNull(),
+    method: text("method"),
+    status: integer("status"),
+    frames: jsonb("frames").$type<string[]>().notNull().default([]),
+    count: integer("count").notNull().default(1),
+    firstSeen: timestamp("first_seen", { withTimezone: true }).notNull().defaultNow(),
+    lastSeen: timestamp("last_seen", { withTimezone: true }).notNull().defaultNow(),
+    lastCommit: text("last_commit"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [index("server_errors_last_seen_idx").on(t.lastSeen)],
+);

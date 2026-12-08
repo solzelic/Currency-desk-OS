@@ -1,5 +1,6 @@
 import type { Db } from "../db/index.js";
 import { syncMarketRatesIfStale, type MarketPull } from "./market.js";
+import { noteRates } from "../monitoring/signals.js";
 import {
   clampRatesSyncGapMs,
   nextRatesSyncDelayMs,
@@ -41,12 +42,15 @@ export function startRatesSync(
       const result = await sync(db, branchId, gate, fetcher);
       if (stopped) return;
       console.log(`[rates-sync] ${result.skipped ? "skip" : result.ok ? "ok" : "FAILED"} - ${result.detail}`);
+      /* A skip means a fresh pull is already on file. */
+      noteRates(result.skipped || result.ok);
       if (result.skipped) delay = nextRatesSyncDelayMs(result.ageMs, gap);
       else if (!result.ok) delay = RATES_SYNC_FAILURE_RETRY_MS;
       else delay = nextRatesSyncDelayMs(0, gap);
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown error";
       console.log(`[rates-sync] FAILED - ${message}`);
+      noteRates(false);
       delay = RATES_SYNC_FAILURE_RETRY_MS;
     }
     schedule(delay);

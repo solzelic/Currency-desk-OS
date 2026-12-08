@@ -1054,6 +1054,167 @@ function SampleBox({
     }
   }, flash.text));
 }
+
+/* Server failures, from GET /api/admin/errors. One row per distinct
+   failure with how often and when. Resolving one moves it to the bottom;
+   if it happens again the server brings it back. */
+function ErrorsPage() {
+  const [d, setD] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [note, setNote] = useState('');
+  const load = () => api('/api/admin/errors').then(r => setD(r.errors || [])).catch(() => setD({
+    error: true
+  }));
+  useEffect(() => {
+    load();
+  }, []);
+  if (!d) return /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: 20,
+      color: 'var(--mute)',
+      fontFamily: MONO
+    }
+  }, "Loading\u2026");
+  if (d.error) return /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: 20,
+      color: 'var(--red)'
+    }
+  }, "Could not load this.");
+  const resolve = fp => {
+    setBusy(fp);
+    setNote('');
+    api('/api/admin/errors/' + encodeURIComponent(fp) + '/resolve', {
+      method: 'POST'
+    }).then(load).catch(() => setNote('That could not be marked as resolved. It needs the security role.')).then(() => setBusy(null));
+  };
+  const live = d.filter(e => !e.resolvedAt);
+  const done = d.filter(e => e.resolvedAt);
+  const row = e => /*#__PURE__*/React.createElement("div", {
+    key: e.fingerprint,
+    "data-error-row": true,
+    style: {
+      borderBottom: '1px solid var(--line2)'
+    }
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => setOpen(open === e.fingerprint ? null : e.fingerprint),
+    "aria-expanded": open === e.fingerprint,
+    style: {
+      display: 'flex',
+      gap: 12,
+      alignItems: 'center',
+      width: '100%',
+      textAlign: 'left',
+      padding: '13px 16px',
+      background: 'none',
+      border: 'none',
+      color: 'var(--text)',
+      cursor: 'pointer'
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      flex: 1,
+      minWidth: 0
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    style: {
+      display: 'block',
+      fontWeight: 700,
+      fontSize: 13.5,
+      fontFamily: MONO,
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap'
+    }
+  }, e.method ? e.method + ' ' : '', e.whereAt), /*#__PURE__*/React.createElement("span", {
+    style: {
+      display: 'block',
+      fontSize: 12.5,
+      color: 'var(--mute)',
+      marginTop: 2
+    }
+  }, e.name, e.sqlState ? ' · SQLSTATE ' + e.sqlState : '', e.status ? ' · sent ' + e.status : '', " \xB7 last ", fmtWhen(e.lastSeen))), /*#__PURE__*/React.createElement(Pill, {
+    tone: e.resolvedAt ? 'mute' : e.count > 20 ? 'red' : 'amber'
+  }, e.count, " ", e.count === 1 ? 'time' : 'times'), /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: 'var(--faint)',
+      fontSize: 11
+    }
+  }, open === e.fingerprint ? '▲' : '▼')), open === e.fingerprint && /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: '0 16px 16px',
+      fontSize: 12.5,
+      lineHeight: 1.6
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      color: 'var(--mute)'
+    }
+  }, "First seen ", fmtWhen(e.firstSeen), e.lastCommit ? ' · last on commit ' + e.lastCommit : '', " \xB7 ", e.kind), e.frames.length ? /*#__PURE__*/React.createElement("pre", {
+    style: {
+      fontFamily: MONO,
+      fontSize: 12,
+      margin: '10px 0',
+      padding: 12,
+      background: 'var(--bg)',
+      border: '1px solid var(--line2)',
+      borderRadius: 10,
+      overflow: 'auto',
+      whiteSpace: 'pre-wrap'
+    }
+  }, e.frames.join('\n')) : /*#__PURE__*/React.createElement("div", {
+    style: {
+      margin: '10px 0',
+      color: 'var(--faint)'
+    }
+  }, "No stack was available for this one."), !e.resolvedAt && /*#__PURE__*/React.createElement("button", {
+    onClick: () => resolve(e.fingerprint),
+    disabled: busy === e.fingerprint,
+    style: {
+      padding: '7px 13px',
+      borderRadius: 9,
+      border: '1px solid var(--line)',
+      background: 'var(--card)',
+      color: 'var(--text)',
+      fontWeight: 700,
+      fontSize: 12.5,
+      cursor: 'pointer'
+    }
+  }, busy === e.fingerprint ? 'Saving…' : 'Mark as resolved'), e.resolvedAt && /*#__PURE__*/React.createElement("span", {
+    style: {
+      color: 'var(--faint)'
+    }
+  }, "Resolved ", fmtWhen(e.resolvedAt), ". It comes back here if it happens again.")));
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'grid',
+      gap: 16
+    }
+  }, note && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    style: {
+      padding: '11px 14px',
+      borderRadius: 10,
+      fontSize: 13,
+      color: 'var(--red)',
+      border: '1px solid var(--line)'
+    }
+  }, note), /*#__PURE__*/React.createElement(Card, {
+    title: live.length ? 'Open' : 'Nothing open',
+    pad: 0,
+    testId: "errors-open"
+  }, live.length ? live.map(row) : /*#__PURE__*/React.createElement("div", {
+    style: {
+      padding: 20,
+      color: 'var(--faint)',
+      fontSize: 13
+    }
+  }, "No server failure is waiting to be looked at.")), done.length > 0 && /*#__PURE__*/React.createElement(Card, {
+    title: "Resolved",
+    pad: 0
+  }, done.map(row)));
+}
 function CommsPage() {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
@@ -1624,6 +1785,11 @@ const PAGES = [{
   label: 'Emails',
   title: 'Emails',
   blurb: 'Everything CurrencyDesk says to anybody — what goes out, what fires it, and whether it is really sending.'
+}, {
+  id: 'errors',
+  label: 'Errors',
+  title: 'Errors',
+  blurb: 'Every server failure, counted. Each one shows where it is in the code. The error text and the request are not kept, because they can hold customer data.'
 }, {
   id: 'activity',
   label: 'Activity',
@@ -6439,7 +6605,7 @@ function App() {
     ov: ov,
     health: health,
     counts: counts
-  }), !route.id && tab === 'comms' && /*#__PURE__*/React.createElement(CommsPage, null), !route.id && tab === 'billing' && /*#__PURE__*/React.createElement(BillingPage, null), !route.id && tab === 'settings' && /*#__PURE__*/React.createElement(SettingsPage, null), route.id && (tab === 'compose' ? /*#__PURE__*/React.createElement(ComposePage, {
+  }), !route.id && tab === 'comms' && /*#__PURE__*/React.createElement(CommsPage, null), !route.id && tab === 'errors' && /*#__PURE__*/React.createElement(ErrorsPage, null), !route.id && tab === 'billing' && /*#__PURE__*/React.createElement(BillingPage, null), !route.id && tab === 'settings' && /*#__PURE__*/React.createElement(SettingsPage, null), route.id && (tab === 'compose' ? /*#__PURE__*/React.createElement(ComposePage, {
     kind: route.id,
     id: route.sub
   }) : tab === 'desks' ? /*#__PURE__*/React.createElement(DeskPage, {
