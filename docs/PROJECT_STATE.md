@@ -34,6 +34,28 @@ still not written to the server, so they no longer appear on this screen.
 Checked with `server/tests/audit-trail.test.ts` (PGlite),
 `server/tests/audit-trail.postgres.test.ts` (PostgreSQL 16) and
 `tests/e2e/audit-trail-seam.spec.ts`. Not yet checked on hosted staging.
+## Server dependencies brought up to patched versions (8 December 2026)
+
+`npm audit --omit=dev` in `server/` reported ten advisories on staging. Four of
+them were being held in place by the `overrides` block in `server/package.json`,
+which pinned `fast-uri`, `find-my-way` and `brace-expansion` to versions that
+have since been reported themselves. The block is removed. `fastify` is now
+5.12.8 and `@fastify/static` is 11.0.0, and the packages they bring in resolve
+to patched versions: `find-my-way` 9.10.2, `fast-uri` 3.1.9 and 4.2.4,
+`brace-expansion` 5.1.4, `cross-spawn` 7.1.2, `glob` 14.0.8, `minimatch` 11.0.11.
+No server source changed.
+
+One production advisory is left: `zod` 3.25.76, where validating an oversized
+constrained collection can exhaust memory. The fix is `zod` 4, a major version,
+and `zod` is used in 39 server files. That is its own job and is not in this
+change. Fastify's default request size limit of 1 MiB still applies to every
+route that does not set its own, which bounds what most schemas can be handed. `vitest` stays at 4.1.10 because npm 10.9.9 crashes while
+resolving 4.1.12 and later; the advisories left on it are development only and
+never ship.
+
+Checked with the server typecheck and the full server suite on a fresh
+PostgreSQL 16 database: 242 files, 2,444 passed, 1 skipped. Not yet checked on
+hosted staging.
 
 ## Settings sign-in setup (26 November 2026)
 
