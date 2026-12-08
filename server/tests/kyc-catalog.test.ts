@@ -130,11 +130,10 @@ describe("KYC catalog", () => {
     }
   });
 
-  it("records charges for a test shop and for staging, and not for a real shop", () => {
-    expect(chargesRecorded(true, {})).toBe(true);
-    expect(chargesRecorded(false, {})).toBe(false);
-    expect(chargesRecorded(false, { STAGING: "1", RENDER_EXTERNAL_HOSTNAME: "currencydesk-staging.onrender.com" })).toBe(true);
-    expect(chargesRecorded(false, { STAGING: "1", RENDER_EXTERNAL_HOSTNAME: "www.currencydeskos.com" })).toBe(false);
+  it("records charges only on the staging runtime", () => {
+    expect(chargesRecorded({})).toBe(false);
+    expect(chargesRecorded({ STAGING: "1", RENDER_EXTERNAL_HOSTNAME: "currencydesk-staging.onrender.com" })).toBe(true);
+    expect(chargesRecorded({ STAGING: "1", RENDER_EXTERNAL_HOSTNAME: "www.currencydeskos.com" })).toBe(false);
   });
 
   it("rejects a client price", () => {

@@ -45,6 +45,19 @@ const recheckBody = z.object({
 const BUYERS = new Set(["administrator", "branch_manager"]);
 const READERS = new Set(["administrator", "branch_manager", "compliance_officer"]);
 
+async function clientForShop(
+  pool: NonNullable<ReturnType<typeof ledgerPoolFor>>,
+  user: SessionUser,
+  clientId: string,
+): Promise<"ok" | "invalid" | "missing"> {
+  if (clientId.length < 1 || clientId.length > 80) return "invalid";
+  const found = await pool.query(
+    "SELECT 1 FROM desk_clients WHERE client_id = $1 AND legal_entity_id = $2 AND tenant_id = $3 LIMIT 1",
+    [clientId, user.legalEntityId, user.tenantId],
+  );
+  return (found.rowCount ?? 0) > 0 ? "ok" : "missing";
+}
+
 function scopeOf(user: SessionUser): ShopScope {
   return {
     tenantId: user.tenantId,
@@ -129,7 +142,8 @@ export function registerKycRoutes(app: FastifyInstance, db: Db) {
     if (!parsed.success || !packByCode(parsed.data.pack) || !key) return reply.code(400).send({ error: "invalid_request" });
     try {
       const result = await buyPack(pool, db, scopeOf(user), parsed.data.pack, key);
-      return reply.code(result.recorded ? 201 : 200).send(result);
+      const { fresh, ...body } = result;
+      return reply.code(fresh ? 201 : 200).send(body);
     } catch (error) {
       return refused(error, reply);
     }
@@ -156,6 +170,9 @@ export function registerKycRoutes(app: FastifyInstance, db: Db) {
     if (!user) return reply.code(401).send({ error: "AUTHENTICATION_REQUIRED" });
     if (!READERS.has(user.role)) return reply.code(403).send({ error: "forbidden" });
     const clientId = (req.params as { clientId?: string }).clientId ?? "";
+    const known = await clientForShop(pool, user, clientId);
+    if (known === "invalid") return reply.code(400).send({ error: "invalid_request" });
+    if (known === "missing") return reply.code(404).send({ error: "not_found" });
     const flags = await readClientTier(pool, user.legalEntityId, clientId);
     const sku = liveAlertsSku(flags);
     return { ...flags, liveAlertsSku: sku, liveAlertsListCents: sku ? catalogItem(sku)!.listCents : null };
@@ -167,6 +184,9 @@ export function registerKycRoutes(app: FastifyInstance, db: Db) {
     if (!BUYERS.has(user.role)) return reply.code(403).send({ error: "forbidden" });
     if (namesAPrice(req.body)) return reply.code(400).send({ error: "price_not_accepted" });
     const clientId = (req.params as { clientId?: string }).clientId ?? "";
+    const known = await clientForShop(pool, user, clientId);
+    if (known === "invalid") return reply.code(400).send({ error: "invalid_request" });
+    if (known === "missing") return reply.code(404).send({ error: "not_found" });
     const parsed = alertsBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
     try {
@@ -182,6 +202,9 @@ export function registerKycRoutes(app: FastifyInstance, db: Db) {
     if (!BUYERS.has(user.role)) return reply.code(403).send({ error: "forbidden" });
     if (namesAPrice(req.body)) return reply.code(400).send({ error: "price_not_accepted" });
     const clientId = (req.params as { clientId?: string }).clientId ?? "";
+    const known = await clientForShop(pool, user, clientId);
+    if (known === "invalid") return reply.code(400).send({ error: "invalid_request" });
+    if (known === "missing") return reply.code(404).send({ error: "not_found" });
     const parsed = monthBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
     try {

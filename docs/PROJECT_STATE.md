@@ -16,9 +16,14 @@ Pack 1, Pack 2 and Pack 3 put a cent balance on the shop. The cash prices
 are 29900, 149500 and 299000 cents, and the credit is 32890, 171925 and
 358800. Purchases add to one pool. A short balance is used first and the
 rest is recorded at list price. Owners and managers can buy. Tellers cannot.
-Credits do not expire and there is no refund. Rows are written for a test
-shop and on staging. A real shop sees the catalog and gets no row. Nothing
-is collected and Stripe is not called.
+Credits do not expire and there is no refund. Rows are written only while
+this process is the staging runtime. A live process writes no row, including
+for a test shop. A repeated pack key answers 200 with the stored pack, and
+a different pack on that key is refused. The audit row is written in the
+same transaction as the money row. A client route checks the client is on
+this shop and refuses an id longer than 80 characters. A Live alerts month
+uses the branch's timezone, and the time the add-on was turned on is stored.
+Nothing is collected and Stripe is not called.
 
 Verified Plus names 12 months of `live_alerts` and three folded
 checks (passport chip, device and IP risk, proof of address), each
@@ -30,7 +35,7 @@ offered. It does not block reuse.
 
 Not done: collecting the recorded charges, the Didit webhook writing a
 charge (the counter ID files were left alone), step-up prompts, the screens,
-and the card wording. Pack prices are set. Migration 093 does not need 090
+and the card wording. Pack prices are set. Migration 094 does not need 090
 to 092.
 
 ## Server errors are kept, counted and emailed; a public status answer (8 December 2026)

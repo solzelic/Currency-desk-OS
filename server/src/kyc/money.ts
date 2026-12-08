@@ -1,19 +1,16 @@
 /* Recorded KYC charges and the pack credit pool. Nothing here
-   collects. Stripe is not called. A real shop gets no rows.
-   Test shops and the staging runtime do.
+   collects. Stripe is not called. Rows are written only while
+   this process is the staging runtime.
 
    When the balance is shorter than the list price, the balance is
    used first and the rest is a per-check charge at list price.
    One row holds both parts. */
 
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
 import pg from "pg";
-import { audit } from "../audit.js";
 import { isStagingRuntime } from "../auth/staging-runtime.js";
 import { civilTodayInZone } from "../civil-date.js";
 import type { Db } from "../db/index.js";
-import { schema } from "../db/index.js";
 import {
   CATALOG_VERSION,
   type CatalogItem,
@@ -69,8 +66,8 @@ export function splitAgainstBalance(listCents: number, balanceCents: number): Sp
   return { packCents, chargedCents, funding };
 }
 
-export function chargesRecorded(shopIsTest: boolean, env: NodeJS.ProcessEnv = process.env): boolean {
-  if (shopIsTest) return true;
+/** Rows are written only while this process is the staging runtime. */
+export function chargesRecorded(env: NodeJS.ProcessEnv = process.env): boolean {
   return isStagingRuntime(undefined, env);
 }
 
@@ -103,20 +100,27 @@ function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: string }).code === "23505";
 }
 
-async function shopIsTest(db: Db, tenantId: string): Promise<boolean> {
-  const rows = await db.select({ isTestShop: schema.tenants.isTestShop }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
-  return rows[0]?.isTestShop === true;
-}
-
-async function wroteAudit(db: Db, scope: ShopScope, action: string, detail: Record<string, unknown>) {
-  await audit(db, {
-    tenantId: scope.tenantId,
-    legalEntityId: scope.legalEntityId,
-    branchId: scope.branchId,
-    actorId: scope.userId,
-    action,
-    detail,
-  });
+async function ensureAudit(
+  client: Client,
+  scope: ShopScope,
+  action: string,
+  detail: Record<string, unknown>,
+  matchKey: string,
+) {
+  const matchValue = detail[matchKey];
+  if (typeof matchValue !== "string" || matchValue.length === 0) return;
+  const found = await client.query(
+    `SELECT 1 FROM audit_events
+      WHERE tenant_id = $1 AND legal_entity_id = $2 AND action = $3 AND detail->>$4 = $5
+      LIMIT 1`,
+    [scope.tenantId, scope.legalEntityId, action, matchKey, matchValue],
+  );
+  if ((found.rowCount ?? 0) > 0) return;
+  await client.query(
+    `INSERT INTO audit_events (id, tenant_id, legal_entity_id, branch_id, actor_id, action, detail)
+     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+    [randomUUID(), scope.tenantId, scope.legalEntityId, scope.branchId, scope.userId, action, JSON.stringify(detail)],
+  );
 }
 
 function cents(value: unknown): number {
@@ -283,7 +287,7 @@ export async function recordChargeForRecord(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ChargeResult> {
   if (!recordId) return { recorded: false, reason: "invalid_request", chargeId: null };
-  const recordedShop = chargesRecorded(await shopIsTest(db, scope.tenantId), env);
+  const recordedShop = chargesRecorded(env);
   const fresh = { id: "" };
   try {
     const result: ChargeResult = await withShop(pool, scope.legalEntityId, async (client): Promise<ChargeResult> => {
@@ -308,16 +312,19 @@ export async function recordChargeForRecord(
         throw error;
       }
       const prior = await findCharge(client, scope, row.client_id, { recordId });
-      if (prior) return prior;
+      if (prior) {
+        await ensureAudit(client, scope, "kyc.charge_recorded", { chargeId: prior.chargeId, sku: prior.sku, listCents: prior.listCents }, "chargeId");
+        return prior;
+      }
       if (!recordedShop) return { recorded: false, reason: "real_shop", chargeId: null };
       const split = splitAgainstBalance(item.listCents, await balanceOf(client, scope.legalEntityId));
       const written = await writeCharge(client, scope, row.client_id, item, { recordId }, split);
-      fresh.id = written.chargeId;
+      if (fresh.id.length === 0) fresh.id = written.chargeId;
+      if (fresh.id === written.chargeId) {
+        await ensureAudit(client, scope, "kyc.charge_recorded", { chargeId: written.chargeId, sku: written.sku, listCents: written.listCents }, "chargeId");
+      }
       return written;
     });
-    if (fresh.id && result.recorded && result.chargeId === fresh.id) {
-      await wroteAudit(db, scope, "kyc.charge_recorded", { chargeId: result.chargeId, sku: result.sku, listCents: result.listCents });
-    }
     return result;
   } catch (error) {
     if (error instanceof KycRefused) return { recorded: false, reason: error.code, chargeId: null };
@@ -329,28 +336,37 @@ export async function recordLiveAlertsMonth(
   pool: pg.Pool,
   db: Db,
   scope: ShopScope,
-  input: { clientId: string; period: string; today?: string; timeZone?: string },
+  input: { clientId: string; period: string; now?: Date },
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ChargeResult> {
   if (!input.clientId || !periodOk(input.period)) return { recorded: false, reason: "invalid_request", chargeId: null };
-  const today = input.today ?? civilTodayInZone(new Date(), input.timeZone || "America/Toronto");
-  if (!liveAlertsPeriodAllowed(input.period, today)) return { recorded: false, reason: "period", chargeId: null };
-  const recordedShop = chargesRecorded(await shopIsTest(db, scope.tenantId), env);
+  const recordedShop = chargesRecorded(env);
   try {
     const written = await withShop(pool, scope.legalEntityId, async (client) => {
+      const zoneRow = await client.query<{ timezone: string | null }>(
+        "SELECT timezone FROM branches WHERE id = $1 AND legal_entity_id = $2",
+        [scope.branchId, scope.legalEntityId],
+      );
+      const zone = zoneRow.rows[0]?.timezone || "America/Toronto";
+      const today = civilTodayInZone(input.now ?? new Date(), zone);
+      if (!liveAlertsPeriodAllowed(input.period, today)) {
+        return { recorded: false as const, reason: "period", chargeId: null };
+      }
       const flags = await readFlags(client, scope.legalEntityId, input.clientId);
       const sku = liveAlertsSku(flags);
       if (!sku) return { recorded: false as const, reason: flags.liveAlertsEnabled ? "not_eligible" : "not_enabled", chargeId: null };
       const item = catalogItem(sku)!;
       const prior = await findCharge(client, scope, input.clientId, { period: input.period });
-      if (prior) return prior;
+      if (prior) {
+        await ensureAudit(client, scope, "kyc.charge_recorded", { chargeId: prior.chargeId, sku: prior.sku, listCents: prior.listCents }, "chargeId");
+        return prior;
+      }
       if (!recordedShop) return { recorded: false as const, reason: "real_shop", chargeId: null };
       const split = splitAgainstBalance(item.listCents, await balanceOf(client, scope.legalEntityId));
-      return writeCharge(client, scope, input.clientId, item, { period: input.period }, split);
+      const charged = await writeCharge(client, scope, input.clientId, item, { period: input.period }, split);
+      await ensureAudit(client, scope, "kyc.charge_recorded", { chargeId: charged.chargeId, sku: charged.sku, listCents: charged.listCents }, "chargeId");
+      return charged;
     });
-    if (written.recorded) {
-      await wroteAudit(db, scope, "kyc.charge_recorded", { chargeId: written.chargeId, sku: written.sku, listCents: written.listCents });
-    }
     return written;
   } catch (error) {
     if (error instanceof KycRefused) return { recorded: false, reason: error.code, chargeId: null };
@@ -360,6 +376,7 @@ export async function recordLiveAlertsMonth(
 
 export type PurchaseResult = {
   recorded: boolean;
+  fresh: boolean;
   reason?: string;
   purchaseId: string | null;
   pack: string;
@@ -379,27 +396,34 @@ export async function buyPack(
   const pack: Pack | undefined = packByCode(packCode);
   if (!pack) throw new KycRefused("unknown_pack", 400);
   if (!idempotencyKey || idempotencyKey.length > 200) throw new KycRefused("invalid_request", 400);
-  const recordedShop = chargesRecorded(await shopIsTest(db, scope.tenantId), env);
+  const recordedShop = chargesRecorded(env);
   const created = { id: "" };
   const result = await withShop(pool, scope.legalEntityId, async (client) => {
-    const existing = await client.query<{ purchase_id: string; cash_cents: string; credit_cents: string }>(
-      `SELECT purchase_id, cash_cents::text, credit_cents::text FROM kyc_pack_purchases
+    const existing = await client.query<{ purchase_id: string; pack_code: string; cash_cents: string; credit_cents: string }>(
+      `SELECT purchase_id, pack_code, cash_cents::text, credit_cents::text FROM kyc_pack_purchases
         WHERE legal_entity_id = $1 AND idempotency_key = $2`,
       [scope.legalEntityId, idempotencyKey],
     );
     if (existing.rows[0]) {
+      if (existing.rows[0].pack_code !== pack.code) throw new KycRefused("conflict", 409);
+      const stored = existing.rows[0];
+      await ensureAudit(client, scope, "kyc.pack_purchased", {
+        purchaseId: stored.purchase_id, pack: stored.pack_code, creditCents: cents(stored.credit_cents),
+      }, "purchaseId");
       return {
         recorded: true,
-        purchaseId: existing.rows[0].purchase_id,
-        pack: pack.code,
-        cashCents: cents(existing.rows[0].cash_cents),
-        creditCents: cents(existing.rows[0].credit_cents),
+        fresh: false,
+        purchaseId: stored.purchase_id,
+        pack: stored.pack_code,
+        cashCents: cents(stored.cash_cents),
+        creditCents: cents(stored.credit_cents),
         balanceCents: await balanceOf(client, scope.legalEntityId),
       };
     }
     if (!recordedShop) {
       return {
         recorded: false,
+        fresh: false,
         reason: "real_shop",
         purchaseId: null,
         pack: pack.code,
@@ -409,6 +433,7 @@ export async function buyPack(
       };
     }
     const purchaseId = `kpack_${randomUUID()}`;
+    if (created.id.length > 0) throw new KycRefused("conflict", 409);
     created.id = purchaseId;
     await client.query(
       `INSERT INTO kyc_pack_purchases (
@@ -422,8 +447,13 @@ export async function buyPack(
        ) VALUES ($1,$2,$3,'grant',$4,$5,$6)`,
       [`kpool_${randomUUID()}`, scope.tenantId, scope.legalEntityId, pack.creditCents, pack.code, purchaseId],
     );
+    if (created.id !== purchaseId) throw new KycRefused("conflict", 409);
+    await ensureAudit(client, scope, "kyc.pack_purchased", {
+      purchaseId, pack: pack.code, creditCents: pack.creditCents,
+    }, "purchaseId");
     return {
       recorded: true,
+      fresh: true,
       purchaseId,
       pack: pack.code,
       cashCents: pack.cashCents,
@@ -431,10 +461,7 @@ export async function buyPack(
       balanceCents: await balanceOf(client, scope.legalEntityId),
     };
   });
-  if (created.id && result.purchaseId === created.id) {
-    await wroteAudit(db, scope, "kyc.pack_purchased", { purchaseId: result.purchaseId, pack: pack.code, creditCents: pack.creditCents });
-  }
-  return result;
+  return { ...result, fresh: created.id.length > 0 && result.purchaseId === created.id };
 }
 
 export async function poolBalance(pool: pg.Pool, legalEntityId: string): Promise<{ balanceCents: number; exampleMix: ExampleMix }> {
@@ -521,16 +548,17 @@ export async function writeTierFlags(
       [scope.tenantId, scope.legalEntityId, clientId, nextBR, nextHR, scope.staffId],
     );
     for (const [flag, value] of changes) {
+      const eventId = `kflag_${randomUUID()}`;
       await client.query(
         `INSERT INTO kyc_client_flag_events (
            event_id, tenant_id, legal_entity_id, client_id, flag, value, reason, staff_id
          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [`kflag_${randomUUID()}`, scope.tenantId, scope.legalEntityId, clientId, flag, value, value ? null : actor.reason?.trim(), scope.staffId],
+        [eventId, scope.tenantId, scope.legalEntityId, clientId, flag, value, value ? null : actor.reason?.trim(), scope.staffId],
       );
+      await ensureAudit(client, scope, "kyc.flag_changed", { eventId, clientId, flag, value: String(value) }, "eventId");
     }
     return readFlags(client, scope.legalEntityId, clientId);
   });
-  await wroteAudit(db, scope, "kyc.flag_changed", { clientId, changes: changes.map(([flag, value]) => ({ flag, value })) });
   return saved;
 }
 
@@ -578,10 +606,15 @@ export async function setLiveAlertsEnabled(
     if (enabled && !(current.businessRelationship || current.highRisk)) throw new KycRefused("not_eligible", 409);
     await client.query(
       `INSERT INTO kyc_client_tiers (
-         tenant_id, legal_entity_id, client_id, business_relationship, high_risk, live_alerts_enabled, updated_by
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7)
+         tenant_id, legal_entity_id, client_id, business_relationship, high_risk,
+         live_alerts_enabled, live_alerts_enabled_at, updated_by
+       ) VALUES ($1,$2,$3,$4,$5,$6, CASE WHEN $6 THEN now() ELSE NULL END, $7)
        ON CONFLICT (legal_entity_id, client_id) DO UPDATE SET
          live_alerts_enabled = EXCLUDED.live_alerts_enabled,
+         live_alerts_enabled_at = CASE
+           WHEN EXCLUDED.live_alerts_enabled THEN now()
+           ELSE kyc_client_tiers.live_alerts_enabled_at
+         END,
          updated_by = EXCLUDED.updated_by,
          updated_at = now()`,
       [
@@ -589,9 +622,10 @@ export async function setLiveAlertsEnabled(
         current.businessRelationship, current.highRisk, enabled, scope.staffId,
       ],
     );
+    const toggleId = `ktog_${randomUUID()}`;
+    await ensureAudit(client, scope, "kyc.live_alerts_toggled", { toggleId, clientId, enabled: String(enabled) }, "toggleId");
     return readFlags(client, scope.legalEntityId, clientId);
   });
-  await wroteAudit(db, scope, "kyc.live_alerts_toggled", { clientId, enabled });
   return saved;
 }
 

@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS kyc_charges (
   )
 );
 
+DROP INDEX IF EXISTS kyc_charges_one_record;
+DROP INDEX IF EXISTS kyc_charges_one_inquiry;
 CREATE UNIQUE INDEX IF NOT EXISTS kyc_charges_one_record
   ON kyc_charges (legal_entity_id, record_id) WHERE kind = 'charge' AND record_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS kyc_charges_one_inquiry
@@ -163,11 +165,13 @@ CREATE TABLE IF NOT EXISTS kyc_client_tiers (
   high_risk boolean NOT NULL DEFAULT false,
   news_opt_in boolean NOT NULL DEFAULT false,
   live_alerts_enabled boolean NOT NULL DEFAULT false,
+  live_alerts_enabled_at timestamptz,
   updated_by text,
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (legal_entity_id, client_id)
 );
 ALTER TABLE kyc_client_tiers ADD COLUMN IF NOT EXISTS news_opt_in boolean NOT NULL DEFAULT false;
+ALTER TABLE kyc_client_tiers ADD COLUMN IF NOT EXISTS live_alerts_enabled_at timestamptz;
 
 -- News opt-in is recorded only with a consent row: who, when, and the text version.
 CREATE TABLE IF NOT EXISTS kyc_news_consents (

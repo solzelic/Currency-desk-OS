@@ -41,6 +41,8 @@ const url = process.env.TEST_DATABASE_URL;
 const postgres = url ? describe : describe.skip;
 const workflowEnv = {
   DIDIT_DOC_WORKFLOW_ID: "11111111-1111-4111-8111-111111111111",
+  STAGING: "1",
+  RENDER_EXTERNAL_HOSTNAME: "currencydesk-staging.onrender.com",
 } as NodeJS.ProcessEnv;
 const METHOD: Record<string, string> = {
   basic: "counter_id_scan",
@@ -71,13 +73,20 @@ postgres("KYC money on Postgres", () => {
   const scope: ShopScope = { tenantId: shop, legalEntityId: entity, branchId: branch, staffId: "kyc.owner", userId: `${shop}:owner` };
   const otherScope: ShopScope = { tenantId: other, legalEntityId: otherEntity, branchId: `br-${other}`, staffId: "kyc.b", userId: `${other}:owner` };
 
+  const savedStaging = process.env.STAGING;
+  const savedHost = process.env.RENDER_EXTERNAL_HOSTNAME;
+
   beforeAll(async () => {
+    delete process.env.STAGING;
+    delete process.env.RENDER_EXTERNAL_HOSTNAME;
     process.env.DATABASE_URL = url;
     process.env.LEDGER_DATABASE_URL = url;
     handle = await createDb();
     pool = handle.pool ?? new pg.Pool({ connectionString: url });
     await seed(handle.db);
     app = await buildApp(handle.db);
+    process.env.STAGING = "1";
+    process.env.RENDER_EXTERNAL_HOSTNAME = "currencydesk-staging.onrender.com";
     await handle.db.insert(schema.tenants).values({ id: shop, name: shop, plan: "trial", isTestShop: true });
     await handle.db.insert(schema.legalEntities).values({ id: entity, tenantId: shop, name: shop });
     await handle.db.insert(schema.branches).values({ id: branch, tenantId: shop, legalEntityId: entity, name: "Desk" });
@@ -100,8 +109,12 @@ postgres("KYC money on Postgres", () => {
   });
 
   afterAll(async () => {
-    await app.close();
-    await handle.close();
+    if (savedStaging === undefined) delete process.env.STAGING;
+    else process.env.STAGING = savedStaging;
+    if (savedHost === undefined) delete process.env.RENDER_EXTERNAL_HOSTNAME;
+    else process.env.RENDER_EXTERNAL_HOSTNAME = savedHost;
+    await app?.close();
+    await handle?.close();
   });
 
   it("applies migration 094", async () => {
@@ -224,34 +237,45 @@ postgres("KYC money on Postgres", () => {
     expect(calls.stripe).toBe(0);
   });
 
-  it("writes no charge row for a real shop and does not call Stripe", async () => {
+  it("writes no charge row when the process is live and does not call Stripe", async () => {
     const catalog = await app.inject({ method: "GET", url: "/api/kyc/catalog", cookies: realCookie });
     expect(catalog.statusCode).toBe(200);
     expect(catalog.json().items.find((item: { code: string }) => item.code === "basic").listCents).toBe(299);
     expect(JSON.stringify(catalog.json())).not.toContain("wf-present-token");
-    const bought = await app.inject({
-      method: "POST", url: "/api/kyc/packs", cookies: realCookie,
-      headers: { "idempotency-key": randomUUID() },
-      payload: { pack: "pack_2" },
-    });
-    expect(bought.statusCode).toBe(200);
-    expect(bought.json().recorded).toBe(false);
-    expect(await purchaseCount(pool, DEMO.legalEntityId)).toBe(0);
-    const realRecord = `real-${randomUUID()}`;
-    await pool.query(
-      `INSERT INTO idv_check_records
-        (record_id, tenant_id, legal_entity_id, branch_id, client_id, tier, method, result, staff_id, sku)
-       VALUES ($1,$2,$3,$4,'real-client','1','in_person','pass','kyc.real','in_person')`,
-      [realRecord, DEMO.tenantId, DEMO.legalEntityId, DEMO.branchId],
-    );
-    const charged = await app.inject({
-      method: "POST", url: "/api/kyc/charges", cookies: realCookie,
-      payload: { recordId: realRecord },
-    });
-    expect(charged.statusCode).toBe(200);
-    expect(charged.json()).toMatchObject({ recorded: false, reason: "real_shop" });
-    expect(await chargeCount(pool, DEMO.legalEntityId)).toBe(0);
-    expect(calls.stripe).toBe(0);
+    const savedStaging = process.env.STAGING;
+    const savedHost = process.env.RENDER_EXTERNAL_HOSTNAME;
+    delete process.env.STAGING;
+    process.env.RENDER_EXTERNAL_HOSTNAME = "www.currencydeskos.com";
+    try {
+      const bought = await app.inject({
+        method: "POST", url: "/api/kyc/packs", cookies: realCookie,
+        headers: { "idempotency-key": randomUUID() },
+        payload: { pack: "pack_2" },
+      });
+      expect(bought.statusCode).toBe(200);
+      expect(bought.json().recorded).toBe(false);
+      expect(await purchaseCount(pool, DEMO.legalEntityId)).toBe(0);
+      const realRecord = `real-${randomUUID()}`;
+      await pool.query(
+        `INSERT INTO idv_check_records
+          (record_id, tenant_id, legal_entity_id, branch_id, client_id, tier, method, result, staff_id, sku)
+         VALUES ($1,$2,$3,$4,'real-client','1','in_person','pass','kyc.real','in_person')`,
+        [realRecord, DEMO.tenantId, DEMO.legalEntityId, DEMO.branchId],
+      );
+      const charged = await app.inject({
+        method: "POST", url: "/api/kyc/charges", cookies: realCookie,
+        payload: { recordId: realRecord },
+      });
+      expect(charged.statusCode).toBe(200);
+      expect(charged.json()).toMatchObject({ recorded: false, reason: "real_shop" });
+      expect(await chargeCount(pool, DEMO.legalEntityId)).toBe(0);
+      expect(calls.stripe).toBe(0);
+    } finally {
+      if (savedStaging === undefined) delete process.env.STAGING;
+      else process.env.STAGING = savedStaging;
+      if (savedHost === undefined) delete process.env.RENDER_EXTERNAL_HOSTNAME;
+      else process.env.RENDER_EXTERNAL_HOSTNAME = savedHost;
+    }
   });
 
   it("does not record a charge when the adapter has not confirmed the tier", async () => {
@@ -267,11 +291,28 @@ postgres("KYC money on Postgres", () => {
     await writeTierFlags(pool, handle.db, scope, clientId, { businessRelationship: false }, { role: "administrator", reason: "Not this client" });
     await writeTierFlags(pool, handle.db, scope, clientId, { businessRelationship: true }, { role: "administrator" });
     await setLiveAlertsEnabled(pool, handle.db, scope, clientId, true);
-    const month = await recordLiveAlertsMonth(pool, handle.db, scope, { clientId, period: "2026-12", today: "2026-12-08" }, workflowEnv);
-    const old = await recordLiveAlertsMonth(pool, handle.db, scope, { clientId, period: "2026-01", today: "2026-12-08" }, workflowEnv);
+    const enabledAt = await pool.query<{ live_alerts_enabled_at: Date | null }>(
+      "SELECT live_alerts_enabled_at FROM kyc_client_tiers WHERE legal_entity_id = $1 AND client_id = $2",
+      [entity, clientId],
+    );
+    expect(enabledAt.rows[0]?.live_alerts_enabled_at).toBeTruthy();
+    await pool.query("UPDATE branches SET timezone = 'Pacific/Kiritimati' WHERE id = $1", [branch]);
+    const crossed = await recordLiveAlertsMonth(pool, handle.db, scope, {
+      clientId, period: "2026-12", now: new Date("2026-11-30T12:00:00Z"),
+    }, workflowEnv);
+    expect(crossed).toMatchObject({ recorded: true, sku: "live_alerts", listCents: 79 });
+    await pool.query("UPDATE branches SET timezone = 'America/Toronto' WHERE id = $1", [branch]);
+    const now = new Date("2026-12-08T18:00:00Z");
+    const month = await recordLiveAlertsMonth(pool, handle.db, scope, { clientId, period: "2026-12", now }, workflowEnv);
+    const old = await recordLiveAlertsMonth(pool, handle.db, scope, { clientId, period: "2026-01", now }, workflowEnv);
     expect(old).toMatchObject({ recorded: false, reason: "period" });
     expect(month).toMatchObject({ recorded: true, sku: "live_alerts", listCents: 79 });
     const flags = await setLiveAlertsEnabled(pool, handle.db, scope, clientId, false);
+    const keptAt = await pool.query<{ live_alerts_enabled_at: Date | null }>(
+      "SELECT live_alerts_enabled_at FROM kyc_client_tiers WHERE legal_entity_id = $1 AND client_id = $2",
+      [entity, clientId],
+    );
+    expect(keptAt.rows[0]?.live_alerts_enabled_at).toEqual(enabledAt.rows[0]?.live_alerts_enabled_at);
     expect(flags.liveAlertsEnabled).toBe(false);
     expect(flags.businessRelationship).toBe(true);
     expect(requiredRescreen(flags)).toEqual({ runs: true, chargedCents: 0, canDecline: false });
@@ -379,5 +420,95 @@ postgres("KYC money on Postgres", () => {
     const packCents = (left.recorded ? left.packCents : 0) + (right.recorded ? right.packCents : 0);
     expect(packCents).toBe(299);
     expect((await poolBalance(pool, raceEntity)).balanceCents).toBe(0);
+  });
+
+  it("does not record a test shop when the process is live", async () => {
+    const live = `tnt-kyc-live-${randomUUID().slice(0, 8)}`;
+    const liveEntity = `le-${live}`;
+    const liveBranch = `br-${live}`;
+    await handle.db.insert(schema.tenants).values({ id: live, name: live, plan: "trial", isTestShop: true });
+    await handle.db.insert(schema.legalEntities).values({ id: liveEntity, tenantId: live, name: live });
+    await handle.db.insert(schema.branches).values({ id: liveBranch, tenantId: live, legalEntityId: liveEntity, name: "Live" });
+    const liveScope: ShopScope = { tenantId: live, legalEntityId: liveEntity, branchId: liveBranch, staffId: "kyc.live", userId: `${live}:owner` };
+    const liveEnv = {
+      DIDIT_DOC_WORKFLOW_ID: "11111111-1111-4111-8111-111111111111",
+      RENDER_EXTERNAL_HOSTNAME: "www.currencydeskos.com",
+    } as NodeJS.ProcessEnv;
+    const bought = await buyPack(pool, handle.db, liveScope, "pack_1", randomUUID(), liveEnv);
+    expect(bought).toMatchObject({ recorded: false, reason: "real_shop", fresh: false });
+    expect(await purchaseCount(pool, liveEntity)).toBe(0);
+    const recordId = await passCheck(liveScope, "basic");
+    const charged = await recordChargeForRecord(pool, handle.db, liveScope, recordId, {}, liveEnv);
+    expect(charged).toEqual({ recorded: false, reason: "real_shop", chargeId: null });
+    expect(await chargeCount(pool, liveEntity)).toBe(0);
+  });
+
+  it("checks the client belongs to this shop and caps the id at 80 characters", async () => {
+    const clientId = `cli-${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO desk_clients (client_id, tenant_id, legal_entity_id, display_name) VALUES ($1,$2,$3,'A client')`,
+      [clientId, shop, entity],
+    );
+    const ok = await app.inject({ method: "GET", url: `/api/kyc/clients/${clientId}/tier`, cookies: ownerCookie });
+    expect(ok.statusCode).toBe(200);
+    const missing = await app.inject({ method: "GET", url: "/api/kyc/clients/missing-client/tier", cookies: ownerCookie });
+    expect(missing.statusCode).toBe(404);
+    const longId = "c".repeat(81);
+    const longTier = await app.inject({ method: "GET", url: `/api/kyc/clients/${longId}/tier`, cookies: ownerCookie });
+    expect(longTier.statusCode).toBe(400);
+    const longAlerts = await app.inject({
+      method: "POST", url: `/api/kyc/clients/${longId}/live-alerts`, cookies: ownerCookie, payload: { enabled: true },
+    });
+    expect(longAlerts.statusCode).toBe(400);
+    const missingMonth = await app.inject({
+      method: "POST", url: "/api/kyc/clients/missing-client/live-alerts/month", cookies: ownerCookie,
+      payload: { period: "2026-12" },
+    });
+    expect(missingMonth.statusCode).toBe(404);
+  });
+
+  it("returns 200 and the stored pack when the same key is repeated", async () => {
+    const key = randomUUID();
+    const first = await app.inject({
+      method: "POST", url: "/api/kyc/packs", cookies: ownerCookie,
+      headers: { "idempotency-key": key }, payload: { pack: "pack_1" },
+    });
+    expect(first.statusCode).toBe(201);
+    expect(first.json().pack).toBe("pack_1");
+    const again = await app.inject({
+      method: "POST", url: "/api/kyc/packs", cookies: ownerCookie,
+      headers: { "idempotency-key": key }, payload: { pack: "pack_1" },
+    });
+    expect(again.statusCode).toBe(200);
+    expect(again.json().pack).toBe("pack_1");
+    expect(again.json().purchaseId).toBe(first.json().purchaseId);
+    const other = await app.inject({
+      method: "POST", url: "/api/kyc/packs", cookies: ownerCookie,
+      headers: { "idempotency-key": key }, payload: { pack: "pack_2" },
+    });
+    expect(other.statusCode).toBe(409);
+    expect(other.json()).toEqual({ error: "conflict" });
+  });
+
+  it("writes the pack audit with the purchase and fills a missing audit on replay", async () => {
+    const key = randomUUID();
+    const before = await purchaseCount(pool, entity);
+    const bought = await buyPack(pool, handle.db, scope, "pack_1", key, workflowEnv);
+    expect(bought.fresh).toBe(true);
+    const audits = () => pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit_events
+        WHERE tenant_id = $1 AND action = 'kyc.pack_purchased' AND detail->>'purchaseId' = $2`,
+      [shop, bought.purchaseId],
+    );
+    expect(Number((await audits()).rows[0]?.n)).toBe(1);
+    await pool.query(
+      `DELETE FROM audit_events WHERE tenant_id = $1 AND action = 'kyc.pack_purchased' AND detail->>'purchaseId' = $2`,
+      [shop, bought.purchaseId],
+    );
+    const replay = await buyPack(pool, handle.db, scope, "pack_1", key, workflowEnv);
+    expect(replay).toMatchObject({ fresh: false, pack: "pack_1", purchaseId: bought.purchaseId });
+    expect(Number((await audits()).rows[0]?.n)).toBe(1);
+    expect(await purchaseCount(pool, entity)).toBe(before + 1);
+    await expect(buyPack(pool, handle.db, scope, "pack_2", key, workflowEnv)).rejects.toMatchObject({ code: "conflict", status: 409 });
   });
 });

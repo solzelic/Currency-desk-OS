@@ -130,8 +130,8 @@ The root allow-list in `server/src/app.ts` still names `CurrencyDesk OS.html`, `
   the missing numbers. The tables are not Drizzle-managed. PGlite applies
   the file from `createDb` because it does not run the SQL list. Prices
   are `GET /api/kyc/catalog`. `POST /api/kyc/packs` is an owner or a
-  manager. A teller is refused. A real shop gets no charge row. Nothing
-  on these routes calls Stripe.
+  manager. A teller is refused. Rows are written only on the staging
+  runtime. A live process writes none. Nothing on these routes calls Stripe.
 - Migration `083_staff_sign_in_identities` adds `staff_identities`,
   `staff_passkeys`, `auth_challenges`, `staff_recovery_codes`, and
   `staff_totp`. The same issuer and subject can be linked in two shops,
