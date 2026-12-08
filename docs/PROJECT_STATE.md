@@ -1,3 +1,23 @@
+## Sign out ends the server session; a closed database connection is not an application error (8 December 2026)
+
+Desk Sign out cleared the browser and left the server session open, so the
+old cookie still answered. Sign out now asks `POST /api/auth/logout` after
+the last save. That route revokes the session row. A later request that
+still carries the old cookie is refused.
+
+The admin Errors page was counting `DrizzleQueryError` with SQLSTATE 57P01
+(`admin_shutdown`). Capture is `recordServerError` in
+`server/src/monitoring/errors.ts`, called from the request error hook in
+`server/src/app.ts` and from the process monitor in `server/src/index.ts`.
+57P01 is Postgres closing the connection: Neon suspends an idle compute,
+and a database restart during a deploy drops the pooled connections. Those
+rows are not stored and not emailed. The request still fails, and the
+public status answer still counts the database as not having answered. The
+query is not run again. A write can commit and then lose the connection
+before the answer returns, and posting it a second time can move cash twice.
+
+Checked with `server/tests/auth.test.ts` and `server/tests/monitoring.test.ts`.
+
 ## Server errors are kept, counted and emailed; a public status answer (8 December 2026)
 
 A request that failed with a 500 used to write one line to the host's log.
@@ -5,6 +25,8 @@ Nobody was told and nothing counted how often it happened.
 
 Every request that ends in a 5xx is now one counted row in `server_errors`
 (migration 089), whether something was thrown or the 5xx was sent on purpose.
+SQLSTATE 57P01 is the exception above: the connection was closed, and it is
+not stored.
 A failure outside any request is recorded on the way down too, best effort.
 A row holds the error's class name, the SQLSTATE of a database failure, the
 route as it was registered, the method, the status, the places in our own code
