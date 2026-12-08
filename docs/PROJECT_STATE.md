@@ -10,7 +10,7 @@ While a check is open the teller screen keeps waiting. After the wait it offers 
 
 A check that is still open after five minutes is read from Didit again. A check still open after a day is expired, so it leaves the shop's limit of five. The teller can cancel an open check. A second start reuses an open check only when it is the same method.
 
-The counter scan is face to face. A missing province does not block it, and Quebec's face-match limit does not block it. The province gate stays on a remote check and on send-link. A new shop stores the province the owner stated. On a staging database, migration 090 copies a stated province onto a branch that has none. Live has no staging marker, so that migration changes nothing there.
+The counter scan is face to face. A missing province does not block it, and Quebec's face-match limit does not block it. The province gate stays on a remote check and on send-link. A new shop stores the province the owner stated. On a staging database, migration 092 copies a stated province onto a branch that has none. Live has no staging marker, so that migration changes nothing there.
 
 Email is not configured on staging, by decision. Send then says email is not set up and points at Copy link and Copy text. There is no text message. Copy text is the text.
 

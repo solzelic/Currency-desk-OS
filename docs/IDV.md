@@ -51,7 +51,7 @@ The client file reads the stored check. An Approved session whose record is not 
 
 `GET /api/idv/inquiries/:id/status` is that one check. The desk polls it. After five minutes an open Didit check is read from Didit again. After a day it is expired and leaves the shop's limit of five. `POST /api/idv/inquiries/:id/cancel` lets the teller cancel an open check. A second start reuses an open check only for the same method.
 
-The counter scan is not refused for a missing province, and not for Quebec. Send-link and any check that uses Didit's face match still are. A new shop stores the province the owner stated. Migration 090 copies a stated province onto a branch that has none, and only when the database is the staging marker.
+The counter scan is not refused for a missing province, and not for Quebec. Send-link and any check that uses Didit's face match still are. A new shop stores the province the owner stated. Migration 092 copies a stated province onto a branch that has none, and only when the database is the staging marker.
 
 When `RESEND_API_KEY` or `EMAIL_FROM` is unset, send answers 503 `mail_not_configured`: "Email is not set up on this server. Use Copy link or Copy text." Staging leaves mail unset on purpose. Copy text is not an SMS.
 
