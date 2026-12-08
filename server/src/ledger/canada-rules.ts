@@ -317,8 +317,9 @@ function zonedMidnight(at: Date, timeZone: string): Date {
    mixing the two people into one total is the mistake the guidance
    warns about.
 
-   cash_in_home is the recorded figure. An older exchange that never
-   wrote it falls back to the input only when the customer paid in
+   cash_in_home is the figure the lines used, including a Bank of
+   Canada rate when one was in effect. This total wants that figure.
+   An older exchange that never wrote it falls back to the input only when the customer paid in
    the home currency, which needs no conversion. A foreign-currency
    receipt with no home figure is left out rather than priced here.
    A cheque is not that fallback: cashing one is not cash received. */

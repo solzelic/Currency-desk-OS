@@ -423,10 +423,11 @@
 
   /* ===================== 24-HOUR AGGREGATION (by rule) =====================
      The hard part, done properly:
-       • The rolling 24 hours, measured back from each deal on
-         the branch clock (shared/rolling-24h.js). A stored anchor
-         (settings.aggWindowStart) is not applied. The total does not
-         reset at midnight. Every report declares that lookback.
+       • Canada counts the business day, ending at midnight shop time,
+         on the legal entity's clock. It is not a rolling 24 hours and
+         it does not keep going past midnight. A stored anchor
+         (settings.aggWindowStart) is not applied. Other packs that
+         still use a rolling window say so on their own screen.
        • DUAL BASIS. Sub-threshold cash-in is aggregated both by conductor
          (who handed over the cash) and by beneficiary (who it is destined
          for). Three different people sending $4k each to one beneficiary

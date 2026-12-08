@@ -92,6 +92,11 @@ postgres("the Bank of Canada daily rate", () => {
     expect(failed.alert).toBe(true);
     const again = await syncBocDailyRates(pool, async () => { throw new Error("valet is down"); });
     expect(again.alert).toBe(false);
+    await pool.query("UPDATE boc_feed SET alerted_at = now() - interval '25 hours' WHERE id = 1");
+    const reminder = await syncBocDailyRates(pool, async () => { throw new Error("valet is down"); });
+    expect(reminder.alert).toBe(true);
+    const capped = await syncBocDailyRates(pool, async () => { throw new Error("valet is down"); });
+    expect(capped.alert).toBe(false);
     expect((await pool.query("SELECT count(*)::int AS n FROM boc_daily_rates")).rows[0].n).toBe(0);
   });
 

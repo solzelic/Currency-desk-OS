@@ -73,5 +73,6 @@ CREATE TABLE IF NOT EXISTS boc_feed (
   last_ok boolean,
   newest_rate_date date,
   last_error text,
-  alert_state text
+  alert_state text,
+  alerted_at timestamptz
 );

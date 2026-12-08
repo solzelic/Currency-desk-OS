@@ -7028,6 +7028,7 @@ if (typeof module !== "undefined" && module.exports) {
   }));
   /* One sentence for the 24-hour rule at every width. The phone window
      and the desktop window both read this. There is no second copy. */
+  const BUSINESS_DAY_RULE_DESC = "Cash received in the business day is added together for the same person, on behalf of the same person, or for the same beneficiary. Counts the business day, ending at midnight shop time.";
   const ROLLING_24H_RULE_DESC = "Cash received in the rolling 24 hours before each deal is added together for the same person, on behalf of the same person, or for the same beneficiary, on this branch's clock. The total does not reset at midnight.";
   const Row = ({
     title,
@@ -13478,7 +13479,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         n: "info",
         s: 12,
         c: CD.faint
-      }), /*#__PURE__*/React.createElement("span", null, regime && regime.largeCode === 'LCTR' ? 'Your jurisdiction follows the operating country set in Localization. The large cash total is the rolling 24 hours before each deal. That window is not a setting.' : regime && regime.windowKind === 'calendar_month' ? 'Your jurisdiction follows the operating country set in Localization. A single cash deal over the reporting line is flagged. Connected deals in a calendar month in India are not summed yet. The desk must check them.' : regime && regime.windowKind === 'banking_day' ? 'Your jurisdiction follows the operating country set in Localization. A single deal over the reporting line is flagged. Deals in one banking day are not summed. The desk must check them. The desk does not file to the AMLC.' : 'Your jurisdiction follows the operating country set in Localization — switching a pack rewrites the threshold, base currency, aggregation window and report codes below, which you can then tune by hand.')), jv.length > 0 && /*#__PURE__*/React.createElement("div", {
+      }), /*#__PURE__*/React.createElement("span", null, regime && regime.largeCode === 'LCTR' ? 'Your jurisdiction follows the operating country set in Localization. Counts the business day, ending at midnight shop time. That window is not a setting.' : regime && regime.windowKind === 'calendar_month' ? 'Your jurisdiction follows the operating country set in Localization. A single cash deal over the reporting line is flagged. Connected deals in a calendar month in India are not summed yet. The desk must check them.' : regime && regime.windowKind === 'banking_day' ? 'Your jurisdiction follows the operating country set in Localization. A single deal over the reporting line is flagged. Deals in one banking day are not summed. The desk must check them. The desk does not file to the AMLC.' : 'Your jurisdiction follows the operating country set in Localization — switching a pack rewrites the threshold, base currency, aggregation window and report codes below, which you can then tune by hand.')), jv.length > 0 && /*#__PURE__*/React.createElement("div", {
         className: "mb-5 flex items-start gap-2.5 px-3.5 py-3",
         style: {
           background: CD.flagSoft,
@@ -13517,7 +13518,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       }), /*#__PURE__*/React.createElement(DeskCurrencyRows, null), paused || pack && pack.packId === 'pack-eu-v2' || regime && regime.windowKind === 'calendar_month' || regime && regime.windowKind === 'banking_day' ? null : /*#__PURE__*/React.createElement(Row, {
         stack: true,
         title: "24-hour rule",
-        desc: ROLLING_24H_RULE_DESC
+        desc: regime && regime.largeCode === 'LCTR' ? BUSINESS_DAY_RULE_DESC : ROLLING_24H_RULE_DESC
       }, /*#__PURE__*/React.createElement("span", {
         "data-testid": "rolling-24h-rule",
         className: "text-[12px] px-2.5 py-1.5",
@@ -13526,7 +13527,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           fontFamily: 'Space Mono, monospace',
           whiteSpace: 'normal'
         }
-      }, "Rolling 24 hours")), paused || !(regime && regime.windowKind === 'calendar_month') ? null : /*#__PURE__*/React.createElement(Row, {
+      }, regime && regime.largeCode === 'LCTR' ? 'Business day' : 'Rolling 24 hours')), paused || !(regime && regime.windowKind === 'calendar_month') ? null : /*#__PURE__*/React.createElement(Row, {
         title: "Cash report window",
         desc: "A single cash deal over the line is flagged. Connected deals in a calendar month in India (Asia/Kolkata) are not summed yet. The desk must check them. A report is due by the 15th of the next month. The desk does not file it to FIU-IND."
       }, /*#__PURE__*/React.createElement("span", {
@@ -46490,10 +46491,11 @@ var CDOS_CHEQUE_FEE = (function () {
 
   /* ===================== 24-HOUR AGGREGATION (by rule) =====================
      The hard part, done properly:
-       • The rolling 24 hours, measured back from each deal on
-         the branch clock (shared/rolling-24h.js). A stored anchor
-         (settings.aggWindowStart) is not applied. The total does not
-         reset at midnight. Every report declares that lookback.
+       • Canada counts the business day, ending at midnight shop time,
+         on the legal entity's clock. It is not a rolling 24 hours and
+         it does not keep going past midnight. A stored anchor
+         (settings.aggWindowStart) is not applied. Other packs that
+         still use a rolling window say so on their own screen.
        • DUAL BASIS. Sub-threshold cash-in is aggregated both by conductor
          (who handed over the cash) and by beneficiary (who it is destined
          for). Three different people sending $4k each to one beneficiary
@@ -49033,7 +49035,7 @@ ${(filing.map || []).map(blockHTML).join('')}
       }
     }, "The 24-hour rule, handled for you ", /*#__PURE__*/React.createElement(window.CDOS.InfoTip, {
       title: "The 24-hour rule",
-      body: largePolicy(regime) ? 'Every cash amount received in the rolling 24 hours before a deal is added, including one already at or over the line. Rolling 24 hours means the 24 hours just before each deal, so the total never resets at midnight. Two or more that reach the threshold are one report.' : 'Several smaller deals from the same person in the rolling 24 hours before a deal are added up. A single deal already at the line is filed on its own and left out of that total. The window is measured back from that deal. It does not reset at midnight.',
+      body: largePolicy(regime) ? 'Every cash amount received in the business day is added, including one already at or over the line. Counts the business day, ending at midnight shop time. Two or more that reach the threshold are one report.' : 'Several smaller deals from the same person in the business day are added up. A single deal already at the line is filed on its own and left out of that total. Counts the business day, ending at midnight shop time.',
       lines: largePolicy(regime) ? [{
         k: 'By conductor',
         v: 'totals what one person brings in'
@@ -49055,7 +49057,7 @@ ${(filing.map || []).map(blockHTML).join('')}
       style: {
         color: CD.mute
       }
-    }, largePolicy(regime) ? /*#__PURE__*/React.createElement(React.Fragment, null, "Cash received is added across the rolling ", regime.aggHours, " hours before each deal. Every amount counts, including one already at ", /*#__PURE__*/React.createElement("b", {
+    }, largePolicy(regime) ? /*#__PURE__*/React.createElement(React.Fragment, null, "Cash received is added across the business day. Counts the business day, ending at midnight shop time. Every amount counts, including one already at ", /*#__PURE__*/React.createElement("b", {
       style: {
         color: CD.ink
       }
@@ -49067,7 +49069,7 @@ ${(filing.map || []).map(blockHTML).join('')}
       style: {
         color: CD.ink
       }
-    }, fmt(regime.threshold, regime.currency)), " reporting line by breaking one big deal into a few smaller ones. So we add up every smaller amount the same person brings in, or sends to the same recipient, across the rolling ", regime.aggHours, " hours before each deal. A single deal already at the line is filed on its own. The moment the smaller ones reach ", fmt(regime.threshold, regime.currency), ", they have to be reported: an ", /*#__PURE__*/React.createElement("b", {
+    }, fmt(regime.threshold, regime.currency)), " reporting line by breaking one big deal into a few smaller ones. So we add up every smaller amount the same person brings in, or sends to the same recipient, across the business day. Counts the business day, ending at midnight shop time. A single deal already at the line is filed on its own. The moment the smaller ones reach ", fmt(regime.threshold, regime.currency), ", they have to be reported: an ", /*#__PURE__*/React.createElement("b", {
       style: {
         color: CD.ink
       }

@@ -102,6 +102,7 @@ describe("the pull", () => {
     expect(bocSyncEnabled({ BOC_SYNC: "off" })).toBe(false);
     expect(bocSyncEnabled({ STAGING: "1" })).toBe(true);
     expect(bocSyncEnabled({ STAGING: "1", RATES_SYNC: "off" })).toBe(true);
+    expect(bocSyncEnabled({ STAGING: "1", BOC_SYNC: "off" })).toBe(false);
     expect(bocSyncEnabled({ BOC_SYNC: "on" })).toBe(true);
   });
 

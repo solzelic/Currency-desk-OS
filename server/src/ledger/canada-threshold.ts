@@ -69,7 +69,7 @@ export type CanadaExchangeLines = {
   idHome: Decimal;
   /** The conversion stored on the deal. */
   recorded: CanadaThresholdValue;
-  /** The board value crosses the report line and the Bank of Canada value does not. */
+  /** A late Bank figure would cross the report line and the board would not, or the board crosses it and a Bank rate in effect would not. */
   review: boolean;
 };
 
@@ -248,6 +248,17 @@ async function lastStoredRate(
   }
 }
 
+/** True when the two valuations disagree about the report line. A late
+    Bank of Canada figure that would cross it, while the board would not,
+    is the case the lines themselves do not catch, because a late pull
+    uses the board. */
+export function needsThresholdReview(recorded: CanadaThresholdValue, line: Decimal | null): boolean {
+  if (!line || !line.gt(0) || !recorded.boardHome || !recorded.bocHome) return false;
+  const lateWouldCross = recorded.stale && recorded.bocHome.gte(line) && recorded.boardHome.lt(line);
+  const boardCrosses = recorded.bocInEffect && recorded.boardHome.gte(line) && recorded.bocHome.lt(line);
+  return lateWouldCross || boardCrosses;
+}
+
 function higher(left: Decimal | null, right: Decimal | null): Decimal {
   if (left && right) return left.gte(right) ? left : right;
   return left ?? right ?? OVER_EVERY_LINE;
@@ -274,9 +285,6 @@ export async function canadaExchangeLines(
   const idHome = eitherMissing ? OVER_EVERY_LINE : higher(incoming.idHome, outgoing.idHome);
   const cashInHome = incoming.home;
   const line = deal.reportLine && deal.reportLine.gt(0) ? deal.reportLine : null;
-  const review = Boolean(
-    recorded.bocInEffect && line && recorded.boardHome && recorded.bocHome
-    && recorded.boardHome.gte(line) && recorded.bocHome.lt(line),
-  );
+  const review = needsThresholdReview(recorded, line);
   return { incoming, outgoing, cashInHome, idHome, recorded, review };
 }

@@ -50,9 +50,11 @@ export type BocPullResult = {
 };
 export type BocSyncHooks = { onPull?: (result: BocPullResult) => void };
 
-/* Off unless this process is staging, or someone has turned the pull
-   on. Live does not set either, so live does not start it. */
+/* Off when BOC_SYNC is exactly "off", including on staging. Otherwise
+   it runs only when STAGING is exactly "1" or BOC_SYNC is exactly "on".
+   Live sets neither, so live does not start it. */
 export function bocSyncEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.BOC_SYNC === "off") return false;
   return env.STAGING === "1" || env.BOC_SYNC === "on";
 }
 
@@ -155,9 +157,13 @@ function dateGap(latest: string, at: Date): boolean {
 
 type FeedState = "ok" | "failed" | "date_gap";
 
-/* Record the pull on boc_feed. Returns whether this is a new failed or
-   stale state, so only one process emails for it. The feed's own text
-   is never stored. */
+/** One note per day while the pull stays failed or the date stays old. */
+const BOC_ALERT_GAP = "24 hours";
+
+/* Record the pull on boc_feed. Returns whether to email. A changed
+   state emails at once. The same failed or stale state emails again
+   only after a day, and never more than once in that day. The feed's
+   own text is never stored. */
 async function claimFeedState(client: pg.PoolClient, state: FeedState, newest: string | null): Promise<boolean> {
   await client.query(
     `INSERT INTO boc_feed (id, last_fetched_at, last_ok, newest_rate_date, last_error, alert_state)
@@ -169,15 +175,22 @@ async function claimFeedState(client: pg.PoolClient, state: FeedState, newest: s
         SET last_fetched_at = now(),
             last_ok = $1,
             newest_rate_date = COALESCE($2::date, newest_rate_date),
-            last_error = NULL
+            last_error = NULL,
+            alert_state = $3
       WHERE id = 1`,
-    [state !== "failed", newest],
+    [state !== "failed", newest, state],
   );
+  if (state === "ok") return false;
   const claimed = await client.query(
-    `UPDATE boc_feed SET alert_state = $1 WHERE id = 1 AND alert_state IS DISTINCT FROM $1 RETURNING id`,
-    [state],
+    `UPDATE boc_feed
+        SET alerted_at = now()
+      WHERE id = 1
+        AND alert_state = $1
+        AND (alerted_at IS NULL OR alerted_at <= now() - $2::interval)
+      RETURNING id`,
+    [state, BOC_ALERT_GAP],
   );
-  return state !== "ok" && (claimed.rowCount ?? 0) > 0;
+  return (claimed.rowCount ?? 0) > 0;
 }
 
 async function rejectMove(client: pg.PoolClient, rows: BocRow[]): Promise<void> {

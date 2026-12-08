@@ -20,7 +20,7 @@ import { createDb, type DbHandle } from "../src/db/index.js";
 import { runMigrations } from "../src/db/migrations.js";
 import { resolvePack } from "../src/ledger/jurisdiction.js";
 import { LedgerService, type LedgerActor } from "../src/ledger/service.js";
-import { OVER_EVERY_LINE, canadaThresholdValue, decideCanadaThreshold, isCanadaPack } from "../src/ledger/canada-threshold.js";
+import { OVER_EVERY_LINE, canadaThresholdValue, decideCanadaThreshold, isCanadaPack, needsThresholdReview } from "../src/ledger/canada-threshold.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const postgres = url ? describe : describe.skip;
@@ -183,6 +183,17 @@ describe("the decision, with no database", () => {
     const alone = decideCanadaThreshold(d("1000"), "SAR", boc("0.3600", true), null);
     expect(alone).toMatchObject({ source: "boc_late", stale: true, overEveryLine: false });
   });
+
+  it("flags a late Bank figure that would cross 10,000 when the board would not", () => {
+    const line = d("10000");
+    // USD 7,000 is CAD 10,150 at 1.45 and CAD 9,604 at 1.3720.
+    const late = decideCanadaThreshold(d("7000"), "USD", boc("1.4500", true), d("1.3720"), { boardDate: "2026-12-08" });
+    expect(needsThresholdReview(late, line)).toBe(true);
+    const under = decideCanadaThreshold(d("1000"), "USD", boc("1.4500", true), d("1.3720"), { boardDate: "2026-12-08" });
+    expect(needsThresholdReview(under, line)).toBe(false);
+    const fresh = decideCanadaThreshold(d("7000"), "USD", boc("1.4500"), d("1.3720"), { boardDate: "2026-12-08" });
+    expect(needsThresholdReview(fresh, line)).toBe(false);
+  });
 });
 
 postgres("Canadian lines at the Bank of Canada rate", () => {
@@ -322,6 +333,22 @@ postgres("Canadian lines at the Bank of Canada rate", () => {
       expect(new Decimal(String(row.board_rate)).toFixed(4)).toBe("1.3720");
       expect(row.boc_date).not.toBe(row.t_date);
       expect(row.t_date).toBe(row.board_date);
+      // USD 7,000 is over the identification line at the board, so the ticket has to be on file.
+      await pool.query(
+        `INSERT INTO desk_clients
+           (client_id, tenant_id, legal_entity_id, display_name, address_line, occupation, date_of_birth)
+         VALUES ('cli-boc-review', $1, $2, 'Ada Known', '14 Elm Street', 'Teacher', '1984-03-02')
+         ON CONFLICT DO NOTHING`,
+        [TENANT, V2],
+      );
+      await pool.query("UPDATE ledger_customers SET client_id = 'cli-boc-review' WHERE customer_id = $1", [known(V2)]);
+      // USD 7,000 is CAD 10,150 at the late bank rate and CAD 9,604 on the board.
+      const flagged = await sell(V2, known(V2), "USD", "7000.00");
+      const flag = await pool.query(
+        "SELECT compliance_threshold_review AS review FROM ledger_transactions WHERE transaction_id = $1",
+        [flagged.transactionId],
+      );
+      expect(flag.rows[0].review).toBe(true);
 
       await noBank("USD");
       await bank("USD", "1.3000", 9); // late and lower than the board: still the board

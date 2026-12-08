@@ -46,6 +46,7 @@ describe("public marketing claims", () => {
     expect(probe("Open the desk each day.").ok).toBe(true);
     expect(probe("Cash received is added over the rolling 24 hours before each deal. The total does not reset at midnight.").ok).toBe(true);
     expect(probe("The total never resets at midnight.").ok).toBe(true);
+    expect(probe("Counts the business day, ending at midnight shop time.").ok).toBe(true);
     expect(probe("LCTR within 15 calendar days.", "web/compliance.html").ok).toBe(true);
     expect(probe("24-hour rule").ok).toBe(true);
     expect(probe("SMR within 24 hours for terrorism financing", "web/compliance.html").ok).toBe(true);
@@ -74,7 +75,8 @@ describe("public marketing claims", () => {
         .replace(/\s+/g, " ")
         .replace(/\bdoes not reset at midnight\b/g, " ")
         .replace(/\bnever resets at midnight\b/g, " ")
-        .replace(/\bnever reset at midnight\b/g, " ");
+        .replace(/\bnever reset at midnight\b/g, " ")
+        .replace(/\bending at midnight shop time\b/g, " ");
       for (const pattern of banned) {
         const found = text.match(pattern);
         if (found) hits.push(`${rel}: ${found[0]}`);

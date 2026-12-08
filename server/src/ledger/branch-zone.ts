@@ -1,63 +1,67 @@
 import type pg from "pg";
 
 /* The clock a branch keeps. The process zone, and UTC, are not
-   that clock. A missing branches table (a ledger database that
-   does not hold the desk rows) falls back to the column's own
-   default, America/Toronto.
+   that clock. A missing branches table falls back to America/Toronto.
 
-   Call this on the transaction's own client. The caller is already
-   inside a transaction: a savepoint is not legal outside one.
-   A second checkout from the pool, while that transaction still
-   holds a connection, waits forever once every connection is
-   inside the same wait. The pool has no acquire timeout.
+   A savepoint is only legal inside a transaction. Occupancy reads
+   the zone on a pool connection that has not begun one, and a post
+   reads it on the connection it already holds. The savepoint is
+   used only when a transaction is already open, so a missing table
+   does not abort that transaction. Outside one, the failed read
+   ends with the statement. */
 
-   A missing table aborts the surrounding transaction, and catching
-   the error does not bring it back. The read sits on a savepoint,
-   the same way the pack's rule lines do, so ROLLBACK TO that
-   savepoint leaves the caller's transaction usable. */
+async function inTransaction(client: pg.PoolClient): Promise<boolean> {
+  const status = await client.query("SELECT txid_current_if_assigned() AS tx");
+  return status.rows[0]?.tx != null;
+}
 
-export async function branchZone(
+async function readZone(
   client: pg.PoolClient,
-  branchId: string,
+  savepoint: string,
+  sql: string,
+  params: unknown[],
 ): Promise<string> {
-  await client.query("SAVEPOINT branch_zone");
+  const open = await inTransaction(client);
+  if (open) await client.query(`SAVEPOINT ${savepoint}`);
   try {
-    const found = await client.query(
-      "SELECT timezone FROM branches WHERE id = $1",
-      [branchId],
-    );
-    await client.query("RELEASE SAVEPOINT branch_zone");
+    const found = await client.query(sql, params);
+    if (open) await client.query(`RELEASE SAVEPOINT ${savepoint}`);
     const stored = String(found.rows[0]?.timezone ?? "").trim();
     if (stored) return stored;
   } catch (error) {
-    await client.query("ROLLBACK TO SAVEPOINT branch_zone");
+    if (open) await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
     if ((error as { code?: string }).code !== "42P01") throw error;
   }
   return "America/Toronto";
 }
 
+export async function branchZone(
+  client: pg.PoolClient,
+  branchId: string,
+): Promise<string> {
+  return readZone(
+    client,
+    "branch_zone",
+    "SELECT timezone FROM branches WHERE id = $1",
+    [branchId],
+  );
+}
+
 /* One clock for the whole legal entity. The branch that is posting
    does not choose it. Every branch of the entity uses the timezone
-   of the entity's earliest branch. */
+   of the branch created first (created_at, then id when two share
+   that instant). */
 export async function entityZone(
   client: pg.PoolClient,
   legalEntityId: string,
 ): Promise<string> {
-  await client.query("SAVEPOINT entity_zone");
-  try {
-    const found = await client.query(
-      `SELECT timezone FROM branches
-        WHERE legal_entity_id = $1 AND btrim(COALESCE(timezone, '')) <> ''
-        ORDER BY id
-        LIMIT 1`,
-      [legalEntityId],
-    );
-    await client.query("RELEASE SAVEPOINT entity_zone");
-    const stored = String(found.rows[0]?.timezone ?? "").trim();
-    if (stored) return stored;
-  } catch (error) {
-    await client.query("ROLLBACK TO SAVEPOINT entity_zone");
-    if ((error as { code?: string }).code !== "42P01") throw error;
-  }
-  return "America/Toronto";
+  return readZone(
+    client,
+    "entity_zone",
+    `SELECT timezone FROM branches
+      WHERE legal_entity_id = $1 AND btrim(COALESCE(timezone, '')) <> ''
+      ORDER BY created_at ASC, id ASC
+      LIMIT 1`,
+    [legalEntityId],
+  );
 }

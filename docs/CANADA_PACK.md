@@ -150,8 +150,9 @@ These are not implemented. The pack does not pretend they are.
   and is not rewritten. The identity gate uses one static day for
   the legal entity (`staticWindow` in `server/src/ledger/canada-rules.ts`):
   local midnight to the next local midnight, so a daylight-saving
-  day is 23 or 25 hours. The clock is the entity's earliest branch,
-  not the branch that is posting. A receipt from the previous
+  day is 23 or 25 hours. The clock is the timezone of the branch
+  created first (`created_at`, then `id`), not the branch that is
+  posting. A receipt from the previous
   calendar day does not count. The 3,000 line does not use that
   window.
 - Other fields s.36 asks for on a ticket (telephone, the rate, an

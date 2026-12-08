@@ -48,20 +48,26 @@ Christmas gap from 24 to 29 December 2026 is 5 days.
 
 The large-cash total uses one clock for the whole legal entity, from local
 midnight to the next local midnight, including on a daylight-saving day.
-It is not each branch's own clock, and it is not the 3,000 line. When a
-Bank of Canada rate is in effect and only the board value crosses the
-report line, the deal is flagged for review and the report follows the
-Bank's value. The Bank's home figure stored beside the deal is not read
-by a report or by the accounts. Those read `cash_in_home`.
+The clock is the timezone of the branch created first (`created_at`, then
+`id`). It is not the branch that is posting, and it is not the 3,000 line.
+A deal is flagged for review when a late Bank of Canada figure would cross
+the report line and the board would not, and also when a Bank rate in
+effect would not cross it and the board would. The report follows the
+figure that was used. `cash_in_home` holds that figure. The 24-hour total
+(`cashReceived`) and the structuring watch read it because both are
+compliance totals. The day's volume and the accounts read the home-currency
+leg and `realized_pnl_home`, not `cash_in_home`.
 
-The pull runs at boot, every six hours, and daily at 17:00 Toronto, and
+The pull runs at boot, every six hours, and daily at 17:00 Toronto.
+`BOC_SYNC` exactly `off` stops it, including on staging. Otherwise it runs
 only when `STAGING` is exactly `1` or `BOC_SYNC` is exactly `on`. Live
-leaves both unset, so live does not pull. `recent=20`. `GET /api/admin/health`
+sets neither, so live does not pull. `recent=20`. `GET /api/admin/health`
 shows the last pull and the newest Bank of Canada date. `GET /api/status`
 keeps `ok`, `service`, and `components`, and `components.boc` is `ok` or
 `stale` with no timestamp. A failed pull, or a newest date 6 or more days
-old, emails `ERROR_ALERT_EMAILS` or else `PLATFORM_ADMIN_EMAILS` once per
-change of that state. The note says the board mid is used.
+old, emails `ERROR_ALERT_EMAILS` or else `PLATFORM_ADMIN_EMAILS`. The same
+state sends one reminder a day, and no more than one of those notes in
+that day. The note says the board mid is used.
 
 Not done: the form's own 24-hour hint still values earlier rows from the board
 when a row carries no server figure; the server's check is the one that binds.
