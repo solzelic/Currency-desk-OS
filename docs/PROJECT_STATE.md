@@ -1,3 +1,64 @@
+## Canadian lines are measured at the Bank of Canada's rate (8 December 2026)
+
+Issue #631, ticket CD-146. PCMLTFR s.125 converts a foreign amount at the Bank
+of Canada's published rate. The server measured the 3,000 identification line,
+the 10,000 line and the 24-hour total at the shop's own board mid, and no Bank
+of Canada rate existed anywhere in the code. With a board mid 2% under the
+bank's, USD worth CAD 3,050 was valued at 2,989 and nobody was asked for
+identification.
+
+What is true now, on a desk with a Canadian pack and a dollar book:
+
+- The bank's daily rates are pulled from its Valet feed at boot and every six
+  hours, on the `RATES_SYNC` switch, and kept by date in `boc_daily_rates`
+  (migration 090, from the earlier slice in #675).
+- When an exchange posts, by frozen quote or directly, the cash the customer
+  handed over is valued for the lines at the bank's latest published rate for
+  that currency. That value goes to the identification check, the purpose and
+  source check on the direct post, the 24-hour total, and is stored as
+  `cash_in_home`. A cross is valued on the currency received, through dollars.
+- The deal's price, spread and cost basis are untouched. They stay at the
+  board rate.
+- The deal stores the rate used, when it was stored, the bank's own date for
+  it, its source and whether it was stale (migration 091 adds the date and the
+  stale flag). Sources: `boc_daily`; `board_no_boc` when the bank publishes no
+  rate for the currency and the board mid is used; `board_stale`, below.
+- Dollars paid in are taken as they are and nothing is converted.
+- With no bank rate and no board rate the deal is over every line. An exchange
+  cannot reach that today, because it is refused earlier for having no board
+  rate, and the post refuses it in the same words if it ever does.
+- The quote preview answers `threshold`: the value, its source, the stale flag
+  and the bank's date. The deal form uses that figure for its tier. Before the
+  server answers it uses the board, and a currency with no rate reads as
+  unknown, which the form already treats as identification required. The old
+  fallback to a rate of 1 is gone.
+
+**Not yet ruled, and decided conservatively here.** A rate is stale when it is
+older than the last business day. That can be a late feed for a currency the
+bank still covers, or the last row of a currency the bank stopped publishing
+(it dropped RUB and SAR in May 2026). The ticket's note of 21 November asks
+Compliance to rule on each before implementation, and no ruling is on file.
+Until there is one, a stale rate is valued both at the bank's last figure and
+at the board mid and the higher value is used, with the stale flag set and the
+source saying which rate it was. Whichever reading is right, the deal was not
+valued under it. Compliance should confirm or replace this rule.
+
+Not done: the form's own 24-hour hint still values earlier rows from the board
+when a row carries no server figure; the server's check is the one that binds.
+Cheques and remittances are valued in dollars already and are unchanged.
+Deals posted before this keep the board value they stored; nothing is
+backfilled, and the ticket's look back still applies if a real shop has traded.
+The bank's holidays are not known to the stale test, so a rate dated before a
+holiday reads as stale the day after. The feed has not been pulled from this
+sandbox, which cannot reach the bank; the parser is tested on the feed's shape.
+
+Checked on PostgreSQL 16: `server/tests/canada-boc-threshold.postgres.test.ts`
+(17 tests; the 8 that post a deal failed before the change),
+`server/tests/boc-daily-rates.postgres.test.ts`, two new tests in
+`server/tests/quote.postgres.test.ts`, and
+`tests/e2e/canada-line-value-seam.spec.ts`. Not reviewed by Compliance. Not
+checked on hosted staging.
+
 ## Settings sign-in setup (26 November 2026)
 
 Settings now asks for fresh server confirmation before connecting or removing
@@ -1405,14 +1466,18 @@ deliberately retained until external hot-linking can be ruled out.
 
 1. **Resend API key rotation** (issue #32) — the key passed through chat;
    rotation cannot be verified from the repo. Open until confirmed rotated.
-2. **Canadian compliance valuation** (issue #631) — still present at
-   `cab672f`: exchange posting values incoming foreign cash using the frozen
-   board mid (`server/src/ledger/service.ts`, `inputHome`) and uses that value
-   for identification and `cash_in_home`. The Canadian screen still falls
-   back to a one-for-one rate when its cross is missing
-   (`os-src/cdos-txmodal.jsx`, `cashInHome`). The issue tracks the required
-   Bank of Canada valuation separately from the shop's deal price. A green
-   operating-day test does not resolve that tracked launch blocker.
+2. **Canadian compliance valuation** (issue #631) — changed in code on
+   8 December 2026 and not yet reviewed by Compliance. A Canadian desk now
+   measures the 3,000 line, the 10,000 line and the 24-hour total at the
+   Bank of Canada's daily rate, on both the frozen-quote post and the direct
+   post, and stores that value as `cash_in_home`. The deal's price stays at
+   the board rate. The screen takes the value from the server's preview and
+   no longer values foreign cash one for one. See the entry at the top of
+   this file. Still open: Compliance has not ruled on a stale bank rate
+   (a late feed against a currency the bank stopped publishing), and until
+   it does a stale rate is valued both ways and the higher figure is used.
+   It stays a launch blocker until Compliance clears it and it is verified
+   on staging.
 3. **Embedded database differs from Postgres** (issue #404) — PGlite still
    runs the boot DDL and selected migrations rather than the complete list.
    The default server test command fails account switching because
@@ -1452,8 +1517,9 @@ Public `GET /api/health` is process-up only. It returns `{ ok: true, service: "c
    `verified`). The identification and large-cash lines stay the pack's.
    The platform desk tile counts those customers and that standing from
    `desk_clients`, not from the browser blob.
-2. Resolve the tracked Canadian valuation gap (#631) before treating that
-   walkthrough as evidence for a real Canadian shop opening.
+2. Have Compliance review the Canadian valuation change (#631) and rule on
+   a stale Bank of Canada rate before treating that walkthrough as evidence
+   for a real Canadian shop opening.
 
 ## Last reviewed
 

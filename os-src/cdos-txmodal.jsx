@@ -32,18 +32,37 @@
     } catch (e) {}
     return null;
   }
-  /* Home value of cash handed over. Canada keeps the CAD cross this
-     form has always used. Any other desk uses the board mid above.
-     Nothing handed over is 0. A positive foreign amount with no mid
-     is null — identification required, not "no ID needed". */
+  /* Home value of cash handed over, from the board. On a Canadian desk
+     this is only what shows before the server has answered: the lines
+     are measured at the Bank of Canada's rate, which the server sends
+     with its preview (#631) and `lineHome` below prefers. Nothing handed
+     over is 0. A positive foreign amount with no rate is null —
+     identification required, not "no ID needed". A missing rate used
+     to be read as 1, which valued foreign cash one for one. */
   function cashInHome(amount, ccy, home) {
     const n = +amount || 0;
     if (!ccy || ccy === home) return n;
-    if (home === 'CAD') return n / (crossRate('CAD', ccy) || 1);
     if (!(n > 0)) return 0;
+    if (home === 'CAD') {
+      const cross = crossRate('CAD', ccy);
+      return cross > 0 && isFinite(cross) ? n / cross : null;
+    }
     const per = boardHomePerUnit(ccy);
     return per == null ? null : n * per;
   }
+  /* The server's figure for the lines, when its preview is for this
+     currency and this amount. `over` is a deal the server could not
+     value at all, which is over every line. */
+  function serverLineHome(preview, ccy, amount) {
+    const t = preview && preview.from === ccy && preview.threshold;
+    if (!t) return undefined;
+    if (Math.abs((+preview.inputAmount || 0) - (+amount || 0)) > 0.005) return undefined;
+    if (t.overEveryLine || t.home == null) return null;
+    const home = +t.home;
+    return isFinite(home) ? home : null;
+  }
+  /* For the seam suite, which asks these two the questions a form would. */
+  window.CDOS._lineValue = { cashInHome, serverLineHome };
   /* An exchange shows the server customerRate. A typed override is
      sent to the server. It is not priced on this screen. */
   const RATE_NOTE = (window.CDOS && window.CDOS.RATE_NOTE) || 'Rate rounded. The amounts are exact.';
@@ -679,7 +698,10 @@
     const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText);
 
     // Home value of the cash the customer hands over (threshold basis).
-    const toHome = (amount, ccy) => cashInHome(amount, ccy, home);
+    const toHome = (amount, ccy) => {
+      const fromServer = isExchange ? serverLineHome(preview, ccy, amount) : undefined;
+      return fromServer !== undefined ? fromServer : cashInHome(amount, ccy, home);
+    };
     const collectCad = isExchange ? toHome(amtN, inCcy)
       : (isMO || isBill) ? amtN + feeN
       : isCheque ? amtN

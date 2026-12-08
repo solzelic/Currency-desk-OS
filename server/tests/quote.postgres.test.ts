@@ -201,6 +201,86 @@ postgres("quote service against real PostgreSQL", () => {
     expect(preview.json().quoteId).toBeUndefined();
     expect(await count()).toEqual(before);
   });
+  /* #631. The screen takes the value for the dollar lines from here
+     and does not work one out from the board. */
+  it("a preview says what the cash is worth for the dollar lines, at the Bank of Canada's rate", async () => {
+    const ask = async (from: string, to: string, inputAmount: string, direction: string) => {
+      const res = await app.inject({ method: "POST", url: "/api/quotes/preview", cookies: await cookie(), payload: { from, to, inputAmount, feeCad: "0.00", direction } });
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json() as { marketMid: string; outputAmount: string; threshold: { home: string | null; overEveryLine: boolean; source: string | null; stale: boolean; rateDate: string | null } | null };
+    };
+    await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
+    try {
+      // the bank publishes nothing for the currency: the board mid, and it says so
+      const board = await ask("USD", "CAD", "1000.00", "customer_sell_foreign");
+      expect(board.threshold).toMatchObject({ source: "board_no_boc", stale: false, rateDate: null, overEveryLine: false });
+      expect(Number(board.threshold!.home)).toBeCloseTo(1000 * Number(board.marketMid), 2);
+
+      // the bank's rate is on file: the lines are measured at it, and the price does not move
+      await pool.query("INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES ((timezone('America/Toronto', now()))::date, 'USD', 1.9000)");
+      const bank = await ask("USD", "CAD", "1000.00", "customer_sell_foreign");
+      expect(bank.threshold).toMatchObject({ home: "1900.00", source: "boc_daily", stale: false, overEveryLine: false });
+      expect(bank.threshold!.rateDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(bank.outputAmount).toBe(board.outputAmount);
+
+      // dollars in: the amount is the amount
+      const dollars = await ask("CAD", "USD", "1000.00", "customer_buy_foreign");
+      expect(dollars.threshold).toMatchObject({ home: "1000.00", source: null, stale: false });
+    } finally {
+      await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
+    }
+  });
+  /* #631, on the path the real till takes: a frozen quote, then a post. */
+  it("posts a frozen quote with the lines measured at the Bank of Canada's rate, and the price at the board", async () => {
+    const bankRate = async (value: string | null) => {
+      await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
+      if (value) await pool.query("INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES ((timezone('America/Toronto', now()))::date, 'USD', $1)", [value]);
+    };
+    const quote = async () => {
+      const res = await app.inject({ method: "POST", url: "/api/quotes", cookies: await cookie(), payload: { ...body, from: "USD", to: "CAD", inputAmount: "1000.00", feeCad: "0.00", direction: "customer_sell_foreign" } });
+      expect(res.statusCode, res.body).toBe(201);
+      return res.json() as { quoteId: string; outputAmount: string; marketMid: string };
+    };
+    const post = async (quoteId: string, key: string) => app.inject({ method: "POST", url: `/api/quotes/${quoteId}/post`, cookies: await cookie(), payload: postBody(key) });
+    try {
+      // USD 1,000 is well under CAD 3,000 on the board. At a bank rate of 3.2000 it is CAD 3,200.
+      await bankRate("3.2000");
+      await pool.query("UPDATE ledger_customers SET id_status='missing' WHERE customer_id='customer-demo'");
+      const refusedQuote = await quote();
+      expect(Number(refusedQuote.outputAmount)).toBeLessThan(3000);
+      const refused = await post(refusedQuote.quoteId, "boc-quote-unidentified");
+      expect(refused.statusCode, refused.body).toBeGreaterThanOrEqual(400);
+      expect(refused.json().code).toBe("COMPLIANCE_BLOCKED");
+      expect((await pool.query("SELECT count(*)::int AS n FROM ledger_transactions WHERE quote_id=$1", [refusedQuote.quoteId])).rows[0].n).toBe(0);
+
+      // identified: it posts, the price is the board's, the stored line value is the bank's
+      await pool.query("UPDATE ledger_customers SET id_status='verified' WHERE customer_id='customer-demo'");
+      const made = await quote();
+      const posted = await post(made.quoteId, "boc-quote-identified");
+      expect(posted.statusCode, posted.body).toBe(201);
+      const row = (await pool.query(
+        "SELECT output_amount::text AS out, cash_in_home::text AS cash, compliance_threshold_rate::text AS rate, compliance_threshold_rate_source AS source, compliance_threshold_rate_stale AS stale, compliance_threshold_rate_date::text AS day FROM ledger_transactions WHERE quote_id=$1",
+        [made.quoteId],
+      )).rows[0];
+      expect(new Decimal(row.out).eq(made.outputAmount)).toBe(true);
+      expect(new Decimal(row.cash).toFixed(2)).toBe("3200.00");
+      expect(new Decimal(row.rate).toFixed(4)).toBe("3.2000");
+      expect(row).toMatchObject({ source: "boc_daily", stale: false });
+      expect(row.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+      // no bank rate: the board mid, named as such, and the same figure the quote froze
+      await bankRate(null);
+      const boardQuote = await quote();
+      const boardPosted = await post(boardQuote.quoteId, "boc-quote-board");
+      expect(boardPosted.statusCode, boardPosted.body).toBe(201);
+      const boardRow = (await pool.query("SELECT cash_in_home::text AS cash, compliance_threshold_rate_source AS source, compliance_threshold_rate_date AS day FROM ledger_transactions WHERE quote_id=$1", [boardQuote.quoteId])).rows[0];
+      expect(boardRow).toMatchObject({ source: "board_no_boc", day: null });
+      expect(new Decimal(boardRow.cash).toFixed(2)).toBe(new Decimal(1000).mul(boardQuote.marketMid).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2));
+    } finally {
+      await bankRate(null);
+      await pool.query("UPDATE ledger_customers SET id_status='verified' WHERE customer_id='customer-demo'");
+    }
+  });
   it("creates a customer-buy quote using We Sell with board and snapshot lineage", async () => {
     const res = await app.inject({
       method: "POST",

@@ -25,10 +25,14 @@ import { OVER_EVERY_LINE, canadaThresholdValue, decideCanadaThreshold, isCanadaP
 const url = process.env.TEST_DATABASE_URL;
 const postgres = url ? describe : describe.skip;
 
+/* Fresh desks on every run. A post is idempotent on its key and the
+   24-hour total reads back what earlier deals stored, so a second run
+   against the same database must not meet the first run's deals. */
+const RUN = Math.random().toString(36).slice(2, 8);
 const TENANT = "tnt-boc631";
-const V1 = "le-boc631-v1";
-const V2 = "le-boc631-v2";
-const GB = "le-boc631-gb";
+const V1 = `le-boc631-v1-${RUN}`;
+const V2 = `le-boc631-v2-${RUN}`;
+const GB = `le-boc631-gb-${RUN}`;
 const BOARD_USD_PER_CAD = "0.728862973761"; // 1 / 1.3720
 const BOC_USD = "1.4000";
 
