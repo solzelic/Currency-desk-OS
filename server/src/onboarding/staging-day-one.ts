@@ -23,7 +23,7 @@
    ledger. The password and PIN are generated here, stored only as
    Argon2id hashes, and handed back once to the caller.
    ============================================================ */
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { schema, type Db } from "../db/index.js";
 import { audit } from "../audit.js";
@@ -44,7 +44,7 @@ import { saveCredential, sha256 } from "./signup-account.js";
 import { parseAnswers, saveSignupAnswers, type ResumableStep } from "./signup-answers.js";
 import { confirmDesk, prepareStagingPlan, type PlanChoice } from "./signup-open.js";
 import { signupPack } from "./signup-pack.js";
-import { checkPin, pinStrength, savePin } from "./signup-pin.js";
+import { savePin } from "./signup-pin.js";
 import { stopSignupCalls } from "./signup-preferences.js";
 import { databaseMarkedStaging, stagingSignupFixture } from "./signup-staging.js";
 
@@ -103,15 +103,10 @@ function dayOnePassword(shopName: string): string | null {
   return null;
 }
 
-/* A PIN the sign-up accepts and the desk's own PIN change calls strong:
-   never 1234, a repeat, a run or a year. */
-function dayOnePin(): string | null {
-  for (let k = 0; k < 200; k++) {
-    const pin = String(randomInt(0, 10_000)).padStart(4, "0");
-    if (checkPin(pin, pin).ok && pinStrength(pin) === "strong") return pin;
-  }
-  return null;
-}
+/* Staging only, and only after the door and the database marker have
+   already been checked. Live does not register this route and this
+   function returns before the PIN is chosen. 0000 is the staging PIN. */
+const DAY_ONE_PIN = "0000";
 
 /* The code is handed back on screen, so nothing is ever mailed. */
 const neverMail: Mailer = async () => { throw new Error("staging_day_one_never_mails"); };
@@ -144,8 +139,7 @@ export async function prepareStagingDayOne(db: Db, headers: StagingDoorHeaders, 
     if (!identity) return refuse("identity");
     const password = dayOnePassword(dayOneShopName(identity));
     if (!password) return refuse("password_rule");
-    const pin = dayOnePin();
-    if (!pin) return refuse("pin_rule");
+    const pin = DAY_ONE_PIN;
 
     /* The application, parsed by the same strict shape the page posts to. */
     const typed = v21Details.parse(dayOneApplication(identity));

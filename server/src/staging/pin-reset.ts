@@ -2,7 +2,8 @@
    Three gates, read fresh every run: exactly one 'staging' row in
    db_environment, isStagingRuntime, and tenants.is_test_shop. A shop with a
    Persona key, a Persona inquiry, a live Stripe object, a filed report or a
-   real FINTRAC number is never reset. Anything that throws: one error line,
+   real FINTRAC number is never reset. A Didit shop is sandbox-only, so it
+   still resets. Live never runs this. Anything that throws: one error line,
    nothing changes (one transaction), boot goes on. 0000 is stored as the
    normal hash, so verify, switch and approvals need no special path. */
 import { randomUUID } from "node:crypto";
@@ -48,8 +49,12 @@ async function neverReset(q: Q, tenantId: string): Promise<string[]> {
   const checks: Array<[string, string, unknown[]]> = [
     ["fintrac", `SELECT 1 FROM legal_entities e JOIN tenants t ON t.id = e.tenant_id WHERE e.tenant_id = $1
        AND coalesce(e.msb_number, '') <> '' AND (e.msb_number <> $2 OR t.seeded_by IS DISTINCT FROM 'staging_seed')`, [tenantId, SEED_PLACEHOLDER_FINTRAC]],
-    ["persona_key", "SELECT 1 FROM idv_shop_config c JOIN legal_entities e ON e.id = c.shop_id WHERE e.tenant_id = $1 AND (c.api_key_ref IS NOT NULL OR c.checks_enabled)", [tenantId]],
-    ["persona_inquiry", "SELECT 1 FROM idv_inquiries i JOIN legal_entities e ON e.id = i.shop_id WHERE e.tenant_id = $1", [tenantId]],
+    /* A Persona key or a Persona check is a real identity setup. Didit is
+       sandbox-only and only on a test shop, so a Didit shop still resets.
+       Live never reaches this function. */
+    ["persona_key", `SELECT 1 FROM idv_shop_config c JOIN legal_entities e ON e.id = c.shop_id
+       WHERE e.tenant_id = $1 AND c.provider = 'persona' AND (c.api_key_ref IS NOT NULL OR c.checks_enabled)`, [tenantId]],
+    ["persona_inquiry", "SELECT 1 FROM idv_inquiries i JOIN legal_entities e ON e.id = i.shop_id WHERE e.tenant_id = $1 AND i.provider = 'persona'", [tenantId]],
     ["stripe_live", "SELECT 1 FROM stripe_events WHERE tenant_id = $1 AND livemode", [tenantId]],
     ["filed", "SELECT 1 FROM ledger_report_filings WHERE tenant_id = $1 AND status IN ('filed', 'amended')", [tenantId]],
   ];

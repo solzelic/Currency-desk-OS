@@ -308,7 +308,7 @@ export async function storeConsent(db: Db, actor: DeskActor, input: {
       consentId: id,
       choice: input.choice,
       tellerLine: counter ? "Customer chose the counter check. Inspect the original ID." : null,
-      persona: !counter,
+      persona: !counter && shop.provider !== "didit",
     },
   };
 }

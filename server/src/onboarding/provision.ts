@@ -75,6 +75,19 @@ export function slugFrom(name: string): string {
   return s.length >= 2 ? s : "";
 }
 
+/* The province the shop stated, when the setup actually has one.
+   Anything else stays unset. A missing province is not guessed. */
+export function branchProvince(setup: Record<string, unknown>): string | null {
+  const address = setup.address;
+  if (!address || typeof address !== "object") return null;
+  const region = (address as { region?: unknown }).region;
+  if (typeof region !== "string") return null;
+  const value = region.trim();
+  if (!value || value.length > 40) return null;
+  if (!/^[\p{L}][\p{L} .'-]{0,39}$/u.test(value)) return null;
+  return value;
+}
+
 export interface TeamMember { name: string; role: string; email: string }
 
 export interface DeskSpec {
@@ -424,7 +437,10 @@ export async function provisionDesk(
      first hour (Rates v2.5 Auto-publish). While the hourly sync runs a
      board can be quoted for 70 minutes, so a shop that never switched it
      on would stop quoting within the hour. The owner can switch it off. */
-  await db.insert(schema.branches).values({ id: branchId, tenantId, legalEntityId, name: "Main", autoPublishRates: true }).onConflictDoNothing();
+  await db.insert(schema.branches).values({
+    id: branchId, tenantId, legalEntityId, name: "Main", autoPublishRates: true,
+    province: branchProvince(setup),
+  }).onConflictDoNothing();
   await db.insert(schema.workspaces).values({ id: workspaceId, tenantId, legalEntityId, branchId, tillId: "till-01" }).onConflictDoNothing();
 
   /* A DESK ARRIVES ABLE TO TRADE.

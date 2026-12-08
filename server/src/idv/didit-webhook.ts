@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "../db/index.js";
 import { latestFaceAttestation, writeCounterScanPass } from "./counter-scan.js";
-import { chargeForDiditOutcome, diditRuntimeAllowed } from "./providers/didit.js";
+import { applyDiditDecision, chargeForDiditOutcome, diditRuntimeAllowed, fetchDiditDecision, needsDecisionFetch } from "./providers/didit.js";
 import type { IdvResult } from "./provider.js";
 import { dbQuery, writePersonaRecord } from "./records.js";
 import { locateIdvInquiry } from "./store.js";
@@ -80,6 +80,7 @@ export async function finishDiditWebhook(
   db: Db,
   result: IdvResult,
   env: NodeJS.ProcessEnv = process.env,
+  deps: { fetch?: typeof fetch } = {},
 ): Promise<"stored" | "duplicate" | "unknown" | "conflict"> {
   /* No settle. Failed, abandoned, and declined stay no_charge.
      A pass is unbilled in this sandbox slice. */
@@ -101,6 +102,14 @@ export async function finishDiditWebhook(
     return "unknown";
   }
   const method = storedMethod(located.checkMethod);
+  /* An Approved sandbox webhook often has no feature lists. Read the
+     decision before classifying. A miss keeps the webhook as it arrived. */
+  if (needsDecisionFetch(result, method)) {
+    const read = await fetchDiditDecision({
+      sessionId: result.providerRef, env, fetchImpl: deps.fetch,
+    });
+    if (read) result = applyDiditDecision(result, read, method);
+  }
   const idReady = method === "counter_id_scan" && result.outcome === "approved" && result.idPassed === true;
   return db.transaction(async (tx) => {
     const q = dbQuery(tx);

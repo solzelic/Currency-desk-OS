@@ -241,9 +241,7 @@ describe("one press, one new test shop on Day 1", () => {
       expect(body.cdId).toMatch(ID);
       expect(body.signIn.email).toMatch(EMAIL);
       expect(body.signIn.password).toMatch(PASSWORD);
-      expect(body.signIn.pin).toMatch(/^[0-9]{4}$/);
-      expect(body.signIn.pin).not.toBe("1234");
-      expect(body.signIn.pin).not.toMatch(/^(\d)\1{3}$/);
+      expect(body.signIn.pin).toBe("0000");
       const hex = EMAIL.exec(body.signIn.email)![1]!;
       expect(body.operatingName).toBe(`Staging Shop ${hex.slice(0, 4).toUpperCase()}`);
       expect(String(res.headers["cache-control"])).toContain("no-store");
@@ -298,6 +296,8 @@ describe("one press, one new test shop on Day 1", () => {
       });
       const entity = (await handle.db.select().from(schema.legalEntities).where(eq(schema.legalEntities.tenantId, tenantId)))[0]!;
       expect(entity.idThreshold).toBeNull();
+      const branch = (await handle.db.select().from(schema.branches).where(eq(schema.branches.tenantId, tenantId)))[0]!;
+      expect(branch.province).toBe("ON");
       expect(await handle.db.select().from(schema.stripeCustomers).where(eq(schema.stripeCustomers.tenantId, tenantId))).toHaveLength(0);
       const after = await loadAccount(handle.db, row.id);
       expect(after.state).toBe("active");

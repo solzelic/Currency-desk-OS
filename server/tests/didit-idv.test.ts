@@ -13,6 +13,8 @@ import {
   chargeForDiditOutcome, createDiditProvider, diditApiBase, diditDecisionChecks, diditDocWorkflow, diditSessionLink,
   diditWorkflowForTier, parseDiditWebhook, startDiditCheck,
 } from "../src/idv/providers/didit.js";
+import { DIDIT_CONSENT_VERSION } from "../src/idv/consent-copy.js";
+import { reconcileDiditInquiry } from "../src/idv/didit-pending.js";
 import { classifyCheck } from "../src/idv/tiers.js";
 
 const SECRET = "fixture-didit-secret";
@@ -100,6 +102,7 @@ afterAll(async () => {
 
 const calls: Array<{ url: string; body: string; key: string }> = [];
 let sessionCount = 0;
+const decisions = new Map<string, Record<string, unknown>>();
 const fetchStub: typeof fetch = async (input, init) => {
   const url = String(input);
   const body = String(init?.body ?? "");
@@ -110,11 +113,13 @@ const fetchStub: typeof fetch = async (input, init) => {
   sessionCount += 1;
   const id = fixed ? SESSION : `44444444-5555-4666-8777-${String(sessionCount).padStart(12, "0")}`;
   if (url.endsWith("/decision/")) {
-    const fromPath = url.split("/v3/session/")[1]?.split("/")[0] ?? id;
+    const fromPath = decodeURIComponent(url.split("/v3/session/")[1]?.split("/")[0] ?? id);
+    const extra = decisions.get(fromPath) ?? {};
     return new Response(JSON.stringify({
       session_id: fromPath,
       session_url: "https://verify.didit.me/session/fixturetoken",
       full_name: "Fixture Person",
+      ...extra,
     }), { status: 200, headers: { "content-type": "application/json" } });
   }
   return new Response(JSON.stringify({
@@ -979,5 +984,202 @@ describe("didit routes", () => {
     `);
     expect(row.rows[0]).toMatchObject({ result: "method_not_completed", method: "counter_full" });
     expect(chargeForDiditOutcome("failed")).toBe("no_charge");
+  });
+
+  it("fetches the decision when Approved has no feature results, and the client status follows the record", async () => {
+    const session = "31313131-3232-4333-8444-353535353535";
+    const reference = "ref-fetch-pass";
+    decisions.set(session, {
+      status: "Approved",
+      decision: {
+        id_verifications: [{ status: "Approved" }],
+        liveness_checks: [{ status: "Approved" }],
+        face_matches: [{ status: "Approved" }],
+      },
+    });
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
+      VALUES (${reference}, ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-didit', '3', 'in progress', 'id_and_selfie')
+    `);
+    const before = calls.length;
+    const res = await scanWebhook(session, reference, "Approved", {});
+    expect(res.statusCode, res.body).toBe(200);
+    expect(calls.slice(before).some((call) => call.url.includes("/decision/"))).toBe(true);
+    const row = await handle.db.execute(sql`
+      SELECT result, provider_checks FROM idv_check_records WHERE persona_inquiry_id = ${session}
+    `);
+    expect(row.rows[0]).toMatchObject({
+      result: "pass",
+      provider_checks: "ID passed, liveness passed, face match passed",
+    });
+    const file = await app.inject({ method: "GET", url: "/api/idv/clients/cli-didit", cookies: cookies.teller });
+    expect(file.statusCode, file.body).toBe(200);
+    expect(file.json().status).toBe("Check passed (test)");
+    decisions.delete(session);
+
+    const missed = "32323232-3333-4333-8444-363636363636";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
+      VALUES ('ref-fetch-miss', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${missed}, 'cli-didit', '3', 'in progress', 'id_and_selfie')
+    `);
+    expect((await scanWebhook(missed, "ref-fetch-miss", "Approved", {})).statusCode).toBe(200);
+    const missedRow = await handle.db.execute(sql`
+      SELECT result FROM idv_check_records WHERE persona_inquiry_id = ${missed}
+    `);
+    expect(missedRow.rows[0]).toMatchObject({ result: "method_not_completed" });
+    const again = await app.inject({ method: "GET", url: "/api/idv/clients/cli-didit", cookies: cookies.teller });
+    expect(again.json().status).toBe("failed");
+    expect(again.json().status).not.toBe("Check passed (test)");
+  });
+
+  it("does not demand liveness or face match on a document-only Approved", async () => {
+    const session = "33333333-3434-4333-8444-373737373737";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
+      VALUES ('ref-doc-only', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', '3', 'in progress', 'counter_id_scan')
+    `);
+    const before = calls.length;
+    const res = await scanWebhook(session, "ref-doc-only", "Approved", {
+      id_verifications: [{ status: "Approved" }],
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(calls.slice(before).some((call) => call.url.includes("/decision/"))).toBe(false);
+    const held = await handle.db.execute(sql`
+      SELECT status, id_scan_passed FROM idv_inquiries WHERE provider_ref = ${session}
+    `);
+    expect(held.rows[0]).toMatchObject({ status: "in progress", id_scan_passed: true });
+    const record = await handle.db.execute(sql`
+      SELECT result FROM idv_check_records WHERE persona_inquiry_id = ${session} AND result = 'pass'
+    `);
+    expect(record.rows).toHaveLength(0);
+
+    const bare = "34343434-3535-4333-8444-383838383838";
+    decisions.set(bare, { status: "Approved", decision: {} });
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
+      VALUES ('ref-doc-bare', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${bare}, 'cli-scan', '3', 'in progress', 'counter_id_scan')
+    `);
+    expect((await scanWebhook(bare, "ref-doc-bare", "Approved", {})).statusCode).toBe(200);
+    const bareRow = await handle.db.execute(sql`
+      SELECT status, id_scan_passed FROM idv_inquiries WHERE provider_ref = ${bare}
+    `);
+    expect(bareRow.rows[0]).toMatchObject({ status: "in progress", id_scan_passed: true });
+    decisions.delete(bare);
+  });
+
+  it("reuses an open check only for the same method", async () => {
+    await handle.db.execute(sql`
+      UPDATE idv_inquiries SET status = 'failed'
+       WHERE shop_id = ${DEMO.legalEntityId} AND status IN ('starting', 'in progress', 'needs review')
+    `);
+    const scan = await docApp.inject({
+      method: "POST", url: "/api/idv/start-check", cookies: cookies.teller,
+      payload: { tier: "3", method: "counter_id_scan", clientId: "cli-doc" },
+    });
+    expect(scan.statusCode, scan.body).toBe(200);
+    const link = await docApp.inject({
+      method: "POST", url: "/api/idv/start-check", cookies: cookies.teller,
+      payload: { tier: "3", method: "id_and_selfie", clientId: "cli-doc" },
+    });
+    expect(link.statusCode, link.body).toBe(200);
+    expect(link.json().referenceId).not.toBe(scan.json().referenceId);
+    expect(link.json().reused).toBe(false);
+    const again = await docApp.inject({
+      method: "POST", url: "/api/idv/start-check", cookies: cookies.teller,
+      payload: { tier: "3", method: "counter_id_scan", clientId: "cli-doc" },
+    });
+    expect(again.statusCode, again.body).toBe(200);
+    expect(again.json().reused).toBe(true);
+    expect(again.json().referenceId).toBe(scan.json().referenceId);
+    await handle.db.execute(sql`UPDATE idv_inquiries SET status = 'failed' WHERE client_id = 'cli-doc' AND status IN ('starting', 'in progress')`);
+  });
+
+  it("reports one check's status, fetches a decision that is past five minutes, and expires a stale check", async () => {
+    const live = "35353535-3636-4333-8444-393939393939";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method, created_at)
+      VALUES ('ref-status-live', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${live}, 'cli-didit', 'in progress', 'id_and_selfie', now())
+    `);
+    const open = await app.inject({ method: "GET", url: `/api/idv/inquiries/${live}/status`, cookies: cookies.teller });
+    expect(open.statusCode, open.body).toBe(200);
+    expect(open.json()).toMatchObject({ status: "in progress", phase: "waiting", result: null });
+
+    const due = "36363636-3737-4333-8444-404040404040";
+    decisions.set(due, {
+      status: "Declined",
+      decision: { id_verifications: [{ status: "Declined" }], liveness_checks: [{ status: "Declined" }], face_matches: [{ status: "Declined" }] },
+    });
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method, created_at)
+      VALUES ('ref-status-due', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${due}, 'cli-didit', 'in progress', 'id_and_selfie', now() - interval '6 minutes')
+    `);
+    expect(await reconcileDiditInquiry(handle.db, due, ENV, { fetch: fetchStub })).toBe("fetched");
+    const declined = await app.inject({ method: "GET", url: `/api/idv/inquiries/${due}/status`, cookies: cookies.teller });
+    expect(declined.json()).toMatchObject({ phase: "declined", result: "declined" });
+    decisions.delete(due);
+
+    const stale = "37373737-3838-4333-8444-414141414141";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method, created_at)
+      VALUES ('ref-status-stale', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${stale}, 'cli-didit', 'in progress', 'id_and_selfie', now() - interval '25 hours')
+    `);
+    expect(await reconcileDiditInquiry(handle.db, stale, ENV, { fetch: fetchStub })).toBe("expired");
+    const expired = await app.inject({ method: "GET", url: `/api/idv/inquiries/${stale}/status`, cookies: cookies.teller });
+    expect(expired.json().phase).toBe("expired");
+    const openCount = await handle.db.execute(sql`
+      SELECT count(*)::int AS n FROM idv_inquiries WHERE provider_ref = ${stale} AND status IN ('starting', 'in progress', 'needs review')
+    `);
+    expect(Number((openCount.rows[0] as { n: number }).n)).toBe(0);
+
+    const cancel = await app.inject({
+      method: "POST", url: `/api/idv/inquiries/${live}/cancel`, cookies: cookies.teller, payload: {},
+    });
+    expect(cancel.statusCode, cancel.body).toBe(200);
+    expect(cancel.json()).toEqual({ cancelled: true });
+    const after = await app.inject({ method: "GET", url: `/api/idv/inquiries/${live}/status`, cookies: cookies.teller });
+    expect(after.json()).toMatchObject({ status: "cancelled", phase: "cancelled" });
+  });
+
+  it("starts a counter ID scan when the branch has no province", async () => {
+    await handle.db.update(schema.tenants).set({ isTestShop: true }).where(eq(schema.tenants.id, DEMO.tenantId));
+    await enable("didit");
+    await handle.db.execute(sql`UPDATE idv_shop_config SET face_crop_enabled = true WHERE shop_id = ${DEMO.legalEntityId}`);
+    await handle.db.execute(sql`
+      UPDATE idv_inquiries SET status = 'failed'
+       WHERE shop_id = ${DEMO.legalEntityId} AND status IN ('starting', 'in progress', 'needs review')
+    `);
+    await handle.db.update(schema.branches).set({ province: null }).where(eq(schema.branches.id, DEMO.branchId));
+    try {
+      const blocked = await docApp.inject({
+        method: "POST", url: "/api/idv/start-check", cookies: cookies.teller,
+        payload: { tier: "3", clientId: "cli-doc" },
+      });
+      expect(blocked.statusCode).toBe(409);
+      expect(blocked.json().code).toBe("COUNTER_ONLY");
+      const started = await docApp.inject({
+        method: "POST", url: "/api/idv/start-check", cookies: cookies.teller,
+        payload: { tier: "3", method: "counter_id_scan", clientId: "cli-doc" },
+      });
+      expect(started.statusCode, started.body).toBe(200);
+      expect(started.json().method).toBe("ID scanned at the counter");
+      const consent = await docApp.inject({
+        method: "POST", url: "/api/idv/consents", cookies: cookies.teller,
+        payload: {
+          clientId: "cli-doc", choice: "agreed", language: "en", inquiryId: started.json().providerRef,
+          copyVersion: DIDIT_CONSENT_VERSION, faceCropShown: true,
+        },
+      });
+      expect(consent.statusCode, consent.body).toBe(200);
+      expect(consent.json().persona).toBe(false);
+      const link = await docApp.inject({
+        method: "POST", url: `/api/idv/inquiries/${started.json().providerRef}/one-time-link`,
+        cookies: cookies.teller, payload: {},
+      });
+      expect(link.statusCode, link.body).toBe(200);
+      expect(link.json().url).toContain("https://verify.didit.me/");
+    } finally {
+      await handle.db.update(schema.branches).set({ province: "ON" }).where(eq(schema.branches.id, DEMO.branchId));
+      await handle.db.execute(sql`UPDATE idv_inquiries SET status = 'failed' WHERE client_id = 'cli-doc' AND status IN ('starting', 'in progress')`);
+    }
   });
 });

@@ -1,5 +1,6 @@
 /* Consent, in-person and returning checks, the one-time link, the masked
    read, the number reveal, and the face-crop view. */
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { hasBackendPermission } from "../auth/permissions.js";
@@ -19,6 +20,7 @@ import {
 } from "./records.js";
 import { readIdvReady } from "./ready.js";
 import { shopEnvCodeFor } from "./shop-config.js";
+import { readInquiryStatus, reconcileDiditInquiry, DIDIT_BACKUP_AFTER_MS } from "./didit-pending.js";
 import { counterOnly } from "./tiers.js";
 
 const CLIENT_ID = z.string().trim().min(1).max(80);
@@ -168,6 +170,59 @@ export function registerIdvRecordRoutes(app: FastifyInstance, db: Db, options?: 
     return saved.body;
   });
 
+  app.get<{ Params: { inquiryId: string } }>("/api/idv/inquiries/:inquiryId/status", async (req, reply) => {
+    const actor = await who(req, reply);
+    if (!actor) return;
+    const inquiryId = req.params.inquiryId.trim();
+    if (!inquiryId || inquiryId.length > 80) return reply.code(400).send({ error: "invalid_request" });
+    const opened = await dbQuery(db).query(
+      `SELECT provider, created_at FROM idv_inquiries
+        WHERE shop_id = $1 AND (provider_ref = $2 OR reference_id = $2)
+        LIMIT 1`,
+      [actor.legalEntityId, inquiryId],
+    );
+    const row = opened.rows[0];
+    if (!row) return reply.code(404).send({ error: "not_found", message: "That ID check is not on this client." });
+    if (row.provider === "didit" && row.created_at) {
+      const age = Date.now() - new Date(String(row.created_at)).getTime();
+      if (age >= DIDIT_BACKUP_AFTER_MS) {
+        await reconcileDiditInquiry(db, inquiryId, env(), { fetch: options?.fetch });
+      }
+    }
+    const body = await readInquiryStatus(db, actor.legalEntityId, inquiryId);
+    if (!body) return reply.code(404).send({ error: "not_found", message: "That ID check is not on this client." });
+    return body;
+  });
+
+  app.post<{ Params: { inquiryId: string } }>("/api/idv/inquiries/:inquiryId/cancel", async (req, reply) => {
+    const actor = await who(req, reply);
+    if (!actor) return;
+    if (!hasBackendPermission(actor.role, "customer:write")) return reply.code(403).send({ error: "forbidden" });
+    const inquiryId = req.params.inquiryId.trim();
+    if (!inquiryId || inquiryId.length > 80) return reply.code(400).send({ error: "invalid_request" });
+    const updated = await dbQuery(db).query(
+      `UPDATE idv_inquiries
+          SET status = 'cancelled'
+        WHERE shop_id = $1
+          AND (provider_ref = $2 OR reference_id = $2)
+          AND status IN ('starting', 'in progress', 'needs review')
+        RETURNING reference_id`,
+      [actor.legalEntityId, inquiryId],
+    );
+    if (!updated.rows.length) {
+      return reply.code(409).send({ error: "not_open", message: "That ID check is not still in progress." });
+    }
+    await dbQuery(db).query(
+      `INSERT INTO audit_events (id, tenant_id, legal_entity_id, branch_id, actor_id, action, detail)
+       VALUES ($1, $2, $3, $4, $5, 'idv.check_cancelled', $6::jsonb)`,
+      [
+        randomUUID(), actor.tenantId, actor.legalEntityId, actor.branchId, actor.userId,
+        JSON.stringify({ referenceId: String(updated.rows[0]?.reference_id ?? "") }),
+      ],
+    );
+    return { cancelled: true };
+  });
+
   app.post<{ Params: { inquiryId: string } }>("/api/idv/inquiries/:inquiryId/one-time-link", async (req, reply) => {
     const actor = await who(req, reply);
     if (!actor) return;
@@ -178,8 +233,16 @@ export function registerIdvRecordRoutes(app: FastifyInstance, db: Db, options?: 
       "SELECT province FROM branches WHERE id = $1 AND legal_entity_id = $2",
       [actor.branchId, actor.legalEntityId],
     );
+    const opened = await dbQuery(db).query(
+      `SELECT check_method, created_at FROM idv_inquiries
+        WHERE shop_id = $1 AND (provider_ref = $2 OR reference_id = $2)
+        LIMIT 1`,
+      [actor.legalEntityId, inquiryId],
+    );
+    const checkMethod = opened.rows[0] ? String(opened.rows[0].check_method ?? "") : "";
     const gate = counterOnly(branch.rows[0] ? String(branch.rows[0].province ?? "") : null);
-    if (gate.counter) return reply.code(409).send({ code: "COUNTER_ONLY", message: gate.line });
+    /* The scan opens on the shop device. A missing province does not block it. */
+    if (checkMethod !== "counter_id_scan" && gate.counter) return reply.code(409).send({ code: "COUNTER_ONLY", message: gate.line });
     if (!await inquiryClientId(db, actor, inquiryId)) {
       return reply.code(404).send({ error: "not_found", message: "That ID check is not on this client." });
     }

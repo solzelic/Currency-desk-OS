@@ -131,6 +131,81 @@ function featureReport(decision: unknown): { id: boolean; liveness: boolean; fac
   };
 }
 
+/* A list that is missing is not a failed check. The sandbox Approved
+   webhook often carries no feature lists at all. A document-only session
+   never has liveness or face match, because that workflow's only step is
+   ID verification. */
+export function diditFeaturePresence(decision: unknown): { id: boolean; liveness: boolean; face: boolean } {
+  const record = obj(decision);
+  const present = (key: string) => Array.isArray(record[key]) && (record[key] as unknown[]).length > 0;
+  return {
+    id: present("id_verifications"),
+    liveness: present("liveness_checks"),
+    face: present("face_matches"),
+  };
+}
+
+export type DiditDecisionRead = { status: string | null; decision: unknown };
+
+/* Approved, and the feature lists this method needs were not on the webhook.
+   A counter ID scan only needs the ID list. Liveness and face match are
+   not a step on that workflow. */
+export function needsDecisionFetch(result: IdvResult, method: string): boolean {
+  if (result.outcome !== "approved") return false;
+  if (method === "counter_id_scan") return result.idFeaturesPresent !== true;
+  return result.idFeaturesPresent !== true || result.livenessFeaturesPresent !== true || result.faceFeaturesPresent !== true;
+}
+
+function word(ok: boolean): "passed" | "not passed" {
+  return ok ? "passed" : "not passed";
+}
+
+function checksFromFlags(result: IdvResult, method: string): { passed: boolean; line: string } {
+  const id = result.idPassed === true;
+  if (method === "counter_id_scan") return { passed: id, line: `ID ${word(id)}` };
+  const liveness = result.livenessPassed === true;
+  const face = result.facePassed === true;
+  return {
+    passed: id && liveness && face,
+    line: `ID ${word(id)}, liveness ${word(liveness)}, face match ${word(face)}`,
+  };
+}
+
+/* Fill only the feature lists the decision actually carries. A document-only
+   Approved with no ID list still counts as the ID step: that workflow has
+   no other step, and the teller's attestation is the face step. */
+export function applyDiditDecision(result: IdvResult, read: DiditDecisionRead, method: string): IdvResult {
+  const next: IdvResult = { ...result };
+  const presence = diditFeaturePresence(read.decision);
+  const report = featureReport(read.decision);
+  if (presence.id) {
+    next.idPassed = report.id;
+    next.idFeaturesPresent = true;
+  }
+  if (presence.liveness) {
+    next.livenessPassed = report.liveness;
+    next.livenessFeaturesPresent = true;
+  }
+  if (presence.face) {
+    next.facePassed = report.face;
+    next.faceFeaturesPresent = true;
+  }
+  const named = read.status ? STATUS[read.status] : undefined;
+  if (read.status && named) {
+    next.outcome = named.outcome;
+    if (named.inquiryStatus) next.inquiryStatus = named.inquiryStatus;
+    else delete next.inquiryStatus;
+  }
+  if (method === "counter_id_scan" && next.idFeaturesPresent !== true && read.status === "Approved") {
+    next.idPassed = true;
+    next.idFeaturesPresent = true;
+  }
+  const checks = checksFromFlags(next, method);
+  next.checksPassed = checks.passed;
+  next.checksLine = checks.line;
+  return next;
+}
+
 /* Status words only. Names, numbers, and images stay in the decision.
    The default call is ID, liveness, and face match. A counter ID scan
    looks at the ID feature only and does not call the others passed. */
@@ -271,6 +346,8 @@ export function parseDiditWebhook(body: unknown): IdvResult | null {
   const named = STATUS[status];
   if (!UUID.test(sessionId) || !named) return null;
   const referenceId = typeof record.vendor_data === "string" ? record.vendor_data : "";
+  const presence = diditFeaturePresence(record.decision);
+  const report = featureReport(record.decision);
   const checks = diditDecisionChecks(record.decision);
   return {
     eventId: `didit:${sessionId}:${status}`,
@@ -280,9 +357,43 @@ export function parseDiditWebhook(body: unknown): IdvResult | null {
     outcome: named.outcome,
     checksPassed: checks.passed,
     checksLine: checks.line,
-    idPassed: diditIdPassed(record.decision),
+    idPassed: report.id,
+    livenessPassed: report.liveness,
+    facePassed: report.face,
+    idFeaturesPresent: presence.id,
+    livenessFeaturesPresent: presence.liveness,
+    faceFeaturesPresent: presence.face,
     ...(named.inquiryStatus ? { inquiryStatus: named.inquiryStatus } : {}),
   };
+}
+
+/* GET /v3/session/{id}/decision/. The body is not logged. A miss returns
+   null so the webhook can keep the result it already verified. */
+export async function fetchDiditDecision(input: {
+  sessionId: string;
+  env: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+}): Promise<DiditDecisionRead | null> {
+  if (!UUID.test(input.sessionId) || !diditConfigured(input.env)) return null;
+  const fetchImpl = input.fetchImpl ?? fetch;
+  try {
+    const res = await fetchImpl(`${diditApiBase(input.env)}/v3/session/${encodeURIComponent(input.sessionId)}/decision/`, {
+      method: "GET",
+      headers: { "x-api-key": trimmed(input.env, "DIDIT_API_KEY"), accept: "application/json" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(DIDIT_FETCH_MS),
+    });
+    if (res.status !== 200) {
+      await res.body?.cancel();
+      return null;
+    }
+    const payload = obj(await readJson(res));
+    const status = typeof payload.status === "string" ? payload.status : null;
+    const decision = "decision" in payload ? payload.decision : payload;
+    return { status, decision };
+  } catch {
+    return null;
+  }
 }
 
 async function readJson(res: Response): Promise<unknown> {
