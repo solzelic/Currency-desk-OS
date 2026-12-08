@@ -145,11 +145,12 @@ export function diditFeaturePresence(decision: unknown): { id: boolean; liveness
   };
 }
 
-export type DiditDecisionRead = { status: string | null; decision: unknown };
+export type DiditDecisionRead = { status: string | null; decision: unknown; workflowId: string | null };
 
 /* Approved, and the feature lists this method needs were not on the webhook.
    A counter ID scan only needs the ID list. Liveness and face match are
-   not a step on that workflow. */
+   not a step on that workflow. The webhook still fetches every Approved
+   decision before it trusts the body. */
 export function needsDecisionFetch(result: IdvResult, method: string): boolean {
   if (result.outcome !== "approved") return false;
   if (method === "counter_id_scan") return result.idFeaturesPresent !== true;
@@ -171,10 +172,16 @@ function checksFromFlags(result: IdvResult, method: string): { passed: boolean; 
   };
 }
 
-/* Fill only the feature lists the decision actually carries. A document-only
-   Approved with no ID list still counts as the ID step: that workflow has
-   no other step, and the teller's attestation is the face step. */
-export function applyDiditDecision(result: IdvResult, read: DiditDecisionRead, method: string): IdvResult {
+/* Fill only the feature lists the decision actually carries.
+   A counter scan passes on Approved only when the decision's workflow
+   is the document workflow and the ID list is present and Approved.
+   An Approved decision with no ID list is not a pass. */
+export function applyDiditDecision(
+  result: IdvResult,
+  read: DiditDecisionRead,
+  method: string,
+  env: NodeJS.ProcessEnv = process.env,
+): IdvResult {
   const next: IdvResult = { ...result };
   const presence = diditFeaturePresence(read.decision);
   const report = featureReport(read.decision);
@@ -196,9 +203,21 @@ export function applyDiditDecision(result: IdvResult, read: DiditDecisionRead, m
     if (named.inquiryStatus) next.inquiryStatus = named.inquiryStatus;
     else delete next.inquiryStatus;
   }
-  if (method === "counter_id_scan" && next.idFeaturesPresent !== true && read.status === "Approved") {
-    next.idPassed = true;
-    next.idFeaturesPresent = true;
+  if (method === "counter_id_scan" && read.status === "Approved") {
+    if (!presence.id) {
+      next.idPassed = false;
+      next.idFeaturesPresent = false;
+      next.checksPassed = false;
+      next.checksLine = "ID list not present";
+      return next;
+    }
+    const expected = trimmed(env, "DIDIT_DOC_WORKFLOW_ID");
+    if (!UUID.test(expected) || read.workflowId !== expected || !report.id) {
+      next.idPassed = false;
+      next.checksPassed = false;
+      next.checksLine = "ID not passed";
+      return next;
+    }
   }
   const checks = checksFromFlags(next, method);
   next.checksPassed = checks.passed;
@@ -368,7 +387,7 @@ export function parseDiditWebhook(body: unknown): IdvResult | null {
 }
 
 /* GET /v3/session/{id}/decision/. The body is not logged. A miss returns
-   null so the webhook can keep the result it already verified. */
+   null. An Approved webhook does not keep the body's result in that case. */
 export async function fetchDiditDecision(input: {
   sessionId: string;
   env: NodeJS.ProcessEnv;
@@ -389,8 +408,9 @@ export async function fetchDiditDecision(input: {
     }
     const payload = obj(await readJson(res));
     const status = typeof payload.status === "string" ? payload.status : null;
+    const workflowId = typeof payload.workflow_id === "string" ? payload.workflow_id.trim() : null;
     const decision = "decision" in payload ? payload.decision : payload;
-    return { status, decision };
+    return { status, decision, workflowId };
   } catch {
     return null;
   }

@@ -93,6 +93,7 @@ export function registerIdvRoutes(app: FastifyInstance, db: Db, options?: IdvRou
       if (saved === "unknown") return { received: true, dropped: true };
       if (saved === "conflict") return reply.code(400).send({ error: "invalid_webhook" });
       if (saved === "duplicate") return { received: true, duplicate: true };
+      if (saved === "refused") return { received: true, refused: true };
       return { received: true, duplicate: false };
     } catch (err) {
       req.log.error({ reason: "record_failed", name: err instanceof Error ? err.name : "Error" }, "idv webhook failed");
@@ -294,6 +295,9 @@ export function registerIdvRoutes(app: FastifyInstance, db: Db, options?: IdvRou
           : record.result === "expired" ? "expired"
             : "failed";
       return { status, ...file };
+    }
+    if (record?.provider === "didit" && record.method === "counter_id_scan" && record.result === "pass") {
+      return { status: "ID scanned. Not an ID record.", ...file };
     }
     if (stored !== "approved") return { status: stored, ...file };
     const env = options?.env ?? process.env;

@@ -45,13 +45,13 @@ the scan alone is not a verification. A failed, abandoned, or
 declined scan is not billed, on every method. This slice does not settle a credit for a pass
 either.
 
-An Approved webhook that does not carry the feature lists for its method is not recorded from the webhook alone. The server reads `GET /v3/session/{id}/decision/` and uses that decision. A document-only session does not need liveness or face match. Those steps are not in that workflow. The ID feature, or an Approved decision with no other step, is enough for the scan to be ready, and the teller's attestation is the face step. ID and selfie, and a full check at the counter, still need ID, liveness, and face match.
+Every Approved webhook reads `GET /v3/session/{id}/decision/` before the body's Approved is trusted. A miss is not a pass. A document-only session does not need liveness or face match. Those steps are not in that workflow. The scan is ready only when that decision's `workflow_id` is `DIDIT_DOC_WORKFLOW_ID` and the ID list is present and Approved. An Approved decision with no ID list is recorded as "ID list not present" and does not pass. The teller's attestation is the face step. A negative answer does not pass. ID and selfie, and a full check at the counter, still need ID, liveness, and face match. An Approved that arrives a day or more after the check started is expired.
 
 The client file reads the stored check. An Approved session whose record is not a pass does not read as Check passed.
 
 `GET /api/idv/inquiries/:id/status` is that one check. The desk polls it. After five minutes an open Didit check is read from Didit again. After a day it is expired and leaves the shop's limit of five. `POST /api/idv/inquiries/:id/cancel` lets the teller cancel an open check. A second start reuses an open check only for the same method.
 
-The counter scan is not refused for a missing province, and not for Quebec. Send-link and any check that uses Didit's face match still are. A new shop stores the province the owner stated. Migration 092 copies a stated province onto a branch that has none, and only when the database is the staging marker.
+The counter scan is not refused for a missing province, and not for Quebec. Send-link and any check that uses Didit's face match still are. A new shop stores the owner's region as the branch province only on the staging runtime. Live provisioning does not. Migration 092 copies a stated province onto a branch that has none, and only when the database is the staging marker.
 
 When `RESEND_API_KEY` or `EMAIL_FROM` is unset, send answers 503 `mail_not_configured`: "Email is not set up on this server. Use Copy link or Copy text." Staging leaves mail unset on purpose. Copy text is not an SMS.
 

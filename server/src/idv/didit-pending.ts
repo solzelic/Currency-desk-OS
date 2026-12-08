@@ -4,13 +4,24 @@
    shop's limit. The decision body is not stored and not logged. */
 import { sql } from "drizzle-orm";
 import type { Db } from "../db/index.js";
-import { finishDiditWebhook } from "./didit-webhook.js";
+import { DIDIT_BACKUP_AFTER_MS, DIDIT_STALE_AFTER_MS, finishDiditWebhook } from "./didit-webhook.js";
 import type { IdvResult } from "./provider.js";
 import { applyDiditDecision, diditConfigured, fetchDiditDecision, type DiditDecisionRead } from "./providers/didit.js";
 import { inquiryPhase, type InquiryPhase } from "./store.js";
 
-export const DIDIT_BACKUP_AFTER_MS = 5 * 60 * 1000;
-export const DIDIT_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+export { DIDIT_BACKUP_AFTER_MS, DIDIT_STALE_AFTER_MS };
+
+const RECHECK_GAP_MS = 60 * 1000;
+const inFlight = new Set<string>();
+const lastFetchAt = new Map<string, number>();
+
+function attestReady(row: OpenRow): boolean {
+  return row.check_method === "counter_id_scan" && row.status === "in progress" && row.id_scan_passed === true;
+}
+
+function openStatus(status: string): boolean {
+  return status === "starting" || status === "in progress" || status === "needs review";
+}
 
 type OpenRow = {
   reference_id: string;
@@ -77,29 +88,61 @@ async function loadOpen(db: Db, referenceOrSession: string): Promise<OpenRow | n
 /* One open Didit check. A terminal decision is recorded. Past a day with
    no terminal decision, the check expires. Younger than the backup window,
    it is left for the webhook. */
+async function expireInquiry(
+  db: Db,
+  row: OpenRow,
+  env: NodeJS.ProcessEnv,
+  deps: { fetch?: typeof fetch },
+): Promise<"expired" | "left"> {
+  const saved = await finishDiditWebhook(db, expiredResult(row.provider_ref, row.reference_id), env, { fetch: deps.fetch });
+  return saved === "refused" ? "left" : "expired";
+}
+
 export async function reconcileDiditInquiry(
   db: Db,
   referenceOrSession: string,
   env: NodeJS.ProcessEnv,
   deps: { fetch?: typeof fetch; now?: number } = {},
 ): Promise<"fetched" | "expired" | "left" | "skipped"> {
-  const row = await loadOpen(db, referenceOrSession);
-  if (!row) return "skipped";
-  if (row.status !== "starting" && row.status !== "in progress") return "skipped";
-  const now = deps.now ?? Date.now();
-  const age = ageMs(row.created_at, now);
-  if (age < DIDIT_BACKUP_AFTER_MS) return "left";
-  const method = methodOf(row.check_method);
-  const read = await fetchDiditDecision({ sessionId: row.provider_ref, env, fetchImpl: deps.fetch });
-  if (read?.status && TERMINAL.has(read.status)) {
-    await finishDiditWebhook(db, fromDecision(row.provider_ref, row.reference_id, read, method), env, { fetch: deps.fetch });
-    return "fetched";
+  if (inFlight.has(referenceOrSession)) return "left";
+  inFlight.add(referenceOrSession);
+  let also = "";
+  try {
+    const row = await loadOpen(db, referenceOrSession);
+    if (!row) return "skipped";
+    also = row.reference_id;
+    if (also !== referenceOrSession) {
+      if (inFlight.has(also)) return "left";
+      inFlight.add(also);
+    }
+    if (!openStatus(row.status)) return "skipped";
+    const now = deps.now ?? Date.now();
+    const age = ageMs(row.created_at, now);
+    if (attestReady(row)) {
+      if (age < DIDIT_STALE_AFTER_MS) return "skipped";
+      return expireInquiry(db, row, env, deps);
+    }
+    if (age < DIDIT_BACKUP_AFTER_MS) return "left";
+    const last = lastFetchAt.get(row.reference_id) ?? 0;
+    if (now - last < RECHECK_GAP_MS) return "left";
+    lastFetchAt.set(row.reference_id, now);
+    const method = methodOf(row.check_method);
+    const read = await fetchDiditDecision({ sessionId: row.provider_ref, env, fetchImpl: deps.fetch });
+    if (read?.status === "Approved" && age >= DIDIT_STALE_AFTER_MS) {
+      return expireInquiry(db, row, env, deps);
+    }
+    if (read?.status && TERMINAL.has(read.status)) {
+      await finishDiditWebhook(db, fromDecision(row.provider_ref, row.reference_id, read, method), env, { fetch: deps.fetch });
+      return "fetched";
+    }
+    if (age >= DIDIT_STALE_AFTER_MS || row.status === "needs review" && age >= DIDIT_STALE_AFTER_MS) {
+      return expireInquiry(db, row, env, deps);
+    }
+    return "left";
+  } finally {
+    inFlight.delete(referenceOrSession);
+    if (also) inFlight.delete(also);
   }
-  if (age >= DIDIT_STALE_AFTER_MS) {
-    await finishDiditWebhook(db, expiredResult(row.provider_ref, row.reference_id), env, { fetch: deps.fetch });
-    return "expired";
-  }
-  return "left";
 }
 
 export async function reconcilePendingDidit(
@@ -110,13 +153,21 @@ export async function reconcilePendingDidit(
   if (!diditConfigured(env)) return 0;
   const now = deps.now ?? Date.now();
   const cutoff = new Date(now - DIDIT_BACKUP_AFTER_MS).toISOString();
+  const staleCutoff = new Date(now - DIDIT_STALE_AFTER_MS).toISOString();
+  const bucket = String(Math.floor(now / 60_000));
   const found = await db.execute(sql`
     SELECT reference_id
       FROM idv_inquiries
      WHERE provider = 'didit'
-       AND status IN ('starting', 'in progress')
+       AND status IN ('starting', 'in progress', 'needs review')
        AND created_at < ${cutoff}::timestamptz
-     ORDER BY created_at
+       AND NOT (
+         check_method = 'counter_id_scan'
+         AND id_scan_passed IS TRUE
+         AND status = 'in progress'
+         AND created_at >= ${staleCutoff}::timestamptz
+       )
+     ORDER BY md5(reference_id || ${bucket})
      LIMIT 20
   `);
   let n = 0;

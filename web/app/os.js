@@ -3436,8 +3436,8 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   return {
-    version: "face-match-v1",
-    statement: "The customer is in front of me. I compared their face with the photo on this ID and they are the same person.",
+    version: "face-match-v2",
+    statement: "I inspected the original ID. It looked authentic, valid, and not expired. The customer is in front of me, and their face matches the photo on this ID.",
   };
 });
 
@@ -53610,6 +53610,7 @@ ${(filing.map || []).map(blockHTML).join('')}
   /* Didit only. The teller reads what the customer does.
      A Persona shop and a counter only shop do not show this. */
   const CUSTOMER_STEPS = ["The link goes to the customer by email, or you copy a text. The counter device is never handed over.", "The customer reads the notice and chooses whether to go ahead. If they say no, check the ID at the counter.", "The customer scans their ID and takes a selfie with Didit.", "The result comes back to this screen."];
+  const SCAN_STEPS = ["The teller scans the ID on this device. The device is not handed over.", "There is no selfie.", "The teller compares the customer's face with the photo on the ID.", "The result comes back to this screen."];
   const CUSTOMER_BILLING = "Your shop is not billed for a check that is declined, abandoned or expired.";
   function shopFromLine(shop) {
     const name = String(shop || "").trim();
@@ -53617,6 +53618,7 @@ ${(filing.map || []).map(blockHTML).join('')}
   }
   function customerSteps(copy, counter, panel) {
     if (!copy || copy.provider !== "didit" || counter) return null;
+    const steps = !panel && copy.docScan ? SCAN_STEPS : CUSTOMER_STEPS;
     const closed = !!(panel && panel.closed);
     return /*#__PURE__*/React.createElement("div", {
       "data-testid": "id-check-customer-steps",
@@ -53653,7 +53655,7 @@ ${(filing.map || []).map(blockHTML).join('')}
         listStyle: "none",
         padding: 0
       }
-    }, CUSTOMER_STEPS.map((line, i) => /*#__PURE__*/React.createElement("li", {
+    }, steps.map((line, i) => /*#__PURE__*/React.createElement("li", {
       key: line,
       className: "id-check-step flex items-start gap-2 min-w-0 text-[13px]",
       style: {
@@ -53890,6 +53892,8 @@ ${(filing.map || []).map(blockHTML).join('')}
       let timer = 0;
       const didit = !!(copy && copy.provider === "didit");
       const waitMs = window.CDOS && window.CDOS.idCheckWaitMs || 90000;
+      const started = Date.now();
+      const gap = () => Date.now() - started >= 5 * 60 * 1000 ? 30000 : 2000;
       const giveUpTimer = window.setTimeout(() => {
         if (!live) return;
         if (didit) setWaited(true);else setStep("failed");
@@ -53903,7 +53907,7 @@ ${(filing.map || []).map(blockHTML).join('')}
         const done = () => {
           setRecord(found);
           setPack(body);
-          if (didit && found && (found.result === "declined" || found.result === "needs_review" || found.result === "expired" || found.result === "method_not_completed")) setStep("result");else if (found && found.result === "method_not_completed") setStep("failed");else setStep("done");
+          if (found && (found.result === "declined" || found.result === "needs_review" || found.result === "expired" || found.result === "method_not_completed")) setStep("result");else if (found && found.result === "method_not_completed") setStep("failed");else setStep("done");
           if (onDone) onDone(found);
         };
         if (dealId && found) clientLinkDeal(found.recordId).then(done).catch(done);else done();
@@ -53920,7 +53924,7 @@ ${(filing.map || []).map(blockHTML).join('')}
         read.then(status => {
           if (!live) return;
           if (status && status.phase === "waiting") {
-            timer = window.setTimeout(pull, 2000);
+            timer = window.setTimeout(pull, gap());
             return;
           }
           if (status && status.phase === "attest") {
@@ -53944,15 +53948,15 @@ ${(filing.map || []).map(blockHTML).join('')}
               return;
             }
             if (!found) {
-              timer = window.setTimeout(pull, 2000);
+              timer = window.setTimeout(pull, gap());
               return;
             }
             finishRecord(body, found);
           }).catch(() => {
-            if (live) timer = window.setTimeout(pull, 2000);
+            if (live) timer = window.setTimeout(pull, gap());
           });
         }).catch(() => {
-          if (live) timer = window.setTimeout(pull, 2000);
+          if (live) timer = window.setTimeout(pull, gap());
         });
       };
       timer = window.setTimeout(pull, 600);
@@ -54083,6 +54087,23 @@ ${(filing.map || []).map(blockHTML).join('')}
       }
       setBusy(false);
     };
+    const faceDoesNotMatch = async () => {
+      const client = api();
+      if (!client || busy || !inquiryId) return;
+      setBusy(true);
+      setError("");
+      try {
+        await client.attest({
+          clientId,
+          providerRef: inquiryId,
+          attested: false
+        });
+        setStep("face-no");
+      } catch (err) {
+        setError(err && err.message || "The face comparison could not be saved.");
+      }
+      setBusy(false);
+    };
     const noThanks = async () => {
       const client = api();
       if (!client || busy) return;
@@ -54150,7 +54171,7 @@ ${(filing.map || []).map(blockHTML).join('')}
     };
     const saveReturning = async () => {
       const client = api();
-      if (!client || busy || ret.pep !== "yes" && ret.pep !== "no") return;
+      if (!client || busy || ret.pep !== "yes" && ret.pep !== "no" && ret.pep !== "not_asked") return;
       setBusy(true);
       setError("");
       try {
@@ -54514,7 +54535,8 @@ ${(filing.map || []).map(blockHTML).join('')}
       width: "42%"
     })));
     if (step === "scan-notice") return shell("id-check-scan-notice", "Before the ID is scanned", /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(CopyBlock, {
-      text: copy && copy.noSelfieConsent || ""
+      text: copy && copy.noSelfieConsent || "",
+      omit: ["I agree to this ID scan. No selfie is taken."]
     }), /*#__PURE__*/React.createElement("div", {
       className: "mt-3"
     }, /*#__PURE__*/React.createElement("button", {
@@ -54819,27 +54841,75 @@ ${(filing.map || []).map(blockHTML).join('')}
       style: ghost
     }, "Close")))));
     if (step === "attest") {
-      const words = window.CDOS.faceMatchAttestation && window.CDOS.faceMatchAttestation.statement || "The customer is in front of me. I compared their face with the photo on this ID and they are the same person.";
+      const words = window.CDOS.faceMatchAttestation && window.CDOS.faceMatchAttestation.statement || "I inspected the original ID. It looked authentic, valid, and not expired. The customer is in front of me, and their face matches the photo on this ID.";
       return shell("id-check-attest", "Compare the face", /*#__PURE__*/React.createElement("div", {
         className: "space-y-3"
       }, /*#__PURE__*/React.createElement("label", {
-        className: "flex items-start gap-2 text-[13px]",
+        className: "id-check-attest flex w-full min-w-0 max-w-full items-start gap-2 text-[13px]",
         style: {
           color: CD.ink
         }
       }, /*#__PURE__*/React.createElement("input", {
+        className: "flex-none",
         "data-testid": "id-check-attest-box",
         type: "checkbox",
         checked: faceOk,
         onChange: e => setFaceOk(e.target.checked)
-      }), /*#__PURE__*/React.createElement("span", null, words)), /*#__PURE__*/React.createElement("button", {
+      }), /*#__PURE__*/React.createElement("span", {
+        className: "min-w-0 flex-1",
+        style: {
+          whiteSpace: "normal",
+          overflowWrap: "anywhere"
+        }
+      }, words)), /*#__PURE__*/React.createElement("div", {
+        className: "id-check-attest-actions",
+        "data-testid": "id-check-attest-actions"
+      }, /*#__PURE__*/React.createElement("button", {
         type: "button",
+        className: "id-check-attest-confirm",
         "data-testid": "id-check-attest-confirm",
         disabled: !faceOk || busy,
         onClick: confirmFace,
-        style: btnStyle(!faceOk || busy)
-      }, busy ? "Saving" : "Confirm")));
+        style: {
+          ...btnStyle(!faceOk || busy),
+          flex: "none"
+        }
+      }, busy ? "Saving" : "Confirm"), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "id-check-attest-no",
+        "data-testid": "id-check-not-same",
+        disabled: busy,
+        onClick: faceDoesNotMatch,
+        style: {
+          ...ghost,
+          flex: "none"
+        }
+      }, "Not the same person"))));
     }
+    if (step === "face-no") return shell("id-check-face-no", "Compare the face", /*#__PURE__*/React.createElement("div", {
+      className: "space-y-3"
+    }, /*#__PURE__*/React.createElement("div", {
+      "data-testid": "id-check-face-no-line",
+      className: "text-[13px]",
+      style: {
+        color: CD.ink
+      }
+    }, "The face did not match the ID photo. Do not complete this deal until a supervisor has checked the ID."), /*#__PURE__*/React.createElement("div", {
+      className: "flex flex-wrap gap-2"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-testid": "id-check-face-no-in-person",
+      onClick: () => {
+        setError("");
+        setStep("inperson");
+      },
+      style: btnStyle(false)
+    }, "Check the ID in person"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-testid": "id-check-face-no-close",
+      onClick: onClose,
+      style: ghost
+    }, "Close"))));
     if (step === "result") {
       const shown = record ? badgeOf(record) : {
         primary: "",
@@ -55134,7 +55204,13 @@ ${(filing.map || []).map(blockHTML).join('')}
       style: {
         color: CD.mute
       }
-    }, record.photoLine), /*#__PURE__*/React.createElement("div", {
+    }, record.photoLine), record && record.method === "counter_id_scan" && /*#__PURE__*/React.createElement("div", {
+      "data-testid": "id-check-not-screened",
+      className: "text-[12.5px]",
+      style: {
+        color: CD.ink
+      }
+    }, "Not screened."), /*#__PURE__*/React.createElement("div", {
       className: "mt-2"
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -55444,7 +55520,13 @@ ${(filing.map || []).map(blockHTML).join('')}
       style: {
         color: CD.mute
       }
-    }, latest.photoOnFile ? "Photo from ID, for comparison by eye" : latest.photoLine || "No photo on file"), photo && /*#__PURE__*/React.createElement("figure", {
+    }, latest.photoOnFile ? "Photo from ID, for comparison by eye" : latest.photoLine || "No photo on file"), latest && latest.method === "counter_id_scan" && /*#__PURE__*/React.createElement("div", {
+      "data-testid": "id-check-not-screened",
+      className: "text-[12.5px] mt-1.5",
+      style: {
+        color: CD.ink
+      }
+    }, "Not screened."), photo && /*#__PURE__*/React.createElement("figure", {
       className: "mt-2"
     }, /*#__PURE__*/React.createElement("img", {
       "data-testid": "id-check-photo",

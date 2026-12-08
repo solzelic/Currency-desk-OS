@@ -2,7 +2,7 @@
    The counter scan and the send-link flow both come back with a real
    Approved or Declined record. Mail is not configured, which is the
    staging case: Copy link and Copy text are the path. */
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
@@ -20,17 +20,20 @@ const { Client } = requireFromServer("pg") as { Client: new (config: { connectio
 test.skip(!hasLedger, "needs SEAM_DATABASE_URL. The embedded database has no ledger");
 
 const SECRET = "seam-didit-secret";
+const DOC_WORKFLOW = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff";
+const STUB_PORT = Number(process.env.DIDIT_STUB_PORT);
+if (!Number.isInteger(STUB_PORT) || STUB_PORT < 1) {
+  throw new Error("DIDIT_STUB_PORT is required");
+}
 const ARTIFACTS = process.env.IDV_SHOTS_DIR || "/opt/cursor/artifacts";
 const shots = process.env.IDV_SHOTS === "1";
 
 let stub: Server | null = null;
-let sessions = 0;
 let nextDecision: Record<string, unknown> | null = null;
 let shopWasTest = false;
 
 function uuid(): string {
-  sessions += 1;
-  return `51515151-5252-4353-8454-${String(sessions).padStart(12, "0")}`;
+  return randomUUID();
 }
 
 test.beforeAll(async () => {
@@ -54,6 +57,7 @@ test.beforeAll(async () => {
         res.end(JSON.stringify({
           session_id: id,
           status: "Approved",
+          workflow_id: DOC_WORKFLOW,
           session_url: "https://verify.didit.me/session/seam-fixture",
           decision: nextDecision ?? {
             id_verifications: [{ status: "Approved" }],
@@ -67,7 +71,7 @@ test.beforeAll(async () => {
       res.end();
     });
   });
-  await new Promise<void>((resolve) => stub!.listen(4211, "127.0.0.1", () => resolve()));
+  await new Promise<void>((resolve) => stub!.listen(STUB_PORT, "127.0.0.1", () => resolve()));
 });
 
 test.afterAll(async () => {
@@ -91,6 +95,30 @@ async function postResult(page: Page, sessionId: string, status: string, decisio
   });
   const res = await page.request.post("/api/webhooks/idv/didit", { data: raw, headers: sign(raw) });
   expect(res.ok(), await res.text()).toBeTruthy();
+}
+
+async function shotThemes(page: Page, name: string) {
+  if (!shots) return;
+  mkdirSync(ARTIFACTS, { recursive: true });
+  await page.evaluate(() => {
+    const skip = document.querySelector(".cdos-tour-skip");
+    if (skip instanceof HTMLButtonElement) skip.click();
+  });
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate((next) => {
+      const set = (window as unknown as { CDOS?: { theme?: { set: (value: string) => void } } }).CDOS?.theme?.set;
+      if (set) set(next);
+    }, theme);
+    for (const width of [390, 1280] as const) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.screenshot({ path: path.join(ARTIFACTS, `${name}-${theme}-${width}.png`) });
+    }
+  }
+  await page.evaluate(() => {
+    const set = (window as unknown as { CDOS?: { theme?: { set: (value: string) => void } } }).CDOS?.theme?.set;
+    if (set) set("light");
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
 }
 
 async function shot(page: Page, name: string) {
@@ -205,8 +233,11 @@ test("send link: mail is not set up, then Approved, Declined, expired, and the l
   await page.getByText(name, { exact: true }).click();
   await page.getByTestId("id-check-start").click();
   await expect(page.getByTestId("id-check-primary")).toContainText("Scan the ID at the counter");
+  await expect(page.getByTestId("id-check-customer-steps")).toContainText("There is no selfie.");
   await shot(page, "idv-chooser");
   await page.getByTestId("id-check-more").getByRole("button", { name: "More options" }).click();
+  await expect(page.getByTestId("id-check-more-list")).toBeVisible();
+  await shot(page, "idv-more-open");
   await page.getByTestId("id-check-more-3").click();
   await expect(page.getByTestId("id-check-notice")).toBeVisible();
   await shot(page, "idv-notice");
@@ -306,6 +337,7 @@ test("counter scan: Approved then the face compare, and Declined", async ({ page
   await openCheck(page, name);
   await page.getByTestId("id-check-primary").click();
   await expect(page.getByTestId("id-check-scan-notice")).toBeVisible();
+  await expect(page.getByTestId("id-check-scan-notice")).not.toContainText("I agree to this ID scan. No selfie is taken.");
   await shot(page, "idv-scan-notice");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByTestId("id-check-scan-consent")).toBeVisible();
@@ -319,10 +351,37 @@ test("counter scan: Approved then the face compare, and Declined", async ({ page
   await shot(page, "idv-scan-start");
   await postResult(page, providerRef, "Approved", { id_verifications: [{ status: "Approved" }] });
   await expect(page.getByTestId("id-check-attest")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("id-check-not-same")).toBeVisible();
+  await expect(page.getByTestId("id-check-attest")).toContainText("I inspected the original ID");
   await shot(page, "idv-face-compare");
+  await shotThemes(page, "idv-face-compare");
+  await page.getByTestId("id-check-not-same").click();
+  await expect(page.getByTestId("id-check-face-no-line")).toContainText("The face did not match the ID photo");
+  await expect(page.getByTestId("id-check-face-no-in-person")).toBeVisible();
+  await expect(page.getByTestId("id-check-face-no-close")).toBeVisible();
+  await expect(page.getByTestId("id-check-face-no")).not.toContainText("mismatch");
+  await shotThemes(page, "idv-face-no");
+  await page.getByTestId("id-check-face-no-close").click();
+
+  const passedName = `Didit Scan Pass ${Date.now()}`;
+  await makeClient(page, passedName);
+  await backToDesk(page);
+  await openCheck(page, passedName);
+  await page.getByTestId("id-check-primary").click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByTestId("id-check-scan-agree").check();
+  const passedSession = captureSession(page);
+  await page.getByRole("button", { name: "I agree" }).click();
+  const passedRef = await passedSession;
+  await postResult(page, passedRef, "Approved", { id_verifications: [{ status: "Approved" }] });
+  await expect(page.getByTestId("id-check-attest")).toBeVisible({ timeout: 20_000 });
   await page.getByTestId("id-check-attest-box").check();
   await page.getByTestId("id-check-attest-confirm").click();
-  await expect(page.getByTestId("id-check-done")).toContainText("ID checked", { timeout: 20_000 });
+  await expect(page.getByTestId("id-check-done")).toContainText("ID scanned. Not an ID record.", { timeout: 20_000 });
+  await expect(page.getByTestId("id-check-done")).toContainText("Not screened.");
+  await expect(page.getByTestId("id-check-done")).not.toContainText("ID checked");
+  await expect(page.getByTestId("id-check-done")).not.toContainText("Check passed");
+  await shot(page, "idv-scan-result");
   await shot(page, "idv-attest-done");
   await page.getByTestId("id-check-close").click();
 
@@ -340,6 +399,21 @@ test("counter scan: Approved then the face compare, and Declined", async ({ page
   await expect(page.getByTestId("id-check-result")).toBeVisible({ timeout: 20_000 });
   await page.getByTestId("id-check-next-new").click();
   await expect(page.getByTestId("id-check-primary")).toBeVisible();
+
+  const waitName = `Didit Scan Wait ${Date.now()}`;
+  await makeClient(page, waitName);
+  await backToDesk(page);
+  await page.evaluate(() => {
+    (window as unknown as { CDOS: { idCheckWaitMs?: number } }).CDOS.idCheckWaitMs = 600;
+  });
+  await openCheck(page, waitName);
+  await page.getByTestId("id-check-primary").click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByTestId("id-check-scan-agree").check();
+  await page.getByRole("button", { name: "I agree" }).click();
+  await expect(page.getByTestId("id-check-scan-wait-long")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("id-check-scan-wait")).toContainText("Still waiting for the scan");
+  await shot(page, "idv-scan-after-90s");
 });
 
 test("the counter scan is disabled when the document workflow is unset", async ({ page }) => {

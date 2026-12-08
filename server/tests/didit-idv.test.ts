@@ -14,7 +14,8 @@ import {
   diditWorkflowForTier, parseDiditWebhook, startDiditCheck,
 } from "../src/idv/providers/didit.js";
 import { DIDIT_CONSENT_VERSION } from "../src/idv/consent-copy.js";
-import { reconcileDiditInquiry } from "../src/idv/didit-pending.js";
+import { reconcileDiditInquiry, reconcilePendingDidit } from "../src/idv/didit-pending.js";
+import { finishIdvWebhook } from "../src/idv/webhook-record.js";
 import { classifyCheck } from "../src/idv/tiers.js";
 
 const SECRET = "fixture-didit-secret";
@@ -402,6 +403,11 @@ describe("didit routes", () => {
       ON CONFLICT (reference_id) DO NOTHING
     `);
     const seconds = Math.floor(Date.now() / 1000);
+    armDecision(SESSION, {
+      id_verifications: [{ status: "Approved" }],
+      liveness_checks: [{ status: "Approved" }],
+      face_matches: [{ status: "Approved" }],
+    });
     const first = await app.inject({
       method: "POST", url: "/api/webhooks/idv/didit", payload: FIXTURE.toString("utf8"),
       headers: headers(FIXTURE, seconds),
@@ -477,6 +483,11 @@ describe("didit routes", () => {
       INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status)
       VALUES ('ref-face', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-didit', '4', 'starting')
     `);
+    armDecision(session, {
+      id_verifications: [{ status: "Approved" }],
+      liveness_checks: [{ status: "Approved" }],
+      face_matches: [{ status: "Declined" }],
+    });
     const raw = Buffer.from(JSON.stringify({
       webhook_type: "status.updated",
       session_id: session,
@@ -701,9 +712,17 @@ describe("didit routes", () => {
       vendor_data: reference,
       decision,
     }));
-    return app.inject({
+    return docApp.inject({
       method: "POST", url: "/api/webhooks/idv/didit", payload: raw.toString("utf8"),
       headers: headers(raw, Math.floor(Date.now() / 1000)),
+    });
+  }
+
+  function armDecision(session: string, decision: unknown, status = "Approved", workflowId?: string) {
+    decisions.set(session, {
+      status,
+      ...(workflowId ? { workflow_id: workflowId } : {}),
+      decision,
     });
   }
 
@@ -718,6 +737,7 @@ describe("didit routes", () => {
       INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
       VALUES ('ref-scan', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', '3', 'starting', 'counter_id_scan')
     `);
+    armDecision(session, { id_verifications: [{ status: "Approved" }] }, "Approved", DOC);
     const res = await scanWebhook(session, "ref-scan", "Approved", {
       full_name: "Fixture Person",
       id_verifications: [{ status: "Approved" }],
@@ -758,7 +778,7 @@ describe("didit routes", () => {
       attestation_staff_id: `${DEMO.tenantId}:m.costa`,
       attestation_role: "teller",
       inspector_staff_id: "m.costa",
-      attestation: "The customer is in front of me. I compared their face with the photo on this ID and they are the same person.",
+      attestation: "I inspected the original ID. It looked authentic, valid, and not expired. The customer is in front of me, and their face matches the photo on this ID.",
       not_future: true,
       recent: true,
     });
@@ -767,8 +787,8 @@ describe("didit routes", () => {
       SELECT statement, statement_version FROM idv_face_attestations WHERE reference_id = 'ref-scan'
     `);
     expect(words.rows[0]).toMatchObject({
-      statement: "The customer is in front of me. I compared their face with the photo on this ID and they are the same person.",
-      statement_version: "face-match-v1",
+      statement: "I inspected the original ID. It looked authentic, valid, and not expired. The customer is in front of me, and their face matches the photo on this ID.",
+      statement_version: "face-match-v2",
     });
     const file = await app.inject({
       method: "GET", url: "/api/idv/clients/cli-scan/checks", cookies: cookies.teller,
@@ -777,7 +797,9 @@ describe("didit routes", () => {
     const shown = file.json() as { records: Array<{ statusLine: string; methodLabel: string; result: string }> };
     expect(shown.records[0]?.result).toBe("pass");
     expect(shown.records[0]?.methodLabel).toBe("ID scanned at the counter");
-    expect(shown.records[0]?.statusLine).toContain("ID scanned at the counter");
+    expect(shown.records[0]?.statusLine).toBe("ID scanned. Not an ID record.");
+    expect(shown.records[0]?.statusLine).not.toContain("ID checked");
+    expect(shown.records[0]?.statusLine).not.toContain("Check passed");
   });
 
   it("keeps a document scan unverified when nobody attests, and does not bill a decline", async () => {
@@ -787,6 +809,7 @@ describe("didit routes", () => {
       INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
       VALUES ('ref-open-scan', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${open}, 'cli-scan', '3', 'starting', 'counter_id_scan')
     `);
+    armDecision(open, { id_verifications: [{ status: "Approved" }] }, "Approved", DOC);
     const held = await scanWebhook(open, "ref-open-scan", "Approved", {
       id_verifications: [{ status: "Approved" }],
     });
@@ -821,6 +844,7 @@ describe("didit routes", () => {
     });
     expect(early.statusCode, early.body).toBe(409);
     expect(early.json()).toMatchObject({ error: "scan_not_ready" });
+    armDecision(session, { id_verifications: [{ status: "Approved" }] }, "Approved", DOC);
     const res = await scanWebhook(session, "ref-attest-first", "Approved", {
       id_verifications: [{ status: "Approved" }],
     });
@@ -875,28 +899,32 @@ describe("didit routes", () => {
     }
     const approved = { id_verifications: [{ status: "Approved" }] };
     await seed("ref-then-declined", "15151515-1616-4545-8616-191919191919");
+    armDecision("15151515-1616-4545-8616-191919191919", approved, "Approved", DOC);
     expect((await scanWebhook("15151515-1616-4545-8616-191919191919", "ref-then-declined", "Approved", approved)).statusCode).toBe(200);
     expect((await scanWebhook("15151515-1616-4545-8616-191919191919", "ref-then-declined", "Declined", { id_verifications: [{ status: "Declined" }] })).statusCode).toBe(200);
     await expectKept("15151515-1616-4545-8616-191919191919", "declined");
 
     await seed("ref-declined-first", "16161616-1717-4545-8616-202020202020");
     expect((await scanWebhook("16161616-1717-4545-8616-202020202020", "ref-declined-first", "Declined", { id_verifications: [{ status: "Declined" }] })).statusCode).toBe(200);
+    armDecision("16161616-1717-4545-8616-202020202020", approved, "Approved", DOC);
     expect((await scanWebhook("16161616-1717-4545-8616-202020202020", "ref-declined-first", "Approved", approved)).statusCode).toBe(200);
     await expectKept("16161616-1717-4545-8616-202020202020", "declined");
 
     await seed("ref-then-review", "17171717-1818-4545-8616-212121212121");
+    armDecision("17171717-1818-4545-8616-212121212121", approved, "Approved", DOC);
     expect((await scanWebhook("17171717-1818-4545-8616-212121212121", "ref-then-review", "Approved", approved)).statusCode).toBe(200);
     expect((await scanWebhook("17171717-1818-4545-8616-212121212121", "ref-then-review", "In Review", approved)).statusCode).toBe(200);
     await expectKept("17171717-1818-4545-8616-212121212121", "needs review");
   });
 
   it("writes a later negative result over an attested pass without changing that pass", async () => {
-    const sentence = "The customer is in front of me. I compared their face with the photo on this ID and they are the same person.";
+    const sentence = "I inspected the original ID. It looked authentic, valid, and not expired. The customer is in front of me, and their face matches the photo on this ID.";
     async function passedScan(reference: string, session: string) {
       await handle.db.execute(sql`
         INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
         VALUES (${reference}, ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', '3', 'starting', 'counter_id_scan')
       `);
+      armDecision(session, { id_verifications: [{ status: "Approved" }] }, "Approved", DOC);
       expect((await scanWebhook(session, reference, "Approved", { id_verifications: [{ status: "Approved" }] })).statusCode).toBe(200);
       const saved = await app.inject({
         method: "POST", url: "/api/idv/checks/counter-scan/attest", cookies: cookies.teller,
@@ -945,6 +973,7 @@ describe("didit routes", () => {
       INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status)
       VALUES ('ref-old-path', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', '3', 'starting')
     `);
+    armDecision(session, { id_verifications: [{ status: "Approved" }] });
     const raw = Buffer.from(JSON.stringify({
       webhook_type: "status.updated",
       session_id: session,
@@ -973,6 +1002,11 @@ describe("didit routes", () => {
       INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
       VALUES ('ref-full', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', '3', 'starting', 'counter_full')
     `);
+    armDecision(session, {
+      id_verifications: [{ status: "Approved" }],
+      liveness_checks: [{ status: "Approved" }],
+      face_matches: [{ status: "Declined" }],
+    });
     const res = await scanWebhook(session, "ref-full", "Approved", {
       id_verifications: [{ status: "Approved" }],
       liveness_checks: [{ status: "Approved" }],
@@ -1026,9 +1060,11 @@ describe("didit routes", () => {
     const missedRow = await handle.db.execute(sql`
       SELECT result FROM idv_check_records WHERE persona_inquiry_id = ${missed}
     `);
-    expect(missedRow.rows[0]).toMatchObject({ result: "method_not_completed" });
+    expect(missedRow.rows).toEqual([]);
+    const missedInquiry = await handle.db.execute(sql`SELECT status FROM idv_inquiries WHERE provider_ref = ${missed}`);
+    expect(missedInquiry.rows[0]).toMatchObject({ status: "in progress" });
     const again = await app.inject({ method: "GET", url: "/api/idv/clients/cli-didit", cookies: cookies.teller });
-    expect(again.json().status).toBe("failed");
+    expect(again.json().status).toBe("in progress");
     expect(again.json().status).not.toBe("Check passed (test)");
   });
 
@@ -1038,12 +1074,13 @@ describe("didit routes", () => {
       INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
       VALUES ('ref-doc-only', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', '3', 'in progress', 'counter_id_scan')
     `);
+    armDecision(session, { id_verifications: [{ status: "Approved" }] }, "Approved", DOC);
     const before = calls.length;
     const res = await scanWebhook(session, "ref-doc-only", "Approved", {
       id_verifications: [{ status: "Approved" }],
     });
     expect(res.statusCode, res.body).toBe(200);
-    expect(calls.slice(before).some((call) => call.url.includes("/decision/"))).toBe(false);
+    expect(calls.slice(before).some((call) => call.url.includes("/decision/"))).toBe(true);
     const held = await handle.db.execute(sql`
       SELECT status, id_scan_passed FROM idv_inquiries WHERE provider_ref = ${session}
     `);
@@ -1054,7 +1091,7 @@ describe("didit routes", () => {
     expect(record.rows).toHaveLength(0);
 
     const bare = "34343434-3535-4333-8444-383838383838";
-    decisions.set(bare, { status: "Approved", decision: {} });
+    decisions.set(bare, { status: "Approved", workflow_id: DOC, decision: {} });
     await handle.db.execute(sql`
       INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status, check_method)
       VALUES ('ref-doc-bare', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${bare}, 'cli-scan', '3', 'in progress', 'counter_id_scan')
@@ -1063,7 +1100,12 @@ describe("didit routes", () => {
     const bareRow = await handle.db.execute(sql`
       SELECT status, id_scan_passed FROM idv_inquiries WHERE provider_ref = ${bare}
     `);
-    expect(bareRow.rows[0]).toMatchObject({ status: "in progress", id_scan_passed: true });
+    expect(bareRow.rows[0]).toMatchObject({ status: "approved", id_scan_passed: false });
+    const bareRecord = await handle.db.execute(sql`
+      SELECT result, provider_checks FROM idv_check_records WHERE persona_inquiry_id = ${bare}
+    `);
+    expect(bareRecord.rows[0]).toMatchObject({ result: "method_not_completed", provider_checks: "ID list not present" });
+    expect(bareRecord.rows[0]?.result).not.toBe("pass");
     decisions.delete(bare);
   });
 
@@ -1181,5 +1223,211 @@ describe("didit routes", () => {
       await handle.db.update(schema.branches).set({ province: "ON" }).where(eq(schema.branches.id, DEMO.branchId));
       await handle.db.execute(sql`UPDATE idv_inquiries SET status = 'failed' WHERE client_id = 'cli-doc' AND status IN ('starting', 'in progress')`);
     }
+  });
+
+  it("keeps a cancelled check cancelled when a late Approved arrives", async () => {
+    const session = "41414141-4242-4333-8444-434343434343";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method)
+      VALUES ('ref-cancel-late', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', 'in progress', 'counter_id_scan')
+    `);
+    const cancelled = await app.inject({
+      method: "POST", url: `/api/idv/inquiries/${session}/cancel`, cookies: cookies.teller, payload: {},
+    });
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    armDecision(session, { id_verifications: [{ status: "Approved" }] }, "Approved", DOC);
+    expect((await scanWebhook(session, "ref-cancel-late", "Approved", { id_verifications: [{ status: "Approved" }] })).statusCode).toBe(200);
+    const row = await handle.db.execute(sql`
+      SELECT status, id_scan_passed FROM idv_inquiries WHERE provider_ref = ${session}
+    `);
+    expect(row.rows[0]).toMatchObject({ status: "cancelled" });
+    expect(row.rows[0]?.id_scan_passed).not.toBe(true);
+    const passes = await handle.db.execute(sql`
+      SELECT result FROM idv_check_records WHERE persona_inquiry_id = ${session} AND result = 'pass'
+    `);
+    expect(passes.rows).toEqual([]);
+  });
+
+  it("does not pass a counter scan whose workflow is not the document workflow", async () => {
+    const session = "42424242-4343-4333-8444-444444444444";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method)
+      VALUES ('ref-wrong-workflow', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', 'in progress', 'counter_id_scan')
+    `);
+    armDecision(session, { id_verifications: [{ status: "Approved" }] }, "Approved", WORKFLOW);
+    expect((await scanWebhook(session, "ref-wrong-workflow", "Approved", { id_verifications: [{ status: "Approved" }] })).statusCode).toBe(200);
+    const row = await handle.db.execute(sql`
+      SELECT status, id_scan_passed FROM idv_inquiries WHERE provider_ref = ${session}
+    `);
+    expect(row.rows[0]?.id_scan_passed).not.toBe(true);
+    const passes = await handle.db.execute(sql`
+      SELECT result FROM idv_check_records WHERE persona_inquiry_id = ${session} AND result = 'pass'
+    `);
+    expect(passes.rows).toEqual([]);
+  });
+
+  it("expires an Approved that arrives a day after the check started", async () => {
+    const session = "43434343-4444-4333-8444-454545454545";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method, created_at)
+      VALUES ('ref-late-approved', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', 'in progress', 'id_and_selfie', now() - interval '25 hours')
+    `);
+    armDecision(session, {
+      id_verifications: [{ status: "Approved" }],
+      liveness_checks: [{ status: "Approved" }],
+      face_matches: [{ status: "Approved" }],
+    });
+    expect((await scanWebhook(session, "ref-late-approved", "Approved", {})).statusCode).toBe(200);
+    const row = await handle.db.execute(sql`SELECT status FROM idv_inquiries WHERE provider_ref = ${session}`);
+    expect(row.rows[0]).toMatchObject({ status: "expired" });
+    const passes = await handle.db.execute(sql`
+      SELECT result FROM idv_check_records WHERE persona_inquiry_id = ${session} AND result = 'pass'
+    `);
+    expect(passes.rows).toEqual([]);
+  });
+
+  it("skips an attest-ready scan, expires needs review after a day, and does not fetch twice inside a minute", async () => {
+    const ready = "44444444-4545-4333-8444-464646464646";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method, id_scan_passed, created_at)
+      VALUES ('ref-attest-ready', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${ready}, 'cli-scan', 'in progress', 'counter_id_scan', true, now() - interval '6 minutes')
+    `);
+    const before = calls.length;
+    expect(await reconcileDiditInquiry(handle.db, ready, { ...ENV, DIDIT_DOC_WORKFLOW_ID: DOC }, { fetch: fetchStub })).toBe("skipped");
+    expect(calls.slice(before).some((call) => call.url.includes("/decision/"))).toBe(false);
+
+    const review = "45454545-4646-4333-8444-474747474747";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method, created_at)
+      VALUES ('ref-review-old', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${review}, 'cli-scan', 'needs review', 'id_and_selfie', now() - interval '25 hours')
+    `);
+    expect(await reconcileDiditInquiry(handle.db, review, ENV, { fetch: fetchStub })).toBe("expired");
+
+    const paced = "46464646-4747-4333-8444-484848484848";
+    decisions.set(paced, { status: "In Progress", decision: {} });
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method, created_at)
+      VALUES ('ref-paced', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${paced}, 'cli-scan', 'in progress', 'id_and_selfie', now() - interval '6 minutes')
+    `);
+    const now = Date.now();
+    const firstCalls = calls.length;
+    expect(await reconcileDiditInquiry(handle.db, paced, ENV, { fetch: fetchStub, now })).toBe("left");
+    const fetched = calls.length - firstCalls;
+    expect(fetched).toBeGreaterThan(0);
+    expect(await reconcileDiditInquiry(handle.db, paced, ENV, { fetch: fetchStub, now: now + 1000 })).toBe("left");
+    expect(calls.length - firstCalls).toBe(fetched);
+    decisions.delete(paced);
+  });
+
+  it("saves a negative face answer and does not pass", async () => {
+    const session = "47474747-4848-4333-8444-494949494949";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, check_method, id_scan_passed)
+      VALUES ('ref-face-no', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', 'in progress', 'counter_id_scan', true)
+    `);
+    const saved = await app.inject({
+      method: "POST", url: "/api/idv/checks/counter-scan/attest", cookies: cookies.teller,
+      payload: { clientId: "cli-scan", providerRef: session, attested: false },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json()).toMatchObject({ verified: false, pending: false });
+    expect(saved.body).not.toContain("mismatch");
+    const row = await handle.db.execute(sql`
+      SELECT result, provider_checks FROM idv_check_records WHERE persona_inquiry_id = ${session}
+    `);
+    expect(row.rows[0]).toMatchObject({ result: "declined", provider_checks: "ID passed" });
+    expect(JSON.stringify(row.rows)).not.toContain("mismatch");
+    const inquiry = await handle.db.execute(sql`SELECT status FROM idv_inquiries WHERE provider_ref = ${session}`);
+    expect(inquiry.rows[0]).toMatchObject({ status: "declined" });
+  });
+
+  it("does not let a teller cancel a check that is in review", async () => {
+    const session = "48484848-4949-4333-8444-505050505050";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status)
+      VALUES ('ref-review-cancel', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', 'needs review')
+    `);
+    const refused = await app.inject({
+      method: "POST", url: `/api/idv/inquiries/${session}/cancel`, cookies: cookies.teller, payload: {},
+    });
+    expect(refused.statusCode).toBe(403);
+    const allowed = await app.inject({
+      method: "POST", url: `/api/idv/inquiries/${session}/cancel`, cookies: cookies.owner, payload: {},
+    });
+    expect(allowed.statusCode, allowed.body).toBe(200);
+    const row = await handle.db.execute(sql`SELECT status FROM idv_inquiries WHERE provider_ref = ${session}`);
+    expect(row.rows[0]).toMatchObject({ status: "cancelled" });
+  });
+
+  it("rotates which open checks the sweep reads", async () => {
+    await handle.db.execute(sql`
+      UPDATE idv_inquiries SET status = 'failed'
+       WHERE provider = 'didit' AND status IN ('starting', 'in progress', 'needs review')
+    `);
+    for (let i = 0; i < 21; i += 1) {
+      const reference = `ref-fair-${i}`;
+      const session = `50505050-5151-4333-8444-${String(600000000000 + i)}`;
+      await handle.db.execute(sql`
+        INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status, created_at)
+        VALUES (${reference}, ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-scan', 'in progress', now() - interval '2 hours')
+      `);
+    }
+    const top = async (bucket: string) => {
+      const found = await handle.db.execute(sql`
+        SELECT provider_ref FROM idv_inquiries
+         WHERE reference_id LIKE 'ref-fair-%'
+         ORDER BY md5(reference_id || ${bucket})
+         LIMIT 20
+      `);
+      return (found.rows as Array<{ provider_ref: string }>).map((row) => row.provider_ref);
+    };
+    const minute = Math.floor(Date.now() / 60_000);
+    let firstBucket = minute;
+    let secondBucket = minute + 1;
+    for (let i = 0; i < 40; i += 1) {
+      const left = new Set(await top(String(minute + i)));
+      const right = await top(String(minute + i + 1));
+      if (right.some((id) => !left.has(id))) {
+        firstBucket = minute + i;
+        secondBucket = minute + i + 1;
+        break;
+      }
+    }
+    const seen = new Set<string>();
+    const watching: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes("/decision/")) {
+        const id = decodeURIComponent(url.split("/v3/session/")[1]?.split("/")[0] ?? "");
+        seen.add(id);
+        return new Response(JSON.stringify({ session_id: id, status: "In Progress", decision: {} }), { status: 200 });
+      }
+      return fetchStub(input, init);
+    };
+    await reconcilePendingDidit(handle.db, ENV, { fetch: watching, now: firstBucket * 60_000 });
+    const firstSeen = new Set(seen);
+    expect(firstSeen.size).toBe(20);
+    seen.clear();
+    await reconcilePendingDidit(handle.db, ENV, { fetch: watching, now: secondBucket * 60_000 });
+    expect([...seen].some((id) => !firstSeen.has(id))).toBe(true);
+  });
+
+  it("does not ignore a refused Persona expiry write", async () => {
+    const session = "inq_persona_expiry_refused";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, status)
+      VALUES ('ref-persona-expiry', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'persona', ${session}, 'cli-scan', 'cancelled')
+    `);
+    const saved = await finishIdvWebhook(handle.db, {
+      eventId: "persona:expiry-refused",
+      provider: "persona",
+      providerRef: session,
+      referenceId: "ref-persona-expiry",
+      outcome: "expired",
+    }, { env: ENV });
+    expect(saved).toBe("refused");
+    const row = await handle.db.execute(sql`SELECT status FROM idv_inquiries WHERE provider_ref = ${session}`);
+    expect(row.rows[0]).toMatchObject({ status: "cancelled" });
+    const events = await handle.db.execute(sql`SELECT event_id FROM idv_events WHERE event_id = 'persona:expiry-refused'`);
+    expect(events.rows).toEqual([]);
   });
 });

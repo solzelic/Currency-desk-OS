@@ -50,9 +50,9 @@ export async function latestClientIdvStatus(db: Db, shopId: string, clientId: st
    An older check does not speak for a newer session. */
 export async function latestClientCheckResult(
   db: Db, shopId: string, clientId: string,
-): Promise<{ result: string; provider: string } | null> {
+): Promise<{ result: string; provider: string; method: string | null } | null> {
   const found = await db.execute(sql`
-    SELECT r.result, r.provider
+    SELECT r.result, r.provider, r.method
       FROM (
         SELECT provider_ref, client_id, shop_id
           FROM idv_inquiries
@@ -67,9 +67,13 @@ export async function latestClientCheckResult(
      ORDER BY r.verified_at DESC NULLS LAST
      LIMIT 1
   `);
-  const row = found.rows[0] as { result?: unknown; provider?: unknown } | undefined;
+  const row = found.rows[0] as { result?: unknown; provider?: unknown; method?: unknown } | undefined;
   if (!row || typeof row.result !== "string") return null;
-  return { result: row.result, provider: row.provider === "didit" ? "didit" : "persona" };
+  return {
+    result: row.result,
+    provider: row.provider === "didit" ? "didit" : "persona",
+    method: typeof row.method === "string" ? row.method : null,
+  };
 }
 
 export type InquiryPhase = "waiting" | "attest" | "passed" | "declined" | "review" | "expired" | "incomplete" | "cancelled";
@@ -165,7 +169,7 @@ export async function markInquiry(db: Db, result: IdvResult): Promise<void> {
   await db.execute(sql`
     UPDATE idv_inquiries SET status = ${status}
      WHERE provider = ${result.provider} AND provider_ref = ${result.providerRef}
-       AND status NOT IN ('approved', 'declined', 'failed', 'expired')
+       AND status NOT IN ('approved', 'declined', 'failed', 'expired', 'cancelled')
        AND NOT (status = 'needs review' AND ${status} = 'in progress')
   `);
 }

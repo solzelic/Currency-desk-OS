@@ -11,6 +11,8 @@ export const DIDIT_CONSENT_VERSION = "didit-consent-sandbox-v1";
 
 export const ID_DETAILS_LINE = "Your ID details are kept for at least 5 years because the law requires it.";
 
+export const SCAN_RECORD_LINE = "We keep a record that your ID was scanned, who checked it and when, for at least 5 years because the law requires it.";
+
 export const US_REGION_LINE = "Your information is stored and processed in the United States, and may be accessed by courts, law enforcement and national security authorities there.";
 
 export const CROP_LINE = "We also keep a small photo of your face from your ID for 5 years, so staff can compare it with you by eye.";
@@ -104,7 +106,7 @@ export function diditNoticeCopy(fill: ConsentFill, wording: Wording = "current")
     `${shop} ("we") must verify your identity under Canada's anti-money laundering law for some transactions. We use CurrencyDesk, our software provider, and its identity verification provider Didit to do this for us.`,
     "What we collect: photos of your ID, the details on it, a selfie if you agree, and information about your device. This desk does not keep the ID photos or the selfie.",
     "Why: to confirm your identity, to detect fraud in this check, and to keep the records the law requires.",
-    `How long: ${ID_DETAILS_LINE}`,
+    `How long: ${wording === "legacy" ? ID_DETAILS_LINE : SCAN_RECORD_LINE}`,
     "Your choice: you can show your ID to staff at the counter instead.",
     `Your rights: to see or correct your information, or to ask a question, contact ${privacy(fill, wording)}.${policySentence(fill, wording)}`,
   ].join("\n");
@@ -119,7 +121,7 @@ export function diditNoSelfieConsentCopy(fill: ConsentFill, wording: Wording = "
     `${shop} ("we") must verify your identity under Canada's anti-money laundering law for some transactions. The teller scans your ID on this shop device. The device stays with the teller. There is no selfie and the device is not handed to you.`,
     "Didit reads the ID. This desk does not keep the ID photo.",
     "The law requires the person to match the photo on the ID. After the scan, the teller compares your face to that photo and records the comparison.",
-    ID_DETAILS_LINE,
+    wording === "legacy" ? ID_DETAILS_LINE : SCAN_RECORD_LINE,
     "I agree to this ID scan. No selfie is taken.",
     `Questions: ${privacy(fill, wording)}.`,
   ].join("\n");
@@ -130,7 +132,7 @@ export function diditSelfieConsentCopy(fill: ConsentFill, wording: Wording = "cu
   return [
     "Optional face match",
     `To check that you are the person on your ID, ${shop} can compare a selfie with the photo on your ID. This uses the shape of your face, which is biometric information.`,
-    `The match is done for ${shop} by CurrencyDesk using its provider Didit. This desk does not keep the selfie or the ID photos. ${ID_DETAILS_LINE}`,
+    `The match is done for ${shop} by CurrencyDesk using its provider Didit. This desk does not keep the selfie or the ID photos. ${wording === "legacy" ? ID_DETAILS_LINE : SCAN_RECORD_LINE}`,
     "You do not have to agree. You can show your ID to staff at the counter instead.",
     "I agree to the face match.",
     `Questions: ${privacy(fill, wording)}.`,

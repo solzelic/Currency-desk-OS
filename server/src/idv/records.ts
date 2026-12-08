@@ -495,9 +495,12 @@ export async function recordReturning(db: Db, actor: DeskActor, input: {
       originalRecordId: earlier.record_id, dealId: input.dealId ?? null, databaseStep: "not_applicable",
       providerChecks: plan.outcome,
     });
+    const screened = plan.outcome !== "not_screened";
     const screening = plan.hold
       ? { state: "needs_review", message: REVIEW_LINE }
-      : { state: plan.outcome === "not_screened" ? "not_screened" : "clear" };
+      : screened
+        ? { state: "clear" }
+        : { state: "not_screened", message: "Not screened." };
     return {
       ok: true,
       body: {
@@ -508,7 +511,7 @@ export async function recordReturning(db: Db, actor: DeskActor, input: {
         advice: earlier.advise && !earlier.due ? ADVISE_LINE : null,
         photoOnFile,
         photoLine: photoOnFile ? null : NO_PHOTO_LINE,
-        screened: true,
+        screened,
         screening,
         persona: false,
       },
@@ -653,8 +656,10 @@ export async function readClientChecks(db: Db, actor: DeskActor, clientId: strin
     const docType = str(row, "document_type");
     const typeRow = resolveIdType(docType);
     const scanMethod = method === "id_and_selfie" || method === "counter_id_scan" || method === "counter_full";
+    const counterScanPass = result === "pass" && method === "counter_id_scan";
     const line = expiredStamp
-      ?? (result === "declined" ? notPassedLine(stamp.date)
+      ?? (counterScanPass ? "ID scanned. Not an ID record."
+        : result === "declined" ? notPassedLine(stamp.date)
         : result === "needs_review" ? underReviewLine(stamp.date)
           : result === "method_not_completed" ? INCOMPLETE_LINE
             : returningStamp ?? (result === "pass"
@@ -735,6 +740,7 @@ export async function readClientChecks(db: Db, actor: DeskActor, clientId: strin
       dealId: str(row, "deal_id"),
       deals,
       statusLine: statusLine(result, method, stamp.date, rowTest, { expiredStamp, returningStamp }, providerName, line),
+      screenedLine: method === "counter_id_scan" ? "Not screened." : null,
       attestationStaffId: str(row, "attestation_staff_id"),
       attestationRole: str(row, "attestation_role"),
       attestationDate: attestedAt?.date ?? null,

@@ -11,6 +11,7 @@ const loadShared = createRequire(import.meta.url);
 const faceMatch = loadShared("../../../shared/face-match-attestation.js") as { version: string; statement: string };
 export const FACE_MATCH_STATEMENT = faceMatch.statement;
 export const FACE_MATCH_VERSION = faceMatch.version;
+const FACE_NO_STATEMENT = "The face did not match the ID photo.";
 
 export type FaceAttestation = {
   staffUserId: string;
@@ -61,6 +62,7 @@ export async function latestFaceAttestation(
 async function insertAttestation(db: Db, input: {
   tenantId: string; shopId: string; branchId: string; clientId: string; referenceId: string;
   staffUserId: string; staffId: string; role: string;
+  statement?: string;
 }): Promise<FaceAttestation> {
   const inserted = await dbQuery(db).query(
     `INSERT INTO idv_face_attestations (
@@ -70,7 +72,7 @@ async function insertAttestation(db: Db, input: {
      RETURNING attested_at`,
     [
       `att_${randomUUID()}`, input.tenantId, input.shopId, input.branchId, input.clientId, input.referenceId,
-      input.staffUserId, input.staffId, input.role, FACE_MATCH_STATEMENT, FACE_MATCH_VERSION,
+      input.staffUserId, input.staffId, input.role, input.statement ?? FACE_MATCH_STATEMENT, FACE_MATCH_VERSION,
     ],
   );
   return {
@@ -78,7 +80,7 @@ async function insertAttestation(db: Db, input: {
     staffId: input.staffId,
     role: input.role,
     attestedAt: new Date(String(inserted.rows[0]?.attested_at)).toISOString(),
-    statement: FACE_MATCH_STATEMENT,
+    statement: input.statement ?? FACE_MATCH_STATEMENT,
     statementVersion: FACE_MATCH_VERSION,
   };
 }
@@ -171,7 +173,7 @@ export async function recordCounterFaceMatch(
   input: { clientId: string; providerRef: string; attested: boolean },
   env: NodeJS.ProcessEnv,
 ): Promise<Step<{ verified: boolean; recordId: string | null; pending: boolean }>> {
-  if (input.attested !== true) {
+  if (input.attested !== true && input.attested !== false) {
     return fail(400, "attestation_required", "The teller has to confirm they compared the customer's face to the ID photo.");
   }
   const tenant = await dbQuery(db).query("SELECT is_test_shop FROM tenants WHERE id = $1", [actor.tenantId]);
@@ -200,6 +202,69 @@ export async function recordCounterFaceMatch(
     if (row.status !== "in progress" || row.id_scan_passed !== true) {
       await auditAttest(tx, actor, row.reference_id, false);
       return fail(409, "scan_not_ready", "The ID scan is not ready to confirm.");
+    }
+    if (input.attested === false) {
+      const noted = await insertAttestation(tx, {
+        tenantId: actor.tenantId,
+        shopId: row.shop_id,
+        branchId: row.branch_id,
+        clientId: input.clientId,
+        referenceId: row.reference_id,
+        staffUserId: actor.userId,
+        staffId: actor.staffId,
+        role: actor.role,
+        statement: FACE_NO_STATEMENT,
+      });
+      const closed = await dbQuery(tx).query(
+        `UPDATE idv_inquiries
+            SET status = 'declined', id_scan_passed = false
+          WHERE provider = 'didit' AND provider_ref = $1
+            AND status = 'in progress'
+          RETURNING reference_id`,
+        [row.provider_ref],
+      );
+      if (!closed.rows.length) {
+        await auditAttest(tx, actor, row.reference_id, false);
+        return fail(409, "scan_not_ready", "The ID scan is not ready to confirm.");
+      }
+      const recordId = `idc_${randomUUID()}`;
+      await writePersonaRecord(tx, {
+        recordId,
+        tenantId: actor.tenantId,
+        legalEntityId: row.shop_id,
+        branchId: row.branch_id,
+        staffId: row.teller_id,
+        clientId: input.clientId,
+        tier: "3",
+        inquiryId: row.provider_ref,
+        textName: null,
+        documentType: null,
+        idClass: null,
+        number: null,
+        numberCipher: null,
+        cropCipher: null,
+        jurisdiction: null,
+        country: null,
+        expiry: null,
+        birth: null,
+        address: null,
+        result: "declined",
+        providerChecks: "ID passed",
+        governmentId: null,
+        selfieId: null,
+        templateId: null,
+        templateVersion: null,
+        provider: "didit",
+        method: "counter_id_scan",
+        databaseStep: "not_applicable",
+        inspectorStaffId: noted.staffId,
+        attestation: noted.statement,
+        attestationStaffId: noted.staffUserId,
+        attestationRole: noted.role,
+        attestationAt: noted.attestedAt,
+      });
+      await auditAttest(tx, actor, row.reference_id, false);
+      return { ok: true, body: { verified: false, recordId, pending: false } };
     }
     const attestation = await insertAttestation(tx, {
       tenantId: actor.tenantId,

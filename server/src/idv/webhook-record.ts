@@ -20,6 +20,14 @@ import { classifyCheck, isPastExpiry, type CheckResult, type TierNumber } from "
 import type { IdvResult } from "./provider.js";
 
 const RECORDABLE = new Set<IdvResult["outcome"]>(["approved", "declined", "failed", "expired", "review"]);
+const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+class ExpiryRefused extends Error {
+  constructor() {
+    super("expiry_refused");
+    this.name = "ExpiryRefused";
+  }
+}
 
 function statusWord(result: IdvResult): string {
   if (result.inquiryStatus) return result.inquiryStatus;
@@ -41,7 +49,7 @@ export async function finishIdvWebhook(
   db: Db,
   result: IdvResult,
   deps: { env: NodeJS.ProcessEnv; fetchImpl?: typeof fetch },
-): Promise<"stored" | "duplicate" | "unknown" | "conflict"> {
+): Promise<"stored" | "duplicate" | "unknown" | "conflict" | "refused"> {
   if (!RECORDABLE.has(result.outcome)) {
     const saved = await recordIdvEvent(db, result);
     if (saved === "stored") await markInquiry(db, result);
@@ -52,19 +60,26 @@ export async function finishIdvWebhook(
   const seen = await dbQuery(db).query("SELECT 1 FROM idv_events WHERE event_id = $1", [result.eventId]);
   if (seen.rows.length) return "duplicate";
   const statusFound = await dbQuery(db).query(
-    "SELECT status FROM idv_inquiries WHERE provider = $1 AND provider_ref = $2",
+    "SELECT status, created_at FROM idv_inquiries WHERE provider = $1 AND provider_ref = $2",
     [result.provider, result.providerRef],
   );
   const current = typeof statusFound.rows[0]?.status === "string" ? statusFound.rows[0].status : "";
+  const createdAt = statusFound.rows[0]?.created_at;
+  const started = createdAt ? new Date(String(createdAt)).getTime() : NaN;
+  if (result.outcome === "approved" && Number.isFinite(started) && Date.now() - started >= STALE_AFTER_MS) {
+    result = { ...result, outcome: "expired" };
+    delete result.inquiryStatus;
+  }
   const next = statusWord(result);
-  const alreadyTerminal = current === "approved" || current === "declined" || current === "failed" || current === "expired"
+  const alreadyTerminal = current === "approved" || current === "declined" || current === "failed" || current === "expired" || current === "cancelled"
     || (current === "needs review" && next === "in progress");
   const willWrite = Boolean(located.clientId) && !alreadyTerminal;
   let prepared: Parameters<typeof writePersonaRecord>[1] | null = null;
   if (willWrite) {
     prepared = await prepareRecord(db, result, located, deps);
   }
-  return db.transaction(async (tx) => {
+  try {
+  return await db.transaction(async (tx) => {
     const q = dbQuery(tx);
     await q.query(
       "SELECT reference_id FROM idv_inquiries WHERE provider = $1 AND provider_ref = $2 FOR UPDATE",
@@ -80,14 +95,19 @@ export async function finishIdvWebhook(
     const updated = await q.query(
       `UPDATE idv_inquiries SET status = $1
         WHERE provider = $2 AND provider_ref = $3
-          AND status NOT IN ('approved', 'declined', 'failed', 'expired')
+          AND status NOT IN ('approved', 'declined', 'failed', 'expired', 'cancelled')
           AND NOT (status = 'needs review' AND $1 = 'in progress')
         RETURNING reference_id`,
       [next, result.provider, result.providerRef],
     );
+    if (result.outcome === "expired" && !updated.rows.length) throw new ExpiryRefused();
     if (updated.rows.length && prepared) await writePersonaRecord(tx, prepared);
     return "stored" as const;
   });
+  } catch (err) {
+    if (err instanceof ExpiryRefused) return "refused";
+    throw err;
+  }
 }
 
 async function prepareRecord(

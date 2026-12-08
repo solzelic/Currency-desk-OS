@@ -4,13 +4,23 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "../db/index.js";
 import { latestFaceAttestation, writeCounterScanPass } from "./counter-scan.js";
-import { applyDiditDecision, chargeForDiditOutcome, diditRuntimeAllowed, fetchDiditDecision, needsDecisionFetch } from "./providers/didit.js";
+import { applyDiditDecision, chargeForDiditOutcome, diditRuntimeAllowed, fetchDiditDecision } from "./providers/didit.js";
 import type { IdvResult } from "./provider.js";
 import { dbQuery, writePersonaRecord } from "./records.js";
 import { locateIdvInquiry } from "./store.js";
 import { classifyCheck, type CheckMethod, type CheckResult } from "./tiers.js";
 
 const SUPERSEDE_OUTCOME = new Set<IdvResult["outcome"]>(["declined", "expired", "review"]);
+
+export const DIDIT_BACKUP_AFTER_MS = 5 * 60 * 1000;
+export const DIDIT_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+class ExpiryRefused extends Error {
+  constructor() {
+    super("expiry_refused");
+    this.name = "ExpiryRefused";
+  }
+}
 
 const RECORDABLE = new Set<IdvResult["outcome"]>(["approved", "declined", "failed", "expired", "review"]);
 
@@ -81,7 +91,7 @@ export async function finishDiditWebhook(
   result: IdvResult,
   env: NodeJS.ProcessEnv = process.env,
   deps: { fetch?: typeof fetch } = {},
-): Promise<"stored" | "duplicate" | "unknown" | "conflict"> {
+): Promise<"stored" | "duplicate" | "unknown" | "conflict" | "refused"> {
   /* No settle. Failed, abandoned, and declined stay no_charge.
      A pass is unbilled in this sandbox slice. */
   const charge = chargeForDiditOutcome(result.outcome);
@@ -102,16 +112,39 @@ export async function finishDiditWebhook(
     return "unknown";
   }
   const method = storedMethod(located.checkMethod);
-  /* An Approved sandbox webhook often has no feature lists. Read the
-     decision before classifying. A miss keeps the webhook as it arrived. */
-  if (needsDecisionFetch(result, method)) {
+  /* An Approved body is not a result until the decision endpoint says so.
+     A miss does not keep the body's Approved. */
+  if (result.outcome === "approved") {
     const read = await fetchDiditDecision({
       sessionId: result.providerRef, env, fetchImpl: deps.fetch,
     });
-    if (read) result = applyDiditDecision(result, read, method);
+    if (!read?.status) {
+      result = {
+        ...result,
+        outcome: "pending",
+        inquiryStatus: "in progress",
+        idPassed: false,
+        checksPassed: false,
+        idFeaturesPresent: false,
+        checksLine: method === "counter_id_scan" ? "ID list not present" : result.checksLine,
+      };
+    } else {
+      result = applyDiditDecision(result, read, method, env);
+    }
+  }
+  const opened = await dbQuery(db).query(
+    "SELECT created_at FROM idv_inquiries WHERE provider = 'didit' AND provider_ref = $1",
+    [result.providerRef],
+  );
+  const createdAt = opened.rows[0]?.created_at;
+  const started = createdAt ? new Date(String(createdAt)).getTime() : NaN;
+  if (result.outcome === "approved" && Number.isFinite(started) && Date.now() - started >= DIDIT_STALE_AFTER_MS) {
+    result = { ...result, outcome: "expired", idPassed: false, checksPassed: false };
+    delete result.inquiryStatus;
   }
   const idReady = method === "counter_id_scan" && result.outcome === "approved" && result.idPassed === true;
-  return db.transaction(async (tx) => {
+  try {
+  return await db.transaction(async (tx) => {
     const q = dbQuery(tx);
     await q.query(
       "SELECT reference_id FROM idv_inquiries WHERE provider = $1 AND provider_ref = $2 FOR UPDATE",
@@ -141,7 +174,7 @@ export async function finishDiditWebhook(
                 ELSE id_scan_passed
               END
         WHERE provider = $4 AND provider_ref = $5
-          AND status NOT IN ('approved', 'declined', 'failed', 'expired')
+          AND status NOT IN ('approved', 'declined', 'failed', 'expired', 'cancelled')
           AND NOT (status = 'needs review' AND $1 = 'in progress')
         RETURNING reference_id`,
       [next, method, idReady, result.provider, result.providerRef],
@@ -225,6 +258,7 @@ export async function finishDiditWebhook(
       }
       return "stored" as const;
     }
+    if (result.outcome === "expired" && !updated.rows.length) throw new ExpiryRefused();
     if (awaiting || !updated.rows.length || !RECORDABLE.has(result.outcome) || !located.clientId) {
       return "stored" as const;
     }
@@ -267,7 +301,7 @@ export async function finishDiditWebhook(
       address: null,
       result: counterResult,
       providerChecks: method === "counter_id_scan"
-        ? (result.idPassed ? "ID passed" : "ID not passed")
+        ? (result.checksLine === "ID list not present" ? "ID list not present" : result.idPassed ? "ID passed" : "ID not passed")
         : (result.checksLine ?? "ID not passed, liveness not passed, face match not passed"),
       governmentId: null,
       selfieId: null,
@@ -279,4 +313,8 @@ export async function finishDiditWebhook(
     });
     return "stored" as const;
   });
+  } catch (err) {
+    if (err instanceof ExpiryRefused) return "refused";
+    throw err;
+  }
 }

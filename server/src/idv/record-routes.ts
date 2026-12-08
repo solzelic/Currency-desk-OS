@@ -200,6 +200,19 @@ export function registerIdvRecordRoutes(app: FastifyInstance, db: Db, options?: 
     if (!hasBackendPermission(actor.role, "customer:write")) return reply.code(403).send({ error: "forbidden" });
     const inquiryId = req.params.inquiryId.trim();
     if (!inquiryId || inquiryId.length > 80) return reply.code(400).send({ error: "invalid_request" });
+    const current = await dbQuery(db).query(
+      `SELECT status FROM idv_inquiries
+        WHERE shop_id = $1 AND (provider_ref = $2 OR reference_id = $2)
+        LIMIT 1`,
+      [actor.legalEntityId, inquiryId],
+    );
+    const openStatus = typeof current.rows[0]?.status === "string" ? current.rows[0].status : "";
+    if (openStatus === "needs review" && actor.role !== "branch_manager" && actor.role !== "administrator") {
+      return reply.code(403).send({
+        error: "forbidden",
+        message: "Only a manager or the owner can cancel a check that is in review.",
+      });
+    }
     const updated = await dbQuery(db).query(
       `UPDATE idv_inquiries
           SET status = 'cancelled'
