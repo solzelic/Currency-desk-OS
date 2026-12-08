@@ -78236,7 +78236,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         marginBottom: 8,
         borderRadius: 12,
         cursor: 'pointer',
-        background: on ? 'var(--green-soft, #dcefe4)' : 'var(--cd-panel, #fff)',
+        background: on ? CD.greenSoft : 'var(--cd-panel, #fff)',
         border: `1.5px solid ${on ? ACC : 'var(--hair)'}`
       }
     }, left != null && /*#__PURE__*/React.createElement("span", {
