@@ -21,8 +21,20 @@ export const DATABASE_FAILURE_WINDOW_MS = 15 * 60_000;
    Two missed pulls is stale. */
 export const RATES_STALE_MS = 150 * 60_000;
 
-type Signals = { dbOkAt: number; dbFailAt: number; ratesOkAt: number; ratesFailAt: number; ratesOff: boolean };
-const fresh = (): Signals => ({ dbOkAt: 0, dbFailAt: 0, ratesOkAt: 0, ratesFailAt: 0, ratesOff: false });
+type Signals = {
+  dbOkAt: number;
+  dbFailAt: number;
+  ratesOkAt: number;
+  ratesFailAt: number;
+  ratesOff: boolean;
+  bocAt: number;
+  bocOk: boolean | null;
+  bocNewest: string | null;
+};
+const fresh = (): Signals => ({
+  dbOkAt: 0, dbFailAt: 0, ratesOkAt: 0, ratesFailAt: 0, ratesOff: false,
+  bocAt: 0, bocOk: null, bocNewest: null,
+});
 let seen = fresh();
 
 export function noteDatabase(ok: boolean, now = Date.now()): void {
@@ -36,11 +48,19 @@ export function noteRates(ok: boolean, now = Date.now()): void {
 export function noteRatesOff(): void {
   seen.ratesOff = true;
 }
+/** The last Bank of Canada pull this process finished. No database read. */
+export function noteBoc(update: { at: number; ok: boolean; newestDate: string | null }): void {
+  seen.bocAt = update.at;
+  seen.bocOk = update.ok;
+  seen.bocNewest = update.newestDate;
+}
 export function resetSignals(): void {
   seen = fresh();
 }
 
-export function publicStatus(now = Date.now()): { ok: boolean; components: { api: ComponentState; database: ComponentState; rates: ComponentState } } {
+export type BocStatusView = { lastPulled: string | null; newestDate: string | null; ok: boolean | null };
+
+export function publicStatus(now = Date.now()): { ok: boolean; components: { api: ComponentState; database: ComponentState; rates: ComponentState }; boc: BocStatusView } {
   let database: ComponentState = "unknown";
   if (seen.dbFailAt > seen.dbOkAt && now - seen.dbFailAt <= DATABASE_FAILURE_WINDOW_MS) database = "down";
   else if (seen.dbOkAt > 0) database = "up";
@@ -50,5 +70,10 @@ export function publicStatus(now = Date.now()): { ok: boolean; components: { api
     if (seen.ratesOkAt > 0) rates = now - seen.ratesOkAt > RATES_STALE_MS ? "stale" : "up";
     else if (seen.ratesFailAt > 0) rates = "stale";
   }
-  return { ok: database !== "down", components: { api: "up", database, rates } };
+  const boc: BocStatusView = {
+    lastPulled: seen.bocAt > 0 ? new Date(seen.bocAt).toISOString() : null,
+    newestDate: seen.bocNewest,
+    ok: seen.bocOk,
+  };
+  return { ok: database !== "down", components: { api: "up", database, rates }, boc };
 }

@@ -160,7 +160,7 @@ let saveRestsUntil = 0;
 
 /* Record one failure. Never throws: the thing that reports failures must
    not be a new way for a request to fail. */
-export async function recordServerError(db: Db, captured: CapturedError, now = Date.now()): Promise<{ fingerprint: string; count: number | null; alerted: boolean }> {
+export async function recordServerError(db: Db, captured: CapturedError, now = Date.now(), email = true): Promise<{ fingerprint: string; count: number | null; alerted: boolean }> {
   const group = describe(captured);
   const commit = deployedCommitShort();
   if (captured.error !== undefined && isDatabaseError(captured.error)) noteDatabase(false, now);
@@ -186,7 +186,7 @@ export async function recordServerError(db: Db, captured: CapturedError, now = D
     console.error(`[monitoring] could not save an error (${errorReason(failure).name}). ${group.name} at ${group.whereAt}.`);
   }
   let alerted = false;
-  const to = environmentName() === "live" || process.env.ERROR_ALERT_EMAILS !== undefined ? alertRecipients() : [];
+  const to = email && (environmentName() === "live" || process.env.ERROR_ALERT_EMAILS !== undefined) ? alertRecipients() : [];
   if (to.length && shouldAlert(group.fingerprint, now)) {
     alerted = true;
     const mail = alertEmail(group, count ?? 1, environmentName(), commit);

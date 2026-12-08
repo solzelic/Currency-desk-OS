@@ -15,6 +15,7 @@ import { seed, DEMO } from "../src/seed.js";
 import { buildApp } from "../src/app.js";
 import { ALERTS_PER_HOUR, alertEmail, alertRecipients, describe, recordServerError, resetAlerts, shouldAlert, stackFrames } from "../src/monitoring/errors.js";
 import { DATABASE_FAILURE_WINDOW_MS, RATES_STALE_MS, noteDatabase, noteRates, noteRatesOff, publicStatus, resetSignals } from "../src/monitoring/signals.js";
+import { notifyBocFeed } from "../src/monitoring/boc-alert.js";
 
 let handle: DbHandle;
 let app: FastifyInstance;
@@ -153,6 +154,16 @@ group("who is told", () => {
     expect(alertRecipients({ ERROR_ALERT_EMAILS: "", PLATFORM_ADMIN_EMAILS: "c@z.ca" })).toEqual([]);
   });
 
+  it("emails the desk when the Bank of Canada pull fails or the newest date is 6 days old", async () => {
+    process.env.ERROR_ALERT_EMAILS = "ops@currencydesk.example";
+    expect(await notifyBocFeed(handle.db, { kind: "failed", detail: "Bank of Canada Valet HTTP 503" })).toBe(true);
+    expect(await notifyBocFeed(handle.db, { kind: "date_gap", detail: "newest 2026-12-01" })).toBe(true);
+    const mails = logged.filter((l) => l.includes("[email simulated]") && l.includes("ops@currencydesk.example"));
+    expect(mails.some((l) => l.includes("rate pull failed"))).toBe(true);
+    expect(mails.some((l) => l.includes("6 days old"))).toBe(true);
+    expect(mails.join("\n")).not.toMatch(/postgres:|password|secret/i);
+  });
+
   it("writes an alert from the class, the place and the count", () => {
     const mail = alertEmail(describe({ kind: "request", where: "/api/x/:id", method: "POST", status: 500, error: new Error(SECRET) }), 3, "live", "abc1234");
     expect(mail.subject).toBe("[CurrencyDesk live] Error at POST /api/x/:id");
@@ -195,7 +206,8 @@ group("GET /api/status", () => {
     const res = await app.inject({ method: "GET", url: "/api/status" });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(Object.keys(body).sort()).toEqual(["components", "ok", "service"]);
+    expect(Object.keys(body).sort()).toEqual(["boc", "components", "ok", "service"]);
+    expect(body.boc).toEqual({ lastPulled: null, newestDate: null, ok: null });
     expect(Object.keys(body.components).sort()).toEqual(["api", "database", "rates"]);
     expect(res.body).not.toMatch(/commit|migration|version/i);
   });

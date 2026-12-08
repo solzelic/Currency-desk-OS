@@ -29,13 +29,11 @@
 import { createRequire } from "node:module";
 import Decimal from "decimal.js";
 import type pg from "pg";
+import { branchZone } from "./branch-zone.js";
 import { idKindForDeal } from "./compliance-gate.js";
 import type { JurisdictionPack } from "./jurisdiction.js";
 
 const require = createRequire(import.meta.url);
-const { rollingWindow } = require("../../../shared/rolling-24h.js") as {
-  rollingWindow: (at: Date, hours?: number) => { start: Date; end: Date } | null;
-};
 const lctrRule = require("../../../shared/lctr-reversal.js") as {
   BOOKING_ERROR_REASON: string; LEFT_OUT_LINE: string;
   FILING_FLAG_FILED: string; FILING_FLAG_PREPARED: string;
@@ -64,10 +62,13 @@ export type IdentificationDeal = {
   purpose?: string | null;
   /** Where the money came from. Same EU due diligence line. */
   sourceOfFunds?: string | null;
-  /** The instant this deal is checked. The live gate uses now.
-      A test pins a wall time so a receipt before midnight can sit
-      inside the 24 hours. */
+  /** The instant this deal is checked. The live gate uses the deal's
+      own time. A test pins a wall time. */
   at?: Date;
+  /** The higher leg, for the per-deal identification line. The
+      24-hour cash total still uses the amount passed beside this
+      deal, which is cash the desk received. */
+  idAmountHome?: Decimal;
 };
 
 export type GateRefusal = {
@@ -250,10 +251,10 @@ async function largeCashRule(
   };
 }
 
-/* Midnight in the branch's zone, then 24 elapsed hours. A calendar
-   date uses this. The large-cash identity gate does not. The gate
-   looks back the rolling 24 hours from the deal, through
-   shared/rolling-24h.js. A stored browser anchor is not applied. */
+/* Midnight in the branch's zone, then 24 elapsed hours. This is the
+   large-cash window: one static day, so a receipt belongs to one
+   window. It is not applied to the 3,000 identification line, which
+   is this deal alone. A rolling look-back is not the report window. */
 export function staticWindow(
   at: Date,
   timeZone: string,
@@ -417,7 +418,8 @@ export async function countryIdentification(
 
   if (!args.verified) {
     if (!line) return { split: true, refusal: NO_LINE };
-    if (hits(args.amountHome, line.amount, line.comparator)) {
+    const idAmount = args.deal.idAmountHome ?? args.amountHome;
+    if (hits(idAmount, line.amount, line.comparator)) {
       return { split: true, refusal: ID_BLOCKED };
     }
     /* s.84. A receipt under the identification line can still be part
@@ -434,7 +436,7 @@ export async function countryIdentification(
         );
         const trigger =
           deskReport && deskReport.lt(rule.trigger) ? deskReport : rule.trigger;
-        const window = rollingWindow(args.deal.at ?? new Date(), 24);
+        const window = staticWindow(args.deal.at ?? new Date(), await branchZone(client, args.branchId));
         if (!window) return { split: true, refusal: ID_BLOCKED };
         const keys: Partial<Record<Axis, string | null>> = {
           conductor: args.deal.customerId?.trim() || null,
@@ -469,7 +471,8 @@ export async function countryIdentification(
       rows.find((item) => item.dealKind === "fx"),
       desk,
     );
-    if (fx && hits(args.amountHome, fx.amount, fx.comparator)) {
+    const idAmount = args.deal.idAmountHome ?? args.amountHome;
+    if (fx && hits(idAmount, fx.amount, fx.comparator)) {
       const customerId = args.deal.customerId?.trim();
       const complete =
         !!customerId &&

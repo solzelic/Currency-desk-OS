@@ -88,12 +88,19 @@ async function desk(entityId: string, packId: string, version: number, home = "C
   );
 }
 
-/* The bank's rate for a currency, dated so many days before today in Toronto. */
+/* A date whose 16:30 Toronto publication has already passed. Today's
+   rate is not in effect before 16:30. */
+const IN_EFFECT = `(CASE WHEN (timezone('America/Toronto', now()))::time >= time '16:30'
+  THEN (timezone('America/Toronto', now()))::date
+  ELSE (timezone('America/Toronto', now()))::date - 1 END)`;
+
+/* The bank's rate for a currency. daysAgo 0 is the rate in effect now. */
 async function bank(currency: string, cadPerUnit: string, daysAgo = 0) {
   await pool.query(
     `INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit, fetched_at)
-     VALUES ((timezone('America/Toronto', now()))::date - $3::int, $1, $2, now())
-     ON CONFLICT (rate_date, currency) DO UPDATE SET cad_per_unit = EXCLUDED.cad_per_unit`,
+     VALUES (${IN_EFFECT} - $3::int, $1, $2, now())
+     ON CONFLICT (rate_date, currency) DO UPDATE SET cad_per_unit = EXCLUDED.cad_per_unit,
+       fetched_at = now()`,
     [currency, cadPerUnit, daysAgo],
   );
 }
@@ -116,7 +123,11 @@ const stored = async (transactionId: string) =>
     `SELECT input_amount::text, output_amount::text, rate::text, cash_in_home::text,
             compliance_threshold_rate::text AS t_rate, compliance_threshold_rate_source AS t_source,
             compliance_threshold_rate_date::text AS t_date, compliance_threshold_rate_stale AS t_stale,
-            compliance_threshold_rate_at AS t_at
+            compliance_threshold_rate_at AS t_at, compliance_threshold_rate_reason AS t_reason,
+            compliance_threshold_boc_rate::text AS boc_rate, compliance_threshold_boc_date::text AS boc_date,
+            compliance_threshold_boc_home::text AS boc_home,
+            compliance_threshold_board_rate::text AS board_rate, compliance_threshold_board_date::text AS board_date,
+            compliance_threshold_board_home::text AS board_home
        FROM ledger_transactions WHERE transaction_id = $1`,
     [transactionId],
   )).rows[0] as Record<string, string | boolean | Date | null>;
@@ -125,7 +136,7 @@ const count = async (entityId: string) =>
 
 describe("the decision, with no database", () => {
   const d = (v: string) => new Decimal(v);
-  const boc = (rate: string, stale = false) => ({ rate: d(rate), rateDate: "2026-12-07", rateAt: null, stale });
+  const boc = (rate: string, late = false) => ({ rate: d(rate), rateDate: "2026-12-07", rateAt: null, late });
 
   it("takes dollars as they are", () => {
     const v = decideCanadaThreshold(d("3000.00"), "CAD", null, null);
@@ -136,13 +147,13 @@ describe("the decision, with no database", () => {
   it("values foreign cash at the bank's rate, not the board's", () => {
     const v = decideCanadaThreshold(d("2178.57"), "USD", boc("1.4000"), d("1.3720"));
     expect(v.home!.toFixed(2)).toBe("3050.00");
-    expect(v).toMatchObject({ source: "boc_daily", stale: false, rateDate: "2026-12-07" });
+    expect(v).toMatchObject({ source: "boc", stale: false, rateDate: "2026-12-07" });
     expect(v.rate!.toFixed(4)).toBe("1.4000");
   });
 
   it("uses the board mid, and says so, when the bank publishes no rate for the currency", () => {
     const v = decideCanadaThreshold(d("1000000"), "XOF", null, d("0.002272727273"));
-    expect(v).toMatchObject({ source: "board_no_boc", stale: false, rateDate: null });
+    expect(v).toMatchObject({ source: "no_boc", stale: false, rateDate: null, reason: "never_published" });
     expect(v.home!.toFixed(2)).toBe("2272.73");
   });
 
@@ -161,17 +172,16 @@ describe("the decision, with no database", () => {
     expect(v.overEveryLine).toBe(true);
   });
 
-  it("values a stale bank rate both ways and takes the higher figure, with the stale flag set", () => {
-    const late = decideCanadaThreshold(d("1000"), "USD", boc("1.4000", true), d("1.3720"));
-    expect(late).toMatchObject({ source: "boc_daily", stale: true });
-    expect(late.home!.toFixed(2)).toBe("1400.00");
-    // a currency the bank stopped publishing: the old row is lower than today's board
-    const stopped = decideCanadaThreshold(d("1000"), "SAR", boc("0.3600", true), d("0.3750"));
-    expect(stopped).toMatchObject({ source: "board_stale", stale: true, rateDate: "2026-12-07" });
-    expect(stopped.home!.toFixed(2)).toBe("375.00");
-    // stale and no board at all: the bank's last figure, flagged
+  it("uses the board mid when the bank's rate is late, and does not put the bank's date on it", () => {
+    const late = decideCanadaThreshold(d("1000"), "USD", boc("1.4500", true), d("1.3720"), { boardDate: "2026-12-08" });
+    expect(late).toMatchObject({ source: "boc_late", stale: true, rateDate: "2026-12-08" });
+    expect(late.home!.toFixed(2)).toBe("1372.00");
+    expect(late.bocDate).toBe("2026-12-07");
+    expect(late.bocHome!.toFixed(2)).toBe("1450.00");
+    expect(late.boardHome!.toFixed(2)).toBe("1372.00");
+    // late and no board at all: the bank's last figure, flagged, so the deal is not blocked
     const alone = decideCanadaThreshold(d("1000"), "SAR", boc("0.3600", true), null);
-    expect(alone).toMatchObject({ source: "boc_daily", stale: true, overEveryLine: false });
+    expect(alone).toMatchObject({ source: "boc_late", stale: true, overEveryLine: false });
   });
 });
 
@@ -187,6 +197,8 @@ postgres("Canadian lines at the Bank of Canada rate", () => {
     await desk(V2, "pack-ca-v2", 2);
     await desk(GB, "pack-gb-v1", 1, "GBP");
     await pool.query("DELETE FROM boc_daily_rates WHERE currency IN ('USD','EUR','XOF')");
+    await pool.query("DELETE FROM boc_feed");
+    await pool.query("DELETE FROM boc_series");
     await bank("USD", BOC_USD);
     await bank("EUR", "1.5300");
   });
@@ -231,10 +243,11 @@ postgres("Canadian lines at the Bank of Canada rate", () => {
     // the lines: the bank's 1.4000
     expect(new Decimal(String(row.cash_in_home)).toFixed(2)).toBe("1400.00");
     expect(new Decimal(String(row.t_rate)).toFixed(4)).toBe("1.4000");
-    expect(row.t_source).toBe("boc_daily");
+    expect(row.t_source).toBe("boc");
     expect(row.t_stale).toBe(false);
-    const today = (await pool.query("SELECT (timezone('America/Toronto', now()))::date::text AS d")).rows[0].d;
-    expect(row.t_date).toBe(today);
+    const inEffect = (await pool.query(`SELECT ${IN_EFFECT}::text AS d`)).rows[0].d;
+    expect(row.t_date).toBe(inEffect);
+    expect(row.boc_date).toBe(inEffect);
     expect(row.t_at).toBeInstanceOf(Date);
   });
 
@@ -244,6 +257,8 @@ postgres("Canadian lines at the Bank of Canada rate", () => {
     expect(new Decimal(String(row.cash_in_home)).toFixed(2)).toBe("500.00");
     expect(row.t_source).toBeNull();
     expect(row.t_stale).toBeNull();
+    // the foreign currency paid out is still valued, and kept beside the dollars
+    expect(row.boc_rate).not.toBeNull();
   });
 
   it("prices a cross through dollars at the bank's rate for the currency received", async () => {
@@ -251,7 +266,7 @@ postgres("Canadian lines at the Bank of Canada rate", () => {
     const posted = await sell(V2, known(V2), "EUR", "1000.00", { to: "USD" });
     const row = await stored(posted.transactionId);
     expect(new Decimal(String(row.cash_in_home)).toFixed(2)).toBe("1530.00");
-    expect(row.t_source).toBe("boc_daily");
+    expect(row.t_source).toBe("boc");
   });
 
   /* Acceptance check 7, the 10,000 line. */
@@ -285,35 +300,77 @@ postgres("Canadian lines at the Bank of Canada rate", () => {
     // board: 440 XOF per CAD. XOF 1,000,000 is CAD 2,272.73
     const posted = await sell(V2, known(V2), "XOF", "1000000");
     const row = await stored(posted.transactionId);
-    expect(row.t_source).toBe("board_no_boc");
+    expect(row.t_source).toBe("no_boc");
+    expect(row.t_reason).toBe("never_published");
     expect(row.t_stale).toBe(false);
-    expect(row.t_date).toBeNull();
+    expect(row.boc_date).toBeNull();
     expect(new Decimal(String(row.cash_in_home)).toFixed(2)).toBe("2272.73");
     // and the line still binds at that figure: XOF 1,320,000 is CAD 3,000.00
     await expect(sell(V2, walkIn(V2, 3), "XOF", "1320000")).rejects.toMatchObject({ code: "COMPLIANCE_BLOCKED" });
   });
 
-  it("flags a bank rate older than the last business day as stale, and does not value under it", async () => {
+  it("uses the board mid for a rate 6 or more days old, and stores both rates and both dates", async () => {
     await noBank("USD");
-    await bank("USD", "1.4500", 9); // nine days old: stale. Higher than the board's 1.3720.
+    await bank("USD", "1.4500", 9); // nine days old: late. Higher than the board's 1.3720.
     try {
       const posted = await sell(V2, known(V2), "USD", "1000.00");
       const row = await stored(posted.transactionId);
       expect(row.t_stale).toBe(true);
-      expect(row.t_source).toBe("boc_daily");
-      expect(new Decimal(String(row.cash_in_home)).toFixed(2)).toBe("1450.00");
+      expect(row.t_source).toBe("boc_late");
+      expect(new Decimal(String(row.cash_in_home)).toFixed(2)).toBe("1372.00");
+      expect(new Decimal(String(row.boc_rate)).toFixed(4)).toBe("1.4500");
+      expect(new Decimal(String(row.board_rate)).toFixed(4)).toBe("1.3720");
+      expect(row.boc_date).not.toBe(row.t_date);
+      expect(row.t_date).toBe(row.board_date);
 
       await noBank("USD");
-      await bank("USD", "1.3000", 9); // stale and lower than the board
+      await bank("USD", "1.3000", 9); // late and lower than the board: still the board
       const second = await sell(V2, known(V2), "USD", "1000.00");
       const other = await stored(second.transactionId);
       expect(other.t_stale).toBe(true);
-      expect(other.t_source).toBe("board_stale");
+      expect(other.t_source).toBe("boc_late");
       expect(new Decimal(String(other.cash_in_home)).toFixed(2)).toBe("1372.00");
+      expect(new Decimal(String(other.boc_home)).toFixed(2)).toBe("1300.00");
     } finally {
       await noBank("USD");
       await bank("USD", BOC_USD);
     }
+  });
+
+  it("values a dropped currency at the board mid, with no stale flag", async () => {
+    const s = scopeOf(V2);
+    await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'RUB'");
+    await pool.query("DELETE FROM boc_series WHERE currency = 'RUB'");
+    await pool.query(
+      `INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit, fetched_at) VALUES ('2026-04-30', 'RUB', 0.01819, now())`,
+    );
+    await pool.query(
+      `INSERT INTO ledger_rates (tenant_id, legal_entity_id, branch_id, workspace_id, currency, units_per_cad)
+       VALUES ($1,$2,$3,$4,'RUB',50) ON CONFLICT DO NOTHING`,
+      [s.tenantId, s.legalEntityId, s.branchId, s.workspaceId],
+    );
+    await pool.query(
+      `INSERT INTO ledger_till_balances (tenant_id, legal_entity_id, branch_id, workspace_id, till_id, currency, available_amount)
+       VALUES ($1,$2,$3,$4,$5,'RUB',10000000) ON CONFLICT DO NOTHING`,
+      [s.tenantId, s.legalEntityId, s.branchId, s.workspaceId, s.tillId],
+    );
+    try {
+      const posted = await sell(V2, known(V2), "RUB", "1000.00");
+      const row = await stored(posted.transactionId);
+      expect(row.t_source).toBe("no_boc");
+      expect(row.t_reason).toBe("dropped");
+      expect(row.t_stale).toBe(false);
+      expect(row.t_date).not.toBe("2026-04-30");
+      expect(row.boc_date).toBe("2026-04-30");
+    } finally {
+      await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'RUB'");
+      await pool.query("DELETE FROM boc_series WHERE currency = 'RUB'");
+    }
+  });
+
+  it("asks for identification when the outgoing leg reaches the line and the cash paid does not", async () => {
+    // CAD 2,950 in is under 3,000. The USD paid out, at the bank's 1.4000, is over.
+    await expect(sell(V1, walkIn(V1, 1), "CAD", "2950.00", { to: "USD" })).rejects.toMatchObject({ code: "COMPLIANCE_BLOCKED" });
   });
 
   it("leaves a desk that is not Canadian exactly as it was", async () => {

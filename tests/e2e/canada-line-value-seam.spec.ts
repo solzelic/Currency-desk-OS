@@ -22,7 +22,11 @@ let pool: InstanceType<typeof Pool>;
 test.beforeAll(async () => {
   pool = new Pool({ connectionString: process.env.SEAM_DATABASE_URL! });
   await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
-  await pool.query("INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES ((timezone('America/Toronto', now()))::date, 'USD', 3.2000)");
+  await pool.query("DELETE FROM boc_feed");
+  await pool.query(`INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES (
+    (CASE WHEN (timezone('America/Toronto', now()))::time >= time '16:30'
+          THEN (timezone('America/Toronto', now()))::date
+          ELSE (timezone('America/Toronto', now()))::date - 1 END), 'USD', 3.2000)`);
 });
 test.afterAll(async () => {
   await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
@@ -37,7 +41,7 @@ test("the form takes the line value from the server, and never values cash one f
   const preview = await page.evaluate(() =>
     (window as any).CDOS.Backend.previewQuote({ from: "USD", to: "CAD", inputAmount: "1000.00", feeCad: "0.00", direction: "customer_sell_foreign" }),
   );
-  expect(preview.threshold).toMatchObject({ home: "3200.00", source: "boc_daily", stale: false });
+  expect(preview.threshold).toMatchObject({ home: "3200.00", source: "boc", stale: false });
   expect(Number(preview.outputAmount)).toBeLessThan(3000);
 
   const read = await page.evaluate((p) => {

@@ -20,9 +20,10 @@ import { seedOwner } from "./platform/team.js";
 import { buildApp } from "./app.js";
 import { ratesSyncIntervalMs, warnRatesSyncMinutes } from "./rates/sync-interval.js";
 import { startRatesSync } from "./rates/sync-schedule.js";
-import { BOC_SYNC_MS, startBocSync } from "./rates/boc.js";
+import { BOC_SYNC_MS, bocSyncEnabled, fetchBocDailyRates, startBocSync } from "./rates/boc.js";
 import { ledgerPoolFor } from "./ledger/routes.js";
-import { noteRatesOff } from "./monitoring/signals.js";
+import { noteBoc, noteRatesOff } from "./monitoring/signals.js";
+import { notifyBocFeed } from "./monitoring/boc-alert.js";
 import { recordServerError } from "./monitoring/errors.js";
 import { startSanctionsFetch } from "./screening/fetch.js";
 import { siteDomainRefreshIntervalMs, startSiteDomainRefresh } from "./sites.js";
@@ -166,12 +167,20 @@ export async function listenServer(app: FastifyInstance, db: Db, pool: import("p
   } else {
     noteRatesOff();
   }
-  /* The Bank of Canada's daily rate (CD-146), on the same switch: the
-     compliance rate for the dollar lines, pulled four times a day and
-     kept by date. Only a server with a ledger has the table. */
-  if (process.env.RATES_SYNC !== "off") {
+  /* The Bank of Canada's daily rate (CD-146). Live stays on the
+     market-rate switch. Staging pulls even when that switch is off.
+     Boot, every six hours, and once a day at 17:00 Toronto. */
+  if (bocSyncEnabled()) {
     const ledger = ledgerPoolFor(app);
-    if (ledger) startBocSync(ledger, BOC_SYNC_MS);
+    if (ledger) {
+      startBocSync(ledger, BOC_SYNC_MS, fetchBocDailyRates, {
+        onPull: (result) => {
+          noteBoc({ at: Date.now(), ok: result.ok, newestDate: result.newestDate });
+          if (!result.ok) void notifyBocFeed(db, { kind: "failed", detail: result.detail });
+          else if (result.dateGap) void notifyBocFeed(db, { kind: "date_gap", detail: result.detail });
+        },
+      });
+    }
   }
   /* A failure outside any request: a timer, a background pull, a promise
      nobody awaited. The monitor is told and changes nothing: the process

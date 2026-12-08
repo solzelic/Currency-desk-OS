@@ -210,22 +210,28 @@ postgres("quote service against real PostgreSQL", () => {
       return res.json() as { marketMid: string; outputAmount: string; threshold: { home: string | null; overEveryLine: boolean; source: string | null; stale: boolean; rateDate: string | null } | null };
     };
     await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
+    await pool.query("DELETE FROM boc_feed");
     try {
       // the bank publishes nothing for the currency: the board mid, and it says so
       const board = await ask("USD", "CAD", "1000.00", "customer_sell_foreign");
-      expect(board.threshold).toMatchObject({ source: "board_no_boc", stale: false, rateDate: null, overEveryLine: false });
+      expect(board.threshold).toMatchObject({ source: "no_boc", stale: false, overEveryLine: false });
       expect(Number(board.threshold!.home)).toBeCloseTo(1000 * Number(board.marketMid), 2);
 
       // the bank's rate is on file: the lines are measured at it, and the price does not move
-      await pool.query("INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES ((timezone('America/Toronto', now()))::date, 'USD', 1.9000)");
+      await pool.query(`INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES (
+        (CASE WHEN (timezone('America/Toronto', now()))::time >= time '16:30'
+              THEN (timezone('America/Toronto', now()))::date
+              ELSE (timezone('America/Toronto', now()))::date - 1 END), 'USD', 1.9000)`);
       const bank = await ask("USD", "CAD", "1000.00", "customer_sell_foreign");
-      expect(bank.threshold).toMatchObject({ home: "1900.00", source: "boc_daily", stale: false, overEveryLine: false });
+      expect(bank.threshold).toMatchObject({ home: "1900.00", source: "boc", stale: false, overEveryLine: false });
       expect(bank.threshold!.rateDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(bank.outputAmount).toBe(board.outputAmount);
 
-      // dollars in: the amount is the amount
+      // dollars in, foreign out: the identification figure is the higher leg.
+      // USD paid out at the bank's 1.9000 is above the CAD 1,000 handed over.
       const dollars = await ask("CAD", "USD", "1000.00", "customer_buy_foreign");
-      expect(dollars.threshold).toMatchObject({ home: "1000.00", source: null, stale: false });
+      expect(dollars.threshold).toMatchObject({ source: "boc", stale: false, overEveryLine: false });
+      expect(Number(dollars.threshold!.home)).toBeGreaterThan(1000);
     } finally {
       await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
     }
@@ -234,7 +240,10 @@ postgres("quote service against real PostgreSQL", () => {
   it("posts a frozen quote with the lines measured at the Bank of Canada's rate, and the price at the board", async () => {
     const bankRate = async (value: string | null) => {
       await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
-      if (value) await pool.query("INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES ((timezone('America/Toronto', now()))::date, 'USD', $1)", [value]);
+      if (value) await pool.query(`INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES (
+        (CASE WHEN (timezone('America/Toronto', now()))::time >= time '16:30'
+              THEN (timezone('America/Toronto', now()))::date
+              ELSE (timezone('America/Toronto', now()))::date - 1 END), 'USD', $1)`, [value]);
     };
     const quote = async () => {
       const res = await app.inject({ method: "POST", url: "/api/quotes", cookies: await cookie(), payload: { ...body, from: "USD", to: "CAD", inputAmount: "1000.00", feeCad: "0.00", direction: "customer_sell_foreign" } });
@@ -265,7 +274,7 @@ postgres("quote service against real PostgreSQL", () => {
       expect(new Decimal(row.out).eq(made.outputAmount)).toBe(true);
       expect(new Decimal(row.cash).toFixed(2)).toBe("3200.00");
       expect(new Decimal(row.rate).toFixed(4)).toBe("3.2000");
-      expect(row).toMatchObject({ source: "boc_daily", stale: false });
+      expect(row).toMatchObject({ source: "boc", stale: false });
       expect(row.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
       // no bank rate: the board mid, named as such, and the same figure the quote froze
@@ -274,7 +283,8 @@ postgres("quote service against real PostgreSQL", () => {
       const boardPosted = await post(boardQuote.quoteId, "boc-quote-board");
       expect(boardPosted.statusCode, boardPosted.body).toBe(201);
       const boardRow = (await pool.query("SELECT cash_in_home::text AS cash, compliance_threshold_rate_source AS source, compliance_threshold_rate_date AS day FROM ledger_transactions WHERE quote_id=$1", [boardQuote.quoteId])).rows[0];
-      expect(boardRow).toMatchObject({ source: "board_no_boc", day: null });
+      expect(boardRow).toMatchObject({ source: "no_boc" });
+      expect(boardRow.day).not.toBeNull();
       expect(new Decimal(boardRow.cash).toFixed(2)).toBe(new Decimal(1000).mul(boardQuote.marketMid).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2));
     } finally {
       await bankRate(null);

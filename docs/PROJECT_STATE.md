@@ -12,17 +12,22 @@ What is true now, on a desk with a Canadian pack and a dollar book:
 - The bank's daily rates are pulled from its Valet feed at boot and every six
   hours, on the `RATES_SYNC` switch, and kept by date in `boc_daily_rates`
   (migration 090, from the earlier slice in #675).
-- When an exchange posts, by frozen quote or directly, the cash the customer
-  handed over is valued for the lines at the bank's latest published rate for
-  that currency. That value goes to the identification check, the purpose and
-  source check on the direct post, the 24-hour total, and is stored as
-  `cash_in_home`. A cross is valued on the currency received, through dollars.
+- When an exchange posts, by frozen quote or directly, both legs are valued
+  for the identification line. Cash the customer handed over is what the
+  report and the 24-hour total use, stored as `cash_in_home`. The rate is the
+  latest Bank of Canada rate whose publication (that date at 16:30 Toronto)
+  is at or before the deal's own time. A frozen quote uses the time the quote
+  was made. A direct post uses the post itself.
 - The deal's price, spread and cost basis are untouched. They stay at the
-  board rate.
-- The deal stores the rate used, when it was stored, the bank's own date for
-  it, its source and whether it was stale (migration 091 adds the date and the
-  stale flag). Sources: `boc_daily`; `board_no_boc` when the bank publishes no
-  rate for the currency and the board mid is used; `board_stale`, below.
+  board rate. Virtual currency is not valued at the Bank of Canada rate.
+- The deal stores the rate used and its own date, the source, the stale flag,
+  and both the Bank's rate and the board rate with both dates and both CAD
+  values (migration 092). Sources: `boc` when the Bank's rate is in effect;
+  `boc_late` when it is 6 or more calendar days old or the last pull failed;
+  `no_boc` when the Bank publishes none, with a reason `dropped`,
+  `never_published` or `no_data_loaded`. A dropped series is RUB or SAR after
+  2026-04-30, VND after 2019-12-31, or any series the last pull found 6 or
+  more days behind the newest date in that pull. A newer rate clears it.
 - Dollars paid in are taken as they are and nothing is converted.
 - With no bank rate and no board rate the deal is over every line. An exchange
   cannot reach that today, because it is refused earlier for having no board
@@ -33,24 +38,35 @@ What is true now, on a desk with a Canadian pack and a dollar book:
   unknown, which the form already treats as identification required. The old
   fallback to a rate of 1 is gone.
 
-**Not yet ruled, and decided conservatively here.** A rate is stale when it is
-older than the last business day. That can be a late feed for a currency the
-bank still covers, or the last row of a currency the bank stopped publishing
-(it dropped RUB and SAR in May 2026). The ticket's note of 21 November asks
-Compliance to rule on each before implementation, and no ruling is on file.
-Until there is one, a stale rate is valued both at the bank's last figure and
-at the board mid and the higher value is used, with the stale flag set and the
-source saying which rate it was. Whichever reading is right, the deal was not
-valued under it. Compliance should confirm or replace this rule.
+If the Bank of Canada rate for this currency is unavailable or stale, the shop's board mid is used. If the Bank of Canada no longer publishes this currency, the shop's board mid is used, as the ordinary course rate.
+
+That is option A, the default in `server/src/rates/boc-policy.ts`. The other
+reading keeps the last Bank of Canada rate for the value and uses the higher
+of the two only for the identification prompt and the review flag. Switching
+is the one constant `LATE_BOC_POLICY`. The owner has not answered which of
+the two stands. A weekend or a holiday is not stale: stale starts at 6
+calendar days, and the Christmas gap from 24 to 29 December 2026 is 5.
+
+The large-cash total uses the branch's static day, midnight to the next
+midnight, not a rolling 24 hours, and not the 3,000 line. When a Bank of
+Canada rate is in effect and only the board value crosses the report line,
+the deal is flagged for review and the report follows the Bank's value.
+
+The pull runs at boot, every six hours, and daily at 17:00 Toronto.
+`recent=20`. Live still follows the `RATES_SYNC` switch. Staging pulls even
+when that switch is off. `GET /api/admin/health` shows the last pull and the
+newest Bank of Canada date. `GET /api/status` repeats those two from memory,
+with no database read and no secret. A failed pull, or a newest date 6 or
+more days old, emails `ERROR_ALERT_EMAILS` or else `PLATFORM_ADMIN_EMAILS`,
+on staging as well as live.
 
 Not done: the form's own 24-hour hint still values earlier rows from the board
 when a row carries no server figure; the server's check is the one that binds.
 Cheques and remittances are valued in dollars already and are unchanged.
 Deals posted before this keep the board value they stored; nothing is
 backfilled, and the ticket's look back still applies if a real shop has traded.
-The bank's holidays are not known to the stale test, so a rate dated before a
-holiday reads as stale the day after. The feed has not been pulled from this
-sandbox, which cannot reach the bank; the parser is tested on the feed's shape.
+The feed has not been pulled from this sandbox, which cannot reach the bank;
+the parser is tested on the feed's shape.
 
 Checked on PostgreSQL 16: `server/tests/canada-boc-threshold.postgres.test.ts`
 (17 tests; the 8 that post a deal failed before the change),
