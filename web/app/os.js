@@ -9094,10 +9094,11 @@ if (typeof module !== "undefined" && module.exports) {
     };
     const changeMyPassword = async () => {
       if (!pwForm) return;
-      if (pwForm.a.length < 8) {
+      const passwordMin = pinOwner ? 12 : 8;
+      if (pwForm.a.length < passwordMin) {
         setPwForm(f => ({
           ...f,
-          msg: 'New password needs at least 8 characters.'
+          msg: pinOwner ? 'New password needs at least 12 characters.' : 'New password needs at least 8 characters.'
         }));
         return;
       }
@@ -9125,6 +9126,7 @@ if (typeof module !== "undefined" && module.exports) {
             newPassword: pwForm.a
           })
         });
+        const data = await res.json().catch(() => null);
         if (res.status === 401) {
           setPwForm(f => ({
             ...f,
@@ -9137,7 +9139,7 @@ if (typeof module !== "undefined" && module.exports) {
           setPwForm(f => ({
             ...f,
             busy: false,
-            msg: 'Couldn\u2019t save (' + res.status + ') \u2014 try again.'
+            msg: data && data.detail || 'Couldn\u2019t save (' + res.status + ') \u2014 try again.'
           }));
           return;
         }
@@ -9856,7 +9858,7 @@ if (typeof module !== "undefined" && module.exports) {
         ...f,
         a: ev.target.value
       })),
-      placeholder: "New password \xB7 min 8 chars",
+      placeholder: pinOwner ? 'New password · min 12 chars' : 'New password · min 8 chars',
       className: "w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5",
       style: inSty
     }), /*#__PURE__*/React.createElement("input", {
@@ -73645,7 +73647,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         return;
       }
       if (newPw.length < 8) {
-        setErr('Pick a password of at least 8 characters.');
+        setErr('Pick a password of at least 8 characters. An owner or platform admin needs 12.');
         return;
       }
       if (sending.current) return;
@@ -74530,7 +74532,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           setNewPw(e.target.value);
           setErr('');
         },
-        placeholder: "At least 8 characters",
+        placeholder: "At least 8 characters. Owners need 12.",
         autoComplete: "new-password",
         style: {
           width: '100%',
@@ -74562,6 +74564,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           cursor: 'pointer'
         }
       }, showPw ? 'HIDE' : 'SHOW')), /*#__PURE__*/React.createElement("div", {
+        style: {
+          fontSize: 11.5,
+          color: 'var(--si-faint)',
+          marginTop: 8,
+          lineHeight: 1.5
+        }
+      }, "An owner or platform admin needs at least 12 characters. Anyone else needs at least 8."), /*#__PURE__*/React.createElement("div", {
         style: {
           fontSize: 11.5,
           color: 'var(--si-faint)',
@@ -77747,6 +77756,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   function SetPassword({
     staffId,
     current,
+    owner,
     onDone,
     onBack
   }) {
@@ -77754,10 +77764,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const [b, setB] = useState('');
     const [err, setErr] = useState('');
     const [busy, setBusy] = useState(false);
+    const min = owner ? 12 : 8;
+    const hint = owner ? 'at least 12 characters' : 'at least 8 characters';
     const submit = async e => {
       e.preventDefault();
-      if (a.length < 8) {
-        setErr('Pick at least 8 characters.');
+      if (a.length < min) {
+        setErr(owner ? 'Pick at least 12 characters.' : 'Pick at least 8 characters.');
         return;
       }
       if (a !== b) {
@@ -77778,8 +77790,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             newPassword: a
           })
         });
+        const data = await res.json().catch(() => null);
         if (!res.ok) {
-          setErr('Couldn\u2019t save the new password (' + res.status + ') \u2014 try again.');
+          setErr(data && data.detail || 'Couldn\u2019t save the new password (' + res.status + ') \u2014 try again.');
           setBusy(false);
           return;
         }
@@ -77811,7 +77824,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       type: "password",
       value: a,
       onChange: e => setA(e.target.value),
-      placeholder: "at least 8 characters",
+      placeholder: hint,
       autoComplete: "new-password",
       autoFocus: true
     })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
@@ -77970,7 +77983,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const canNext = () => {
       if (step === 0) return !!d.country;
       if (step === 1) return d.businessName.trim().length > 0;
-      if (step === 2) return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email) && d.password.length >= 8 && d.slug.length >= 2 && !!d.ownerName.trim();
+      if (step === 2) return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email) && d.password.length >= 12 && d.slug.length >= 2 && !!d.ownerName.trim();
       if (step === 3) return !!d.plan;
       if (step === 4) return !!reg.follow || d.idThreshold > 0;
       return true;
@@ -77981,7 +77994,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     };
     const advance = () => {
       if (!canNext()) {
-        setErr(step === 2 ? 'Fill in your name, a valid email, an 8+ character password and a desk address.' : 'Pick an option to continue.');
+        setErr(step === 2 ? 'Fill in your name, a valid email, a 12+ character password and a desk address.' : 'Pick an option to continue.');
         return;
       }
       setErr('');
@@ -78302,7 +78315,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       style: {
         marginBottom: 14
       }
-    }, "You\u2019ll verify this email with a code, then it\u2019s your sign-in."), field('Your name', 'ownerName', 'Dana Kim'), field('Work email', 'email', 'you@business.com', 'email'), field('Password', 'password', 'at least 8 characters', 'password'), field('Desk address', 'slug', 'maplefx'), /*#__PURE__*/React.createElement("div", {
+    }, "You\u2019ll verify this email with a code, then it\u2019s your sign-in."), field('Your name', 'ownerName', 'Dana Kim'), field('Work email', 'email', 'you@business.com', 'email'), field('Password', 'password', 'at least 12 characters', 'password'), field('Desk address', 'slug', 'maplefx'), /*#__PURE__*/React.createElement("div", {
       style: {
         fontSize: 10.5,
         color: 'var(--faint)',
@@ -82180,6 +82193,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     if (stage === 'setpass') return /*#__PURE__*/React.createElement(SetPassword, {
       staffId: user,
       current: pwTemp && pwTemp.current,
+      owner: srvUser ? srvUser.role === 'administrator' : !!(authRec && authRec.role === 'Owner'),
       onDone: async () => {
         setPwTemp(null);
         markPersistRole(authRec && authRec.role);

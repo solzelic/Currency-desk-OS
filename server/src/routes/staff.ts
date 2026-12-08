@@ -41,6 +41,7 @@ import { z } from "zod";
 import { schema } from "../db/index.js";
 import type { Db } from "../db/index.js";
 import { hashPassword, temporaryPassword } from "../auth/password.js";
+import { checkPrivilegedPassword, passwordRuleApplies, privilegedPasswordBody } from "../auth/account-password.js";
 import { resolveSession, revokeAllSessions, SESSION_COOKIE, type SessionUser } from "../auth/sessions.js";
 import { audit } from "../audit.js";
 import { sendEmail, type EmailStatus } from "../email.js";
@@ -382,6 +383,10 @@ export function registerStaffRoutes(app: FastifyInstance, db: Db) {
        and setting a password afterwards leaves an account nobody can reach
        if anything in between fails — which is precisely the state
        onboarding leaves behind and this route exists to stop. */
+    if (b.password && await passwordRuleApplies(db, { role: b.role, tenantId: who.tenantId, staffId: b.staffId })) {
+      const refused = privilegedPasswordBody(await checkPrivilegedPassword(b.password));
+      if (refused) return reply.code(422).send(refused);
+    }
     const temp = b.password ?? temporaryPassword();
     await db.insert(schema.staffUsers).values({
       id: `${who.tenantId}:${b.staffId}`,
@@ -503,6 +508,10 @@ export function registerStaffRoutes(app: FastifyInstance, db: Db) {
     if (!canManage(who, target.role)) return reply.code(403).send({ error: "role_exceeds_yours" });
     // your own password changes via /api/auth/change-password (needs the current one)
     if (target.id === who.id) return reply.code(403).send({ error: "use_change_password" });
+    if (await passwordRuleApplies(db, target)) {
+      const refused = privilegedPasswordBody(await checkPrivilegedPassword(parsed.data.password));
+      if (refused) return reply.code(422).send(refused);
+    }
 
     await db
       .update(schema.staffUsers)

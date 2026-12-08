@@ -12,12 +12,13 @@ import { schema } from "./db/index.js";
 import { requirePackForCountry } from "./ledger/jurisdiction.js";
 import type { Db } from "./db/index.js";
 import { hashPassword } from "./auth/password.js";
+import { checkPrivilegedPassword } from "./auth/account-password.js";
 import { ensureDefaultChequeSchedule } from "./state/default-cheque-schedule.js";
 
 // the operator's own tenant — hidden from the customer desk list
 export const PLATFORM_TENANT = "tnt-platform";
 
-export async function ensurePlatformAdmin(db: Db, email: string, password: string): Promise<"created" | "exists"> {
+export async function ensurePlatformAdmin(db: Db, email: string, password: string): Promise<"created" | "exists" | "refused"> {
   const tenantId = PLATFORM_TENANT;
   const legalEntityId = "le-platform";
   const branchId = "br-platform";
@@ -32,6 +33,11 @@ export async function ensurePlatformAdmin(db: Db, email: string, password: strin
   const existing = await db.select({ id: schema.staffUsers.id }).from(schema.staffUsers).where(eq(schema.staffUsers.id, id)).limit(1);
   if (existing.length) {
     return "exists";
+  }
+  const verdict = await checkPrivilegedPassword(password);
+  if (!verdict.ok) {
+    console.warn(`[platform-admin] bootstrap password refused: ${verdict.reason}`);
+    return "refused";
   }
   const passwordHash = await hashPassword(password);
   await db.insert(schema.staffUsers).values({ id, tenantId, legalEntityId, branchId, staffId: email, name: "Platform Admin", role: "administrator", authorizedBranchIds: [branchId], passwordHash, mustChangePassword: false, passwordUpdatedAt: new Date() });
