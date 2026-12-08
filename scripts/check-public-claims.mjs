@@ -38,16 +38,14 @@
    banned pattern. A cash total that starts at midnight, resets at
    midnight, or uses a static or calendar-day window is banned on
    every served page. "does not reset at midnight" and "never resets
-   at midnight" stay, because they deny that reset. "ending at
-   midnight shop time" stays, because that is the business day the
-   Canadian desk counts. Those phrases are blanked before the match,
-   and any other midnight,
+   at midnight" stay, because they deny that reset. Those two
+   denials are blanked before the match, and any other midnight,
    including "mid-night", fails. "15 calendar days" stays, because
    it is a filing deadline. A singular "calendar day" fails. "each
    day" fails when reset, aggregation, added, or total sits within
    80 characters. "12:00 am", "12:00am", "12 am", "12am", and
-   "12:00 a.m." fail. A pack that still rolls says so. The Canadian
-   desk counts the business day, ending at midnight shop time.
+   "12:00 a.m." fail. The cash total on the desk screen is the
+   rolling 24 hours before each deal.
 
    The same window claims are read from the in-app help: every
    file in os-src and web/app/os.js. Comments are removed first,
@@ -314,8 +312,7 @@ function withoutAllowed(text, rel) {
   scanned = scanned
     .replace(/\bdoes not reset at midnight\b/g, " ")
     .replace(/\bnever resets at midnight\b/g, " ")
-    .replace(/\bnever reset at midnight\b/g, " ")
-    .replace(/\bending at midnight shop time\b/g, " ");
+    .replace(/\bnever reset at midnight\b/g, " ");
   if (!REGULATOR_PAGES.has(rel)) return scanned;
   for (const phrase of REGULATOR_CLAUSES) {
     const re = new RegExp(`${CLAUSE_BEFORE}\\s*${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*${CLAUSE_AFTER}`, "g");

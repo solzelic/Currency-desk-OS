@@ -3,17 +3,10 @@ import type pg from "pg";
 /* The clock a branch keeps. The process zone, and UTC, are not
    that clock. A missing branches table falls back to America/Toronto.
 
-   A savepoint is only legal inside a transaction. Occupancy reads
-   the zone on a pool connection that has not begun one, and a post
-   reads it on the connection it already holds. The savepoint is
-   used only when a transaction is already open, so a missing table
-   does not abort that transaction. Outside one, the failed read
-   ends with the statement. */
-
-async function inTransaction(client: pg.PoolClient): Promise<boolean> {
-  const status = await client.query("SELECT txid_current_if_assigned() AS tx");
-  return status.rows[0]?.tx != null;
-}
+   A savepoint keeps a missing table from aborting the caller's
+   transaction. It is legal only inside one. A transaction that has
+   not written yet still has no assigned id, so the savepoint is
+   tried, and SQLSTATE 25P01 means there was no transaction. */
 
 async function readZone(
   client: pg.PoolClient,
@@ -21,8 +14,13 @@ async function readZone(
   sql: string,
   params: unknown[],
 ): Promise<string> {
-  const open = await inTransaction(client);
-  if (open) await client.query(`SAVEPOINT ${savepoint}`);
+  let open = true;
+  try {
+    await client.query(`SAVEPOINT ${savepoint}`);
+  } catch (error) {
+    if ((error as { code?: string }).code !== "25P01") throw error;
+    open = false;
+  }
   try {
     const found = await client.query(sql, params);
     if (open) await client.query(`RELEASE SAVEPOINT ${savepoint}`);

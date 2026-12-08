@@ -65,9 +65,11 @@ sets neither, so live does not pull. `recent=20`. `GET /api/admin/health`
 shows the last pull and the newest Bank of Canada date. `GET /api/status`
 keeps `ok`, `service`, and `components`, and `components.boc` is `ok` or
 `stale` with no timestamp. A failed pull, or a newest date 6 or more days
-old, emails `ERROR_ALERT_EMAILS` or else `PLATFORM_ADMIN_EMAILS`. The same
-state sends one reminder a day, and no more than one of those notes in
-that day. The note says the board mid is used.
+old, emails `ERROR_ALERT_EMAILS` or else `PLATFORM_ADMIN_EMAILS`. A
+change of that state emails at once. The same state sends one reminder
+a day, and no more than one of those notes in that day. The note says
+the board mid is used. The desk screen still adds cash over the rolling
+24 hours before each deal. The server's large-cash check is the entity day.
 
 Not done: the form's own 24-hour hint still values earlier rows from the board
 when a row carries no server figure; the server's check is the one that binds.

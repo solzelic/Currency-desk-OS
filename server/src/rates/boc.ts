@@ -160,37 +160,40 @@ type FeedState = "ok" | "failed" | "date_gap";
 /** One note per day while the pull stays failed or the date stays old. */
 const BOC_ALERT_GAP = "24 hours";
 
-/* Record the pull on boc_feed. Returns whether to email. A changed
+/* Record the pull on boc_feed. Returns whether to email. A change of
    state emails at once. The same failed or stale state emails again
-   only after a day, and never more than once in that day. The feed's
-   own text is never stored. */
+   only after a day, and not again inside that day. The feed's own
+   text is never stored. */
 async function claimFeedState(client: pg.PoolClient, state: FeedState, newest: string | null): Promise<boolean> {
   await client.query(
     `INSERT INTO boc_feed (id, last_fetched_at, last_ok, newest_rate_date, last_error, alert_state)
      VALUES (1, now(), true, NULL, NULL, 'ok')
      ON CONFLICT (id) DO NOTHING`,
   );
+  const locked = await client.query(
+    `SELECT alert_state,
+            alerted_at IS NULL OR alerted_at <= now() - $1::interval AS due
+       FROM boc_feed
+      WHERE id = 1
+      FOR UPDATE`,
+    [BOC_ALERT_GAP],
+  );
+  const previous = String(locked.rows[0]?.alert_state ?? "ok");
+  const changed = previous !== state;
+  const due = locked.rows[0]?.due === true;
+  const alert = state !== "ok" && (changed || due);
   await client.query(
     `UPDATE boc_feed
         SET last_fetched_at = now(),
             last_ok = $1,
             newest_rate_date = COALESCE($2::date, newest_rate_date),
             last_error = NULL,
-            alert_state = $3
+            alert_state = $3,
+            alerted_at = CASE WHEN $4 THEN now() WHEN $5 THEN NULL ELSE alerted_at END
       WHERE id = 1`,
-    [state !== "failed", newest, state],
+    [state !== "failed", newest, state, alert, changed],
   );
-  if (state === "ok") return false;
-  const claimed = await client.query(
-    `UPDATE boc_feed
-        SET alerted_at = now()
-      WHERE id = 1
-        AND alert_state = $1
-        AND (alerted_at IS NULL OR alerted_at <= now() - $2::interval)
-      RETURNING id`,
-    [state, BOC_ALERT_GAP],
-  );
-  return (claimed.rowCount ?? 0) > 0;
+  return alert;
 }
 
 async function rejectMove(client: pg.PoolClient, rows: BocRow[]): Promise<void> {

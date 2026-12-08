@@ -100,6 +100,28 @@ postgres("the Bank of Canada daily rate", () => {
     expect((await pool.query("SELECT count(*)::int AS n FROM boc_daily_rates")).rows[0].n).toBe(0);
   });
 
+  it("emails again at once when a failed pull recovers and fails, and when the state becomes a date gap", async () => {
+    const today = await daysAgo(0);
+    const failed = await syncBocDailyRates(pool, async () => { throw new Error("valet is down"); });
+    expect(failed.alert).toBe(true);
+    const recovered = await syncBocDailyRates(pool, async () => ({
+      fetchedAt: new Date(),
+      rows: [{ rateDate: today, currency: "USD", cadPerUnit: "1.2000" }],
+    }));
+    expect(recovered).toMatchObject({ ok: true, alert: false, dateGap: false });
+    const again = await syncBocDailyRates(pool, async () => { throw new Error("valet is down"); });
+    expect(again.alert).toBe(true);
+    await pool.query("DELETE FROM boc_daily_rates");
+    await pool.query("DELETE FROM boc_feed");
+    const down = await syncBocDailyRates(pool, async () => { throw new Error("valet is down"); });
+    expect(down.alert).toBe(true);
+    const gap = await syncBocDailyRates(pool, async () => ({
+      fetchedAt: new Date(),
+      rows: [{ rateDate: "2026-11-05", currency: "USD", cadPerUnit: "1.2000" }],
+    }));
+    expect(gap).toMatchObject({ ok: true, dateGap: true, alert: true });
+  });
+
   it("answers the latest published rate, in dollars per unit, with its date", async () => {
     const inEffect = String((await pool.query(
       `SELECT (CASE WHEN (timezone('America/Toronto', now()))::time >= time '16:30'
