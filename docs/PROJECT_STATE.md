@@ -1,3 +1,25 @@
+## Didit at the counter, on staging (8 December 2026)
+
+The counter can scan an ID, and a send-link check can finish, against the Didit sandbox. Live is unchanged: `DIDIT_LIVE_ALLOWED` stays unset, and nothing here turns Didit on for a shop that is not a test shop.
+
+The desk opens the counter scan. The teller reads the no-selfie notice, the scan runs on the shop device, and the teller confirms the face with the face-match sentence (`face-match-v2`). That confirmation is the face step. The teller can also say the person is not the same. That does not pass, and nothing a customer reads uses the word mismatch. The document-only workflow has no liveness step and no face-match step, so an Approved scan is not failed for lacking them. It stays in progress until the teller confirms, and only when the decision's `workflow_id` is `DIDIT_DOC_WORKFLOW_ID` and the ID list is present. An Approved decision with no ID list is recorded as "ID list not present" and does not pass. A counter scan pass reads "ID scanned. Not an ID record." and "Not screened." It does not read "ID checked" or "Check passed". When `DIDIT_DOC_WORKFLOW_ID` is unset the scan is shown as unavailable, with the reason, and the teller can still send a link or check the ID in person. The value is set on the staging host only. It is not in this repo and it is not set for live.
+
+Every Approved webhook reads `GET /v3/session/{id}/decision/` before the body's Approved is trusted. A miss is not a pass. The client file reads the stored check, so it cannot say the check passed when the record says it did not. An Approved that arrives a day or more after the check started is expired, for Didit and for Persona. A refused expiry write is not treated as stored. A cancelled check stays cancelled.
+
+While a check is open the teller screen keeps waiting. After the wait it offers Close, Send again, and Check in person. It does not give up while the Didit session is still live. Declined, review, and expired each offer Check the ID in person and Start a new check.
+
+A check that is still open after five minutes is read from Didit again. The status read and the sweep do not call Didit again inside a minute, and the teller screen slows its poll after five minutes. The sweep skips a counter scan that is already waiting for the face confirmation, until that check is a day old. Needs review expires after a day. The sweep rotates which open checks it reads, so a newer check is not stuck behind the same oldest twenty. The teller can cancel a check that is starting or in progress. Only a manager or the owner can cancel one that is in review. A second start reuses an open check only when it is the same method.
+
+The counter scan is face to face. A missing province does not block it, and Quebec's face-match limit does not block it. The province gate stays on a remote check and on send-link. A new shop stores the owner's region as the branch province only when this process is the staging runtime. Live provisioning leaves that column unset. On a staging database, migration 092 copies a stated province onto a branch that has none. Live has no staging marker, so that migration changes nothing there. A Day 1 shop opened through the staging door is a test shop.
+
+Email is not configured on staging, by decision. Send then says email is not set up and points at Copy link and Copy text. There is no text message. Copy text is the text.
+
+On staging, a Day 1 shop is created with PIN 0000, and the staging PIN reset still sets 0000 on a Didit test shop. A Persona key, a Persona inquiry, a live Stripe object, a filed report, or a real FINTRAC number is still never reset. Live does not run that reset and does not create Day 1 shops.
+
+A Didit consent names Didit, and a Persona consent names Persona. The Didit retention sentence is "We keep a record that your ID was scanned, who checked it and when, for at least 5 years because the law requires it." "ID scanned. No ID number stored." is shown only after a scan that passed. A returning client is not sent `screened: true` or `clear` unless that client was screened.
+
+Checked with the Didit server tests and `tests/e2e/idv-didit-desk.spec.ts` against a local Didit stub. The hosted Didit page, on a phone, is still a person's job.
+
 ## Server errors are kept, counted and emailed; a public status answer (8 December 2026)
 
 A request that failed with a 500 used to write one line to the host's log.
@@ -151,8 +173,7 @@ unset the start answers 409 `DOC_WORKFLOW_UNSET`. A pass needs the ID
 feature Approved and a server attestation: the staff user id, the role,
 and the database clock. The attestation is refused with 409 unless that
 scan is still in progress with the ID approved. The stored words are
-face-match-v1: "The customer is in front of me. I compared their face with
-the photo on this ID and they are the same person." A later declined,
+face-match-v2: "I inspected the original ID. It looked authentic, valid, and not expired. The customer is in front of me, and their face matches the photo on this ID." A later declined,
 expired, or review result clears that flag and cannot be attested into a
 pass. After a pass, that later result writes a new not-a-pass row and
 leaves the pass row as it was.

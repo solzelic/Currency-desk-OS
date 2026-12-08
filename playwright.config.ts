@@ -13,6 +13,8 @@ import { defineConfig, devices } from "@playwright/test";
    syncing off so no test depends on a rate provider being up.
    ============================================================ */
 const PORT = 4173;
+const DIDIT_STUB_PORT = process.env.DIDIT_STUB_PORT || "4211";
+process.env.DIDIT_STUB_PORT = DIDIT_STUB_PORT;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -83,6 +85,15 @@ export default defineConfig({
       PERSONA_API_KEY: "seam-fixture-key",
       PERSONA_WEBHOOK_SECRET: "seam-webhook-secret",
       PERSONA_API_BASE: "http://127.0.0.1:4199/api/v1",
+      /* Didit seam stub on its own port. The document workflow is set here
+         so the counter scan can be driven. A shop that is not a test shop
+         still cannot select Didit. Live is not this process. */
+      DIDIT_API_KEY: "seam-didit-key",
+      DIDIT_WEBHOOK_SECRET: "seam-didit-secret",
+      DIDIT_WORKFLOW_ID: "89c8dc5a-2673-4603-973a-b7172aa33c33",
+      DIDIT_DOC_WORKFLOW_ID: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff",
+      DIDIT_STUB_PORT,
+      DIDIT_API_BASE: `http://127.0.0.1:${DIDIT_STUB_PORT}`,
       /* The seam is NODE_ENV development, so the fixed test key is not
          used. This value exists only for that local server. */
       ID_NUMBER_KEY: "seam-id-number-key",

@@ -6,12 +6,13 @@ import type { ClientLookup, IdvResult } from "./provider.js";
 export type IdvInquiry = {
   referenceId: string; shopId: string; branchId: string; tellerId: string; provider: string; providerRef: string;
   clientId?: string | null;
+  checkMethod?: string | null;
 };
 
 export async function insertIdvInquiry(db: Db, row: IdvInquiry): Promise<void> {
   await db.execute(sql`
-    INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id)
-    VALUES (${row.referenceId}, ${row.shopId}, ${row.branchId}, ${row.tellerId}, ${row.provider}, ${row.providerRef}, ${row.clientId ?? null})
+    INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, check_method)
+    VALUES (${row.referenceId}, ${row.shopId}, ${row.branchId}, ${row.tellerId}, ${row.provider}, ${row.providerRef}, ${row.clientId ?? null}, ${row.checkMethod ?? null})
   `);
 }
 
@@ -43,6 +44,59 @@ export async function latestClientIdvStatus(db: Db, shopId: string, clientId: st
   `);
   const status = (found.rows[0] as { status?: unknown } | undefined)?.status;
   return typeof status === "string" ? status : null;
+}
+
+/* The check written for the client's latest inquiry, if that inquiry has one.
+   An older check does not speak for a newer session. */
+export async function latestClientCheckResult(
+  db: Db, shopId: string, clientId: string,
+): Promise<{ result: string; provider: string; method: string | null } | null> {
+  const found = await db.execute(sql`
+    SELECT r.result, r.provider, r.method
+      FROM (
+        SELECT provider_ref, client_id, shop_id
+          FROM idv_inquiries
+         WHERE shop_id = ${shopId} AND client_id = ${clientId}
+         ORDER BY created_at DESC, reference_id DESC
+         LIMIT 1
+      ) i
+      LEFT JOIN idv_check_records r
+        ON r.legal_entity_id = i.shop_id
+       AND r.client_id = i.client_id
+       AND r.persona_inquiry_id = i.provider_ref
+     ORDER BY r.verified_at DESC NULLS LAST
+     LIMIT 1
+  `);
+  const row = found.rows[0] as { result?: unknown; provider?: unknown; method?: unknown } | undefined;
+  if (!row || typeof row.result !== "string") return null;
+  return {
+    result: row.result,
+    provider: row.provider === "didit" ? "didit" : "persona",
+    method: typeof row.method === "string" ? row.method : null,
+  };
+}
+
+export type InquiryPhase = "waiting" | "attest" | "passed" | "declined" | "review" | "expired" | "incomplete" | "cancelled";
+
+/* One word for the teller screen. The counter scan stays on attest until
+   the teller confirms the face. Expired is the session, even when the
+   stored result is method not completed. */
+export function inquiryPhase(input: {
+  status: string;
+  method: string | null;
+  idScanPassed: boolean;
+  result: string | null;
+}): InquiryPhase {
+  if (input.status === "cancelled") return "cancelled";
+  if (input.method === "counter_id_scan" && input.status === "in progress" && input.idScanPassed && input.result !== "pass") {
+    return "attest";
+  }
+  if (input.result === "pass" || input.result === "returning_confirmed") return "passed";
+  if (input.result === "declined" || input.status === "declined") return "declined";
+  if (input.result === "needs_review" || input.status === "needs review") return "review";
+  if (input.status === "expired" || input.result === "expired") return "expired";
+  if (input.result === "method_not_completed" || input.status === "failed") return "incomplete";
+  return "waiting";
 }
 
 type MapRow = {
@@ -115,7 +169,7 @@ export async function markInquiry(db: Db, result: IdvResult): Promise<void> {
   await db.execute(sql`
     UPDATE idv_inquiries SET status = ${status}
      WHERE provider = ${result.provider} AND provider_ref = ${result.providerRef}
-       AND status NOT IN ('approved', 'declined', 'failed', 'expired')
+       AND status NOT IN ('approved', 'declined', 'failed', 'expired', 'cancelled')
        AND NOT (status = 'needs review' AND ${status} = 'in progress')
   `);
 }
@@ -132,10 +186,16 @@ export async function reserveIdvSlot(db: Db, row: IdvInquiry, cap: number): Prom
   await book.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${row.shopId}))`);
     if (row.clientId) {
+      const method = row.checkMethod ?? null;
       const open = await tx.execute(sql`
         SELECT reference_id, provider_ref FROM idv_inquiries
          WHERE shop_id = ${row.shopId} AND provider = ${row.provider} AND client_id = ${row.clientId}
            AND status IN ('starting', 'in progress', 'needs review')
+           AND (
+             (${method}::text IS NULL AND check_method IS NULL)
+             OR (${method}::text = 'id_and_selfie' AND (check_method IS NULL OR check_method = 'id_and_selfie'))
+             OR check_method IS NOT DISTINCT FROM ${method}::text
+           )
          ORDER BY created_at DESC
          LIMIT 1
       `);

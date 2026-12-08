@@ -15,9 +15,10 @@ import { finishDiditWebhook } from "./didit-webhook.js";
 import type { IdvProvider } from "./provider.js";
 import { startProviders, webhookProviders, type IdvRouteOptions } from "./registry.js";
 import { diditConfigured, diditDocScanAvailable, diditSelection, diditWorkflowForTier } from "./providers/didit.js";
-import { personaConnection, personaKeyMatchesRuntime, personaPassLabel } from "./providers/persona.js";
+import { diditLiveAllowed } from "./providers/didit.js";
+import { personaConnection, personaKeyMatchesRuntime, PASS_LABEL, PASS_LABEL_TEST, personaPassLabel } from "./providers/persona.js";
 import { shopEnvCodeFor } from "./shop-config.js";
-import { clientOnShop, failStarting, latestClientIdvStatus, reserveIdvSlot, setProviderRef } from "./store.js";
+import { clientOnShop, failStarting, latestClientCheckResult, latestClientIdvStatus, reserveIdvSlot, setProviderRef } from "./store.js";
 import { finishIdvWebhook } from "./webhook-record.js";
 import { loadShopIdv, templateForTier, type DeskActor } from "./records.js";
 import { readIdvReady } from "./ready.js";
@@ -87,11 +88,12 @@ export function registerIdvRoutes(app: FastifyInstance, db: Db, options?: IdvRou
     if (result.ignore) return { received: true, dropped: true };
     try {
       const saved = provider.name === "didit"
-        ? await finishDiditWebhook(db, result, options?.env ?? process.env)
+        ? await finishDiditWebhook(db, result, options?.env ?? process.env, { fetch: options?.fetch })
         : await finishIdvWebhook(db, result, { env: options?.env ?? process.env, fetchImpl: options?.fetch });
       if (saved === "unknown") return { received: true, dropped: true };
       if (saved === "conflict") return reply.code(400).send({ error: "invalid_webhook" });
       if (saved === "duplicate") return { received: true, duplicate: true };
+      if (saved === "refused") return { received: true, refused: true };
       return { received: true, duplicate: false };
     } catch (err) {
       req.log.error({ reason: "record_failed", name: err instanceof Error ? err.name : "Error" }, "idv webhook failed");
@@ -131,7 +133,10 @@ export function registerIdvRoutes(app: FastifyInstance, db: Db, options?: IdvRou
     const province = await db.execute(sql`SELECT province FROM branches WHERE id = ${who.branchId} AND legal_entity_id = ${who.legalEntityId} LIMIT 1`);
     const gate = counterOnly((province.rows[0] as { province?: string | null } | undefined)?.province ?? null);
     const gateTier = tier ?? "3";
-    if (gate.quebec || (faceMatchTier(gateTier) && gate.counter)) {
+    /* The counter ID scan is face to face. A missing province, and Quebec's
+       face-match limit, apply to a remote check and a send-link, not to the
+       scan. The teller compares the face after the document step. */
+    if (startMethod !== "counter_id_scan" && (gate.quebec || (faceMatchTier(gateTier) && gate.counter))) {
       return reply.code(409).send({ code: "COUNTER_ONLY", message: gate.line });
     }
     const found = await db.execute(sql`
@@ -203,6 +208,7 @@ export function registerIdvRoutes(app: FastifyInstance, db: Db, options?: IdvRou
     const reserved = await reserveIdvSlot(db, {
       referenceId, shopId: who.legalEntityId, branchId: who.branchId, tellerId: who.id,
       provider: provider.name, providerRef: referenceId, clientId: clientId || null,
+      checkMethod: id === "didit" ? startMethod : null,
     }, options?.cap ?? IDV_SHOP_CAP);
     if (reserved.kind === "capped") return reply.code(409).send({ code: "IDV_CAP", message: CAP });
     const activeId = reserved.referenceId;
@@ -279,10 +285,27 @@ export function registerIdvRoutes(app: FastifyInstance, db: Db, options?: IdvRou
     };
     const readiness = await readIdvReady(db, actor, options?.env ?? process.env);
     const stored = await latestClientIdvStatus(db, who.legalEntityId, clientId);
+    const record = await latestClientCheckResult(db, who.legalEntityId, clientId);
     const file = { checksEnabled: readiness.checksEnabled, provider: readiness.provider, ready: readiness.ready, testShop: readiness.testShop, sandbox: readiness.sandbox };
+    /* The file follows the stored check, not the session word. An Approved
+       session whose record is not a pass must not read as Check passed. */
+    if (record?.provider === "didit" && record.result !== "pass" && record.result !== "returning_confirmed") {
+      const status = record.result === "declined" ? "declined"
+        : record.result === "needs_review" ? "needs review"
+          : record.result === "expired" ? "expired"
+            : "failed";
+      return { status, ...file };
+    }
+    if (record?.provider === "didit" && record.method === "counter_id_scan" && record.result === "pass") {
+      return { status: "ID scanned. Not an ID record.", ...file };
+    }
     if (stored !== "approved") return { status: stored, ...file };
+    const env = options?.env ?? process.env;
+    if (record?.provider === "didit" || (!record && readiness.provider === "didit")) {
+      return { status: diditLiveAllowed(env) ? PASS_LABEL : PASS_LABEL_TEST, ...file };
+    }
     const shopCode = await shopEnvCodeFor(db, who.tenantId);
-    const status = personaPassLabel(options?.env ?? process.env, configRow?.api_key_ref ?? null, shopCode);
+    const status = personaPassLabel(env, configRow?.api_key_ref ?? null, shopCode);
     return { status, ...file };
   });
 }

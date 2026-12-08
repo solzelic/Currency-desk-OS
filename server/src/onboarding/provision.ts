@@ -27,6 +27,7 @@ import {
   REPORT_CURRENCY_FOR_PACK,
   SETUP_ID_DEAL,
 } from "../ledger/jurisdiction.js";
+import { isStagingRuntime } from "../auth/staging-runtime.js";
 import type { Db } from "../db/index.js";
 import { audit } from "../audit.js";
 import { ensureDefaultChequeSchedule } from "../state/default-cheque-schedule.js";
@@ -73,6 +74,26 @@ export function slugFrom(name: string): string {
     .slice(0, 40)
     .replace(/-+$/, "");
   return s.length >= 2 ? s : "";
+}
+
+/* The province the shop stated, when the setup actually has one.
+   Anything else stays unset. A missing province is not guessed. */
+export function branchProvince(setup: Record<string, unknown>): string | null {
+  const address = setup.address;
+  if (!address || typeof address !== "object") return null;
+  const region = (address as { region?: unknown }).region;
+  if (typeof region !== "string") return null;
+  const value = region.trim();
+  if (!value || value.length > 40) return null;
+  if (!/^[\p{L}][\p{L} .'-]{0,39}$/u.test(value)) return null;
+  return value;
+}
+
+/* Live provisioning does not copy the owner's free-text region.
+   Staging does, so a Day 1 shop can leave the counter-only gate. */
+export function provinceOnOpen(setup: Record<string, unknown>, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!isStagingRuntime(undefined, env)) return null;
+  return branchProvince(setup);
 }
 
 export interface TeamMember { name: string; role: string; email: string }
@@ -424,7 +445,10 @@ export async function provisionDesk(
      first hour (Rates v2.5 Auto-publish). While the hourly sync runs a
      board can be quoted for 70 minutes, so a shop that never switched it
      on would stop quoting within the hour. The owner can switch it off. */
-  await db.insert(schema.branches).values({ id: branchId, tenantId, legalEntityId, name: "Main", autoPublishRates: true }).onConflictDoNothing();
+  await db.insert(schema.branches).values({
+    id: branchId, tenantId, legalEntityId, name: "Main", autoPublishRates: true,
+    province: provinceOnOpen(setup),
+  }).onConflictDoNothing();
   await db.insert(schema.workspaces).values({ id: workspaceId, tenantId, legalEntityId, branchId, tillId: "till-01" }).onConflictDoNothing();
 
   /* A DESK ARRIVES ABLE TO TRADE.

@@ -56,6 +56,7 @@ const EXPECTED: Record<string, { status: number; reason: string }> = {
   "/auth/sso/callback": { status: 303, reason: "A callback without code and state goes back to the sign-in page." },
   "/auth/sso/link/callback": { status: 303, reason: "A link callback without code and state goes back to the sign-in page." },
   "/api/auth/sso/shops": { status: 401, reason: "Shop choice needs the pending sign-in cookie, which this sweep does not send." },
+  "/api/idv/inquiries/:inquiryId/status": { status: 404, reason: "No ID check holds the sweep id." },
 };
 type Hit = { route: string; field: string; sample: string };
 

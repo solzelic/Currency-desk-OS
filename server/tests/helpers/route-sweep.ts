@@ -89,6 +89,8 @@ export function fillRoute(route: string, ids: SweepIds): string {
     ["token", "sweep".padEnd(32, "0")],
     /* The reveal list is a GET. A teller is refused before this id is read. */
     ["recordId", "idc_sweep"],
+    /* One ID check. Nothing holds this id, so the status route answers 404. */
+    ["inquiryId", "inq_sweep"],
     /* Sign-up v2.1's sign-in providers; the sweep's ref is not a
        CurrencyDesk ID, so the route answers 404 or 503. */
     ["provider", "google"],

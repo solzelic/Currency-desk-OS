@@ -4,13 +4,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-function retentionSentence(latest: { method?: string; maskedNumber?: string | null; numberUnavailable?: boolean } | null, typedOnly: boolean): string {
+function retentionSentence(latest: { method?: string; result?: string; maskedNumber?: string | null; numberUnavailable?: boolean } | null, typedOnly: boolean): string {
   const source = readFileSync(join(import.meta.dirname, "../../os-src/cdos-id-check.jsx"), "utf8");
   const start = source.indexOf("function retentionSentence");
   const end = source.indexOf("function Panel");
   const body = source.slice(start, end);
   const load = new Function(`${body}; return retentionSentence;`) as () => (
-    latest: { method?: string; maskedNumber?: string | null; numberUnavailable?: boolean } | null,
+    latest: { method?: string; result?: string; maskedNumber?: string | null; numberUnavailable?: boolean } | null,
     typedOnly: boolean,
   ) => string;
   return load()(latest, typedOnly);
@@ -28,8 +28,13 @@ describe("identity check retention sentence", () => {
   });
 
   it("says a scan stored no ID number", () => {
-    expect(retentionSentence({ method: "id_and_selfie", maskedNumber: null }, false))
+    expect(retentionSentence({ method: "id_and_selfie", result: "pass", maskedNumber: null }, false))
       .toBe("ID scanned. No ID number stored.");
+  });
+
+  it("does not say a scan happened when the check did not pass", () => {
+    expect(retentionSentence({ method: "id_and_selfie", result: "method_not_completed", maskedNumber: null }, false))
+      .toBe("No ID number was recorded for this check.");
   });
 
   it("says the number was not recorded when it was unavailable", () => {

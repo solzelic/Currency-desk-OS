@@ -26,6 +26,7 @@ import { startSanctionsFetch } from "./screening/fetch.js";
 import { siteDomainRefreshIntervalMs, startSiteDomainRefresh } from "./sites.js";
 import { applyResetStaffPassword } from "./auth/break-glass.js";
 import { runStagingPinReset } from "./staging/pin-reset.js";
+import { startDiditPendingSweep } from "./idv/didit-pending.js";
 
 
 for (const key of ["QUOTE_TTL_SECONDS", "RATE_BOARD_MAX_AGE_SECONDS", "QUOTE_OVERRIDE_MAX_DEVIATION"] as const) {
@@ -176,6 +177,9 @@ export async function listenServer(app: FastifyInstance, db: Db, pool: import("p
   if (process.env.SCREENING_FETCH !== "off") {
     startSanctionsFetch(db, pool);
   }
+  /* Didit retries a webhook twice. After that, open checks are read from
+     Didit, and a check still open after a day is expired. */
+  startDiditPendingSweep(db, process.env);
 }
 
 /* Importing this module must not listen. The seam harness boots through

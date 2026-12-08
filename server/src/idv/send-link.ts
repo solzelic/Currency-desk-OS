@@ -15,6 +15,7 @@ import { counterOnly } from "./tiers.js";
 export const PRIVACY_CONTACT_MESSAGE = "Automatic ID check needs the shop privacy contact first. The owner adds it in Settings, Clients and KYC.";
 export const DIDIT_UNAVAILABLE_MESSAGE = "Automatic ID check with Didit is not available for this shop. Check the ID in person instead.";
 export const EMAIL_FAILED_MESSAGE = "The email didn't go. Try again, or use Copy link.";
+export const MAIL_UNSET_MESSAGE = "Email is not set up on this server. Use Copy link or Copy text.";
 
 export function tellerFromLine(shop: string): string {
   const name = shop.trim();
@@ -160,7 +161,7 @@ export async function sendDiditLink(
   }
   if (!deps.mail && !mailReady(env)) {
     await auditLink(db, actor, "idv.link_failed", { channel: "email", destination: maskEmail(email), staffId: actor.staffId });
-    return fail(503, "send_failed", EMAIL_FAILED_MESSAGE);
+    return fail(503, "mail_not_configured", MAIL_UNSET_MESSAGE);
   }
   const now = (deps.now ?? Date.now)();
   if (limited(actor.legalEntityId, opened.body.clientId, now)) {

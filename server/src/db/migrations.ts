@@ -131,6 +131,10 @@ export const migrations: readonly Migration[] = [
   ["088_idv_face_match_version", "src/db/migrations/088_idv_face_match_version.sql"],
   /* 089 keeps server errors: one counted row per distinct failure, with no message and no URL. */
   ["089_server_errors", "src/db/migrations/089_server_errors.sql"],
+  /* 092 copies a stated province onto a branch that has none, on a staging database only.
+     090 and 091 are held by PR 867. The runner sorts the full id, so this
+     file applies on a database that does not have those two yet. */
+  ["092_branch_province_backfill", "src/db/migrations/092_branch_province_backfill.sql"],
 ] as const;
 
 type MigrationReader = {

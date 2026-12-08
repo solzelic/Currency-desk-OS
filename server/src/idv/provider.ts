@@ -15,11 +15,19 @@ export type IdvResult = {
   inquiryStatus?: "in progress" | "needs review";
   /* A watchlist event is acknowledged and not stored. */
   ignore?: boolean;
-  /* Didit only. A pass needs ID, liveness, and face match, not the session status alone.
-     idPassed is the ID feature on its own. The counter scan uses that, not checksPassed. */
+  /* Didit only. A pass on ID and selfie needs ID, liveness, and face match,
+     not the session status alone. idPassed is the ID feature on its own.
+     A document-only counter scan uses that, and does not read liveness or
+     face match: the teller attests the face. The *Present flags say the
+     webhook carried that feature list. Absent is not the same as failed. */
   checksPassed?: boolean;
   checksLine?: string;
   idPassed?: boolean;
+  livenessPassed?: boolean;
+  facePassed?: boolean;
+  idFeaturesPresent?: boolean;
+  livenessFeaturesPresent?: boolean;
+  faceFeaturesPresent?: boolean;
 };
 
 export type IdvStart = {

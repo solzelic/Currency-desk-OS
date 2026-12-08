@@ -181,6 +181,21 @@ postgres("the staging PIN reset", () => {
     expect(await all0000(clean.tenantId)).toBe(true);
   });
 
+  it("resets a Didit test shop that already has checks on and an ID check", async () => {
+    await markStagingDatabase(pool, STAGING, quiet);
+    const made = await shop("testdidit", true);
+    await pool.query(
+      "INSERT INTO idv_shop_config (shop_id, provider, checks_enabled) VALUES ($1, 'didit', true)",
+      [made.legalEntityId],
+    );
+    await pool.query(
+      "INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref) VALUES ($1,$2,$3,'x','didit',$1)",
+      [randomUUID(), made.legalEntityId, made.branchId],
+    );
+    await runStagingPinReset(pool, STAGING, quiet);
+    expect(await all0000(made.tenantId)).toBe(true);
+  });
+
   it("a person who is also in a real shop is not reset", async () => {
     await markStagingDatabase(pool, STAGING, quiet);
     const test = await shop("testboth", true);

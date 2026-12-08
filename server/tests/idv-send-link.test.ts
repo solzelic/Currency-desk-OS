@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { createDb, schema, type DbHandle } from "../src/db/index.js";
 import { DEMO, seed } from "../src/seed.js";
 import { buildApp } from "../src/app.js";
-import { resetIdvSendLimits, idvLinkMessage, idvLinkSubject, PRIVACY_CONTACT_MESSAGE, DIDIT_UNAVAILABLE_MESSAGE, EMAIL_FAILED_MESSAGE, tellerFromLine } from "../src/idv/send-link.js";
+import { resetIdvSendLimits, idvLinkMessage, idvLinkSubject, PRIVACY_CONTACT_MESSAGE, DIDIT_UNAVAILABLE_MESSAGE, EMAIL_FAILED_MESSAGE, MAIL_UNSET_MESSAGE, tellerFromLine } from "../src/idv/send-link.js";
 import { PROVINCE_LINE, QUEBEC_LINE } from "../src/idv/tiers.js";
 
 const KEYS = {
@@ -181,7 +181,7 @@ describe("send the Didit link by email", () => {
     expect(provider.json()).toMatchObject({ error: "not_available", message: DIDIT_UNAVAILABLE_MESSAGE });
     const mailMissing = await post(bare, cookies.bare, SESSION, EMAIL);
     expect(mailMissing.statusCode).toBe(503);
-    expect(mailMissing.json().message).toBe(EMAIL_FAILED_MESSAGE);
+    expect(mailMissing.json()).toMatchObject({ error: "mail_not_configured", message: MAIL_UNSET_MESSAGE });
     expect(sent).toHaveLength(0);
   });
 

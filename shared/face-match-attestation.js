@@ -9,7 +9,7 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   return {
-    version: "face-match-v1",
-    statement: "The customer is in front of me. I compared their face with the photo on this ID and they are the same person.",
+    version: "face-match-v2",
+    statement: "I inspected the original ID. It looked authentic, valid, and not expired. The customer is in front of me, and their face matches the photo on this ID.",
   };
 });

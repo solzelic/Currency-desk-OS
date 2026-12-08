@@ -19,7 +19,7 @@ Didit's sandbox workflow and is not a secret.
 | `DIDIT_API_KEY` | `x-api-key` for `POST /v3/session/` and `GET /v3/session/{id}/decision/` |
 | `DIDIT_WEBHOOK_SECRET` | HMAC secret for `POST /api/webhooks/idv/didit` |
 | `DIDIT_WORKFLOW_ID` | Tier 3, ID and selfie. Sandbox example: `89c8dc5a-2673-4603-973a-b7172aa33c33` |
-| `DIDIT_DOC_WORKFLOW_ID` | Optional. Document-only workflow for the counter ID scan. No value is committed. If unset, that method answers 409 and does not use `DIDIT_WORKFLOW_ID` |
+| `DIDIT_DOC_WORKFLOW_ID` | Optional. Document-only workflow for the counter ID scan. No value is committed. Staging sets it on the host, for a sandbox workflow whose only step is ID verification. If unset, that method answers 409 and the desk shows the scan as unavailable. It does not use `DIDIT_WORKFLOW_ID` |
 | `DIDIT_AML_WORKFLOW_ID` | Ignored in this slice. Tier 4 stays off even when this is set |
 | `DIDIT_LIVE_ALLOWED` | Stays unset until the reseller agreement and the DPA are signed |
 
@@ -44,6 +44,16 @@ id, role, database time). FINTRAC expects the person to match the photo, so
 the scan alone is not a verification. A failed, abandoned, or
 declined scan is not billed, on every method. This slice does not settle a credit for a pass
 either.
+
+Every Approved webhook reads `GET /v3/session/{id}/decision/` before the body's Approved is trusted. A miss is not a pass. A document-only session does not need liveness or face match. Those steps are not in that workflow. The scan is ready only when that decision's `workflow_id` is `DIDIT_DOC_WORKFLOW_ID` and the ID list is present and Approved. An Approved decision with no ID list is recorded as "ID list not present" and does not pass. The teller's attestation is the face step. A negative answer does not pass. ID and selfie, and a full check at the counter, still need ID, liveness, and face match. An Approved that arrives a day or more after the check started is expired.
+
+The client file reads the stored check. An Approved session whose record is not a pass does not read as Check passed.
+
+`GET /api/idv/inquiries/:id/status` is that one check. The desk polls it. After five minutes an open Didit check is read from Didit again. After a day it is expired and leaves the shop's limit of five. `POST /api/idv/inquiries/:id/cancel` lets the teller cancel an open check. A second start reuses an open check only for the same method.
+
+The counter scan is not refused for a missing province, and not for Quebec. Send-link and any check that uses Didit's face match still are. A new shop stores the owner's region as the branch province only on the staging runtime. Live provisioning does not. Migration 092 copies a stated province onto a branch that has none, and only when the database is the staging marker.
+
+When `RESEND_API_KEY` or `EMAIL_FROM` is unset, send answers 503 `mail_not_configured`: "Email is not set up on this server. Use Copy link or Copy text." Staging leaves mail unset on purpose. Copy text is not an SMS.
 
 The webhook accepts `status.updated` and `data.updated`. The signature is
 HMAC-SHA256 over the raw body (`X-Signature`), or the canonical JSON form

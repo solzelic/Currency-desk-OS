@@ -125,6 +125,12 @@
     "The customer scans their ID and takes a selfie with Didit.",
     "The result comes back to this screen.",
   ];
+  const SCAN_STEPS = [
+    "The teller scans the ID on this device. The device is not handed over.",
+    "There is no selfie.",
+    "The teller compares the customer's face with the photo on the ID.",
+    "The result comes back to this screen.",
+  ];
   const CUSTOMER_BILLING = "Your shop is not billed for a check that is declined, abandoned or expired.";
   function shopFromLine(shop) {
     const name = String(shop || "").trim();
@@ -132,6 +138,7 @@
   }
   function customerSteps(copy, counter, panel) {
     if (!copy || copy.provider !== "didit" || counter) return null;
+    const steps = !panel && copy.docScan ? SCAN_STEPS : CUSTOMER_STEPS;
     const closed = !!(panel && panel.closed);
     return (
       <div data-testid="id-check-customer-steps" className="min-w-0 w-full" style={{ border: `1px solid ${CD.line}`, borderRadius: 12, background: "var(--cd-paper-soft)", padding: "12px 14px", boxSizing: "border-box", maxWidth: "100%" }}>
@@ -139,7 +146,7 @@
           ? <button type="button" data-testid="id-check-steps-toggle" aria-expanded={!closed} onClick={panel.onToggle} className="text-[13px] font-semibold w-full text-left" style={{ color: CD.ink, background: "transparent", border: 0, padding: 0, minHeight: 44 }}>What the customer does</button>
           : <div className="text-[13px] font-semibold" style={{ color: CD.ink }}>What the customer does</div>}
         {!closed && <ol className="m-0 mt-2 space-y-1.5" style={{ listStyle: "none", padding: 0 }}>
-          {CUSTOMER_STEPS.map((line, i) => (
+          {steps.map((line, i) => (
             <li key={line} className="id-check-step flex items-start gap-2 min-w-0 text-[13px]" style={{ color: CD.ink, lineHeight: 1.45 }}>
               <span className="flex-none" style={{ width: 18, color: CD.mute, fontFamily: '"Space Mono", ui-monospace, monospace', fontSize: 12, lineHeight: 1.45 }}>{i + 1}.</span>
               <span className="id-check-step-text min-w-0 flex-1">{line}</span>
@@ -239,6 +246,10 @@
     const [linkCopied, setLinkCopied] = useState(false);
     const [textCopied, setTextCopied] = useState(false);
     const [liveMessage, setLiveMessage] = useState("");
+    const [method, setMethod] = useState("");
+    const [waited, setWaited] = useState(false);
+    const [faceOk, setFaceOk] = useState(false);
+    const [mailUnset, setMailUnset] = useState(false);
     const feedbackTimers = useRef({ send: 0, link: 0, text: 0 });
     const mounted = useRef(true);
     const sendBtn = useRef(null);
@@ -292,38 +303,98 @@
     }, [clientId]);
 
     useEffect(() => {
-      if (step !== "link" || !inquiryId) return undefined;
+      if ((step !== "link" && step !== "scan") || !inquiryId) return undefined;
       let live = true;
       let timer = 0;
+      const didit = !!(copy && copy.provider === "didit");
       const waitMs = (window.CDOS && window.CDOS.idCheckWaitMs) || 90000;
-      const giveUpTimer = window.setTimeout(() => { if (live) setStep("failed"); }, waitMs);
-      const onGiveUp = () => { if (live) setStep("failed"); };
+      const started = Date.now();
+      const gap = () => (Date.now() - started >= 5 * 60 * 1000 ? 30000 : 2000);
+      const giveUpTimer = window.setTimeout(() => {
+        if (!live) return;
+        if (didit) setWaited(true);
+        else setStep("failed");
+      }, waitMs);
+      const onGiveUp = () => {
+        if (!live) return;
+        if (didit) setWaited(true);
+        else setStep("failed");
+      };
       window.addEventListener("cdos-id-check-give-up", onGiveUp);
+      const finishRecord = (body, found) => {
+        const done = () => {
+          setRecord(found);
+          setPack(body);
+          if (found && (found.result === "declined" || found.result === "needs_review" || found.result === "expired" || found.result === "method_not_completed")) setStep("result");
+          else if (found && found.result === "method_not_completed") setStep("failed");
+          else setStep("done");
+          if (onDone) onDone(found);
+        };
+        if (dealId && found) clientLinkDeal(found.recordId).then(done).catch(done);
+        else done();
+      };
+      const clientLinkDeal = (recordId) => {
+        const client = api();
+        if (!client || !dealId) return Promise.resolve();
+        return client.linkDeal(recordId, dealId);
+      };
       const pull = () => {
         const client = api();
         if (!client) return;
-        client.checks(clientId).then((body) => {
+        const read = didit && client.status
+          ? client.status(inquiryId).catch(() => null)
+          : Promise.resolve(null);
+        read.then((status) => {
           if (!live) return;
-          const found = (body.records || []).find((item) => item.personaInquiryId === inquiryId);
-          if (!found) { timer = window.setTimeout(pull, 2000); return; }
-          const finish = () => {
-            setRecord(found);
-            setPack(body);
-            if (found.result === "method_not_completed") setStep("failed");
-            else setStep("done");
-            if (onDone) onDone(found);
-          };
-          if (dealId) client.linkDeal(found.recordId, dealId).then(finish).catch(finish);
-          else finish();
-        }).catch(() => { if (live) timer = window.setTimeout(pull, 2000); });
+          if (status && status.phase === "waiting") { timer = window.setTimeout(pull, gap()); return; }
+          if (status && status.phase === "attest") { setStep("attest"); return; }
+          client.checks(clientId).then((body) => {
+            if (!live) return;
+            const found = (body.records || []).find((item) => item.personaInquiryId === inquiryId);
+            if (status && status.phase && status.phase !== "waiting") {
+              if (status.phase === "passed") finishRecord(body, found || null);
+              else if (status.phase === "expired" || status.phase === "cancelled" || !found) {
+                const line = status.line || (found && (found.statusLine || found.line)) || "";
+                setRecord(Object.assign({}, found || {}, {
+                  result: status.phase === "expired" ? "expired" : status.phase === "cancelled" ? "cancelled" : (found && found.result) || "method_not_completed",
+                  line: line,
+                  statusLine: line || (found && found.statusLine) || "",
+                }));
+                setPack(body);
+                setStep("result");
+              } else finishRecord(body, found || null);
+              return;
+            }
+            if (!found) { timer = window.setTimeout(pull, gap()); return; }
+            finishRecord(body, found);
+          }).catch(() => { if (live) timer = window.setTimeout(pull, gap()); });
+        }).catch(() => { if (live) timer = window.setTimeout(pull, gap()); });
       };
       timer = window.setTimeout(pull, 600);
       return () => { live = false; window.clearTimeout(timer); window.clearTimeout(giveUpTimer); window.removeEventListener("cdos-id-check-give-up", onGiveUp); };
-    }, [step, inquiryId, clientId, dealId, onDone]);
+    }, [step, inquiryId, clientId, dealId, onDone, copy]);
 
     const counter = !!(copy && copy.counterOnly);
+    const diditShop = !!(copy && copy.provider === "didit");
+    const scanReady = diditShop && copy.docScan === true;
     const pick = (next) => {
       setError("");
+      setAgreed(false);
+      setFaceOk(false);
+      setWaited(false);
+      if (next === "scan") {
+        setTier("3");
+        setMethod("counter_id_scan");
+        setStep("scan-notice");
+        return;
+      }
+      if (next === "counter_full") {
+        setTier("3");
+        setMethod("counter_full");
+        setStep("notice");
+        return;
+      }
+      setMethod(next === "3" ? "id_and_selfie" : "");
       setTier(next);
       if (next === "1") setStep("inperson");
       else if (next === "2") {
@@ -340,22 +411,25 @@
         const target = event.target;
         if (target && target.closest && target.closest("button, a, input, select, textarea")) return;
         event.preventDefault();
-        pick(counter ? "1" : "3");
+        pick(scanReady ? "scan" : counter ? "1" : "3");
       };
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
-    }, [step, counter, onClose, pack]);
-    const agree = async () => {
+    }, [step, counter, scanReady, onClose, pack]);
+    const agree = async (nextMethod) => {
       const client = api();
+      const useMethod = typeof nextMethod === "string" ? nextMethod : method;
       if (!client || busy || !agreed) return;
       setBusy(true);
       setError("");
+      setWaited(false);
+      setMailUnset(false);
       setStep("opening");
       try {
-        const started = await client.start(clientId, tier);
+        const started = await client.start(clientId, tier, useMethod || undefined);
         if (started && started.connected === false) {
           setError(started.message || "Identity checks are not connected.");
-          setStep("consent");
+          setStep(useMethod === "counter_id_scan" ? "scan-consent" : "consent");
           setBusy(false);
           return;
         }
@@ -368,14 +442,18 @@
         setConsentId(saved.consentId);
         setLinkUrl(safeCheckLink(link.url));
         setDatabaseMessage(started.message || "");
-        setStep("link");
+        setMethod(useMethod || "");
+        setStep(useMethod === "counter_id_scan" ? "scan" : "link");
       } catch (err) {
         if (err && (err.code === "consent_copy_changed" || /notice changed/i.test((err && err.message) || ""))) {
           const fresh = await client.copy().catch(() => null);
           if (fresh) setCopy(fresh);
           setAgreed(false);
-          setStep("notice");
+          setStep(useMethod === "counter_id_scan" ? "scan-notice" : "notice");
           setError((err && err.message) || "The notice changed. Read it again before you choose.");
+        } else if (err && (err.code === "DOC_WORKFLOW_UNSET" || /document-only ID scan/.test((err && err.message) || ""))) {
+          setError((err && err.message) || "The counter ID scan is not set up on this server.");
+          setStep("chooser");
         } else if (err && (err.code === "COUNTER_ONLY" || /Inspect the original ID/.test(err.message || ""))) {
           setCounterLine(err.message || "");
           setStep("chooser");
@@ -383,6 +461,37 @@
           setError(stopLine(err));
           setStep("failed");
         }
+      }
+      setBusy(false);
+    };
+    const confirmFace = async () => {
+      const client = api();
+      if (!client || busy || !faceOk || !inquiryId) return;
+      setBusy(true);
+      setError("");
+      try {
+        await client.attest({ clientId, providerRef: inquiryId, attested: true });
+        const body = await client.checks(clientId);
+        const found = (body.records || []).find((item) => item.personaInquiryId === inquiryId);
+        setPack(body);
+        setRecord(found || null);
+        setStep("done");
+        if (found && onDone) onDone(found);
+      } catch (err) {
+        setError((err && err.message) || "The face comparison could not be saved.");
+      }
+      setBusy(false);
+    };
+    const faceDoesNotMatch = async () => {
+      const client = api();
+      if (!client || busy || !inquiryId) return;
+      setBusy(true);
+      setError("");
+      try {
+        await client.attest({ clientId, providerRef: inquiryId, attested: false });
+        setStep("face-no");
+      } catch (err) {
+        setError((err && err.message) || "The face comparison could not be saved.");
       }
       setBusy(false);
     };
@@ -435,7 +544,7 @@
     };
     const saveReturning = async () => {
       const client = api();
-      if (!client || busy || ret.pep !== "yes" && ret.pep !== "no") return;
+      if (!client || busy || (ret.pep !== "yes" && ret.pep !== "no" && ret.pep !== "not_asked")) return;
       setBusy(true);
       setError("");
       try {
@@ -480,7 +589,13 @@
         armFeedback("send", "Email sent.", () => setSendNote(""));
       } catch (err) {
         setSendNote("");
-        setSendError((err && err.message) || "The email didn't go. Try again, or use Copy link.");
+        if (err && (err.reason === "mail_not_configured" || /not set up/i.test((err && err.message) || ""))) {
+          setMailUnset(true);
+          setSendError((err && err.message) || "Email is not set up on this server. Use Copy link or Copy text.");
+        } else {
+          setMailUnset(false);
+          setSendError((err && err.message) || "The email didn't go. Try again, or use Copy link.");
+        }
       }
       setBusy(false);
     };
@@ -546,11 +661,15 @@
     if (step === "chooser") {
       const records = (pack && pack.records) || [];
       const full = records.some((item) => item.result === "pass" && item.method !== "returning_client");
-      const primary = counter
-        ? { id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." }
-        : { id: "3", label: "ID and selfie", note: "Document check and a selfie." };
+      const primary = scanReady
+        ? { id: "scan", label: "Scan the ID at the counter", note: "The teller scans the ID on this device. There is no selfie." }
+        : counter
+          ? { id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." }
+          : { id: "3", label: "ID and selfie", note: "Document check and a selfie." };
       const more = [];
-      if (!counter && primary.id !== "1") more.push({ id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." });
+      if (scanReady && !counter) more.push({ id: "3", label: "Send a link", note: "The customer scans their ID and takes a selfie." });
+      if (scanReady && !counter && !copy.quebec) more.push({ id: "counter_full", label: "Full check at the counter", note: "ID, selfie, and face match on this device." });
+      if (primary.id !== "1") more.push({ id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." });
       if (!counter && full) more.push({ id: "2", label: "Returning client", note: "Reuse the check on file." });
       const tier4Off = !counter && copy.tier4 === "unavailable";
       return shell(counter ? (copy.quebec ? "id-check-quebec" : "id-check-counter") : "id-check-chooser", "Choose the check", (<div className="space-y-3" style={{ paddingBottom: 16 }}>
@@ -559,6 +678,10 @@
           <div className="text-[16px] font-semibold">{primary.label}</div>
           <div className="text-[13px] mt-1" style={{ color: "var(--cd-on-ink)", opacity: 0.82 }}>{primary.note}</div>
         </button>
+        {diditShop && !scanReady && <div data-testid="id-check-scan-unset" aria-disabled="true" className="w-full text-left px-4 py-2.5" style={{ minHeight: 44, border: `1px solid ${CD.line}`, borderRadius: 10, background: CD.paper, color: CD.mute }}>
+          <div className="text-[14px] font-semibold">Scan the ID at the counter</div>
+          <div className="text-[12px] mt-0.5">The counter ID scan is not set up on this server.</div>
+        </div>}
         {customerSteps(copy, counter)}
         {(more.length > 0 || tier4Off) && <div data-testid="id-check-more">
           <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)} className="w-full" style={{ minHeight: 44, padding: "0 16px", borderRadius: 10, border: `1px solid ${CD.line}`, background: "transparent", color: CD.ink, display: "flex", alignItems: "center", justifyContent: "space-between", fontFamily: '"Archivo", system-ui, sans-serif', fontSize: 14, fontWeight: 600 }}>
@@ -580,7 +703,22 @@
         </div>}
       </div>));
     }
-    if (step === "opening") return shell("id-check-opening", "ID and selfie", (<div data-testid="id-check-loading" className="space-y-3" aria-busy="true"><Skel /><Skel width="78%" /><Skel width="42%" /></div>));
+    if (step === "opening") return shell("id-check-opening", method === "counter_id_scan" ? "Scan the ID" : "ID and selfie", (<div data-testid="id-check-loading" className="space-y-3" aria-busy="true"><Skel /><Skel width="78%" /><Skel width="42%" /></div>));
+    if (step === "scan-notice") return shell("id-check-scan-notice", "Before the ID is scanned", (<div>
+      <CopyBlock text={(copy && copy.noSelfieConsent) || ""} omit={["I agree to this ID scan. No selfie is taken."]} />
+      <div className="mt-3"><button type="button" onClick={() => { setAgreed(false); setStep("scan-consent"); }} style={btnStyle(false)}>Continue</button></div>
+    </div>));
+    if (step === "scan-consent") return shell("id-check-scan-consent", "ID scan, no selfie", (<div>
+      <CopyBlock text={(copy && copy.noSelfieConsent) || ""} omit={["I agree to this ID scan. No selfie is taken."]} />
+      <label className="flex items-start gap-2 mt-3 text-[13px]" style={{ color: CD.ink }}>
+        <input data-testid="id-check-scan-agree" type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+        <span>I agree to this ID scan. No selfie is taken.</span>
+      </label>
+      <div className="flex flex-wrap gap-2 mt-3">
+        <button type="button" disabled={!agreed || busy} onClick={() => agree("counter_id_scan")} style={btnStyle(!agreed || busy)}>{busy ? "Starting" : "I agree"}</button>
+        <button type="button" disabled={busy} onClick={() => { setError(""); setStep("inperson"); }} style={ghost}>Check the ID in person</button>
+      </div>
+    </div>));
     if (step === "notice") return shell("id-check-notice", "Before we check your ID", (<div>
       <CopyBlock text={copy.notice} />
       <div className="mt-3"><button type="button" onClick={() => { setAgreed(false); setStep("consent"); }} style={btnStyle(false)}>Continue</button></div>
@@ -592,7 +730,7 @@
         <span>I agree to the face match.</span>
       </label>
       <div className="flex flex-wrap gap-2 mt-3">
-        <button type="button" disabled={!agreed || busy} onClick={agree} style={btnStyle(!agreed || busy)}>{busy ? "Starting" : "I agree"}</button>
+        <button type="button" disabled={!agreed || busy} onClick={() => agree()} style={btnStyle(!agreed || busy)}>{busy ? "Starting" : "I agree"}</button>
         <button type="button" disabled={busy} onClick={noThanks} style={ghost}>No thanks, check my ID at the counter</button>
       </div>
     </div>));
@@ -618,28 +756,71 @@
           <button ref={textBtn} type="button" data-testid="id-check-copy-text" onClick={copyText} style={ghost}>{shownLabel(textCopied ? "Text copied." : "Copy text", "Text copied.")}</button>
         </div>
         <div role="status" aria-live="polite" data-testid="id-check-confirm" style={{ position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0, 0, 0, 0)", whiteSpace: "nowrap", border: 0 }}>{liveMessage}</div>
-        {emailFailed && <div data-testid="id-check-send-error" className="space-y-2">
+        {mailUnset && <div data-testid="id-check-mail-unset" className="text-[13px]" style={{ color: CD.ink }}>{sendError || "Email is not set up on this server. Use Copy link or Copy text."}</div>}
+        {emailFailed && !mailUnset && <div data-testid="id-check-send-error" className="space-y-2">
           <div className="text-[13px]" style={{ color: CD.flag }}>The email didn't go. Try again, or use Copy link.</div>
           <button type="button" data-testid="id-check-try-again" onClick={sendEmailLink} style={ghost}>Try again</button>
         </div>}
-        {sendError && !emailFailed && <div data-testid="id-check-send-error" className="text-[13px]" style={{ color: CD.ink }}>{sendError}</div>}
+        {sendError && !emailFailed && !mailUnset && <div data-testid="id-check-send-error" className="text-[13px]" style={{ color: CD.ink }}>{sendError}</div>}
       </div>}
       {linkUrl
         ? <a data-testid="id-check-link-url" href={linkUrl} target="_blank" rel="noopener noreferrer" className="id-check-figure text-[12.5px] break-all" style={{ color: CD.ink }}>{linkUrl}</a>
         : <div data-testid="id-check-link-url" className="text-[13px]" style={{ color: CD.ink }}>The ID check link could not be opened.</div>}
-      <div data-testid="id-check-result-wait" className="space-y-2 mt-3" aria-busy="true">
-        <div className="text-[13px]" style={{ color: CD.ink }}>Waiting for the customer</div>
-        <Skel width="58%" /><Skel width="36%" /><Skel width="24%" />
+      <div data-testid="id-check-result-wait" className="space-y-2 mt-3" aria-busy={waited ? "false" : "true"}>
+        <div className="text-[13px]" style={{ color: CD.ink }}>{waited ? "Still waiting for the customer. The check is still open." : "Waiting for the customer"}</div>
+        {!waited && <><Skel width="58%" /><Skel width="36%" /><Skel width="24%" /></>}
+        {waited && <div data-testid="id-check-wait-long" className="flex flex-wrap gap-2">
+          <button type="button" data-testid="id-check-send-again" disabled={busy || !emailOk(sendTo)} onClick={sendEmailLink} style={btnStyle(busy || !emailOk(sendTo))}>Send again</button>
+          <button type="button" data-testid="id-check-wait-in-person" onClick={() => { setError(""); setStep("inperson"); }} style={ghost}>Check in person</button>
+          <button type="button" data-testid="id-check-wait-close" onClick={onClose} style={ghost}>Close</button>
+        </div>}
       </div>
     </div>));
     }
+    if (step === "scan") return shell("id-check-scan", "Scan the ID", (<div className="space-y-3">
+      <div className="text-[13px]" style={{ color: CD.ink }}>Scan the customer's ID on this device. There is no selfie, and the device stays with you.</div>
+      {linkUrl
+        ? <a data-testid="id-check-scan-url" href={linkUrl} target="_blank" rel="noopener noreferrer" className="id-check-figure text-[12.5px] break-all" style={{ color: CD.ink }}>{linkUrl}</a>
+        : <div data-testid="id-check-scan-url" className="text-[13px]" style={{ color: CD.ink }}>The scan could not be opened.</div>}
+      <div data-testid="id-check-scan-wait" className="space-y-2" aria-busy={waited ? "false" : "true"}>
+        <div className="text-[13px]" style={{ color: CD.ink }}>{waited ? "Still waiting for the scan. The check is still open." : "Waiting for the scan"}</div>
+        {!waited && <><Skel width="58%" /><Skel width="36%" /></>}
+        {waited && <div data-testid="id-check-scan-wait-long" className="flex flex-wrap gap-2">
+          <button type="button" data-testid="id-check-wait-in-person" onClick={() => { setError(""); setStep("inperson"); }} style={ghost}>Check in person</button>
+          <button type="button" data-testid="id-check-wait-close" onClick={onClose} style={ghost}>Close</button>
+        </div>}
+      </div>
+    </div>));
     if (step === "attest") {
-      const words = window.CDOS.faceMatchAttestation.statement;
+      const words = (window.CDOS.faceMatchAttestation && window.CDOS.faceMatchAttestation.statement) || "I inspected the original ID. It looked authentic, valid, and not expired. The customer is in front of me, and their face matches the photo on this ID.";
       return shell("id-check-attest", "Compare the face", (<div className="space-y-3">
-        <label className="flex items-start gap-2 text-[13px]" style={{ color: CD.ink }}>
-          <input data-testid="id-check-attest-box" type="checkbox" />
-          <span>{words}</span>
+        <label className="id-check-attest flex w-full min-w-0 max-w-full items-start gap-2 text-[13px]" style={{ color: CD.ink }}>
+          <input className="flex-none" data-testid="id-check-attest-box" type="checkbox" checked={faceOk} onChange={(e) => setFaceOk(e.target.checked)} />
+          <span className="min-w-0 flex-1" style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{words}</span>
         </label>
+        <div className="id-check-attest-actions" data-testid="id-check-attest-actions">
+          <button type="button" className="id-check-attest-confirm" data-testid="id-check-attest-confirm" disabled={!faceOk || busy} onClick={confirmFace} style={{ ...btnStyle(!faceOk || busy), flex: "none" }}>{busy ? "Saving" : "Confirm"}</button>
+          <button type="button" className="id-check-attest-no" data-testid="id-check-not-same" disabled={busy} onClick={faceDoesNotMatch} style={{ ...ghost, flex: "none" }}>Not the same person</button>
+        </div>
+      </div>));
+    }
+    if (step === "face-no") return shell("id-check-face-no", "Compare the face", (<div className="space-y-3">
+      <div data-testid="id-check-face-no-line" className="text-[13px]" style={{ color: CD.ink }}>The face did not match the ID photo. Do not complete this deal until a supervisor has checked the ID.</div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" data-testid="id-check-face-no-in-person" onClick={() => { setError(""); setStep("inperson"); }} style={btnStyle(false)}>Check the ID in person</button>
+        <button type="button" data-testid="id-check-face-no-close" onClick={onClose} style={ghost}>Close</button>
+      </div>
+    </div>));
+    if (step === "result") {
+      const shown = record ? badgeOf(record) : { primary: "", secondary: "" };
+      const headline = shown.primary || (record && record.line) || "The ID check did not pass.";
+      return shell("id-check-result", "ID check", (<div className="space-y-3">
+        <div data-testid="id-check-result-line" className="text-[13px]" style={{ color: CD.ink }}>{headline}</div>
+        {shown.secondary && <div className="text-[12.5px]" style={{ color: CD.ink }}>{shown.secondary}</div>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" data-testid="id-check-next-in-person" onClick={() => { setError(""); setStep("inperson"); }} style={btnStyle(false)}>Check the ID in person</button>
+          <button type="button" data-testid="id-check-next-new" onClick={() => { setError(""); setRecord(null); setInquiryId(""); setStep("chooser"); }} style={ghost}>Start a new check</button>
+        </div>
       </div>));
     }
     if (step === "failed" || step === "incomplete") return shell("id-check-incomplete", "ID check", (<div data-testid="id-check-error" className="space-y-3">
@@ -693,6 +874,7 @@
       <div className="text-[12px]" style={{ color: CD.mute }}>{(pack && pack.detail) || "Shows the check done on this date. Not a guarantee of identity."}</div>
       {record && record.maskedNumber && <div className="id-check-figure text-[13px]" style={{ color: CD.ink, fontFamily: "Space Mono, monospace" }}>{record.maskedNumber}</div>}
       {record && record.photoLine && <div className="text-[12.5px]" style={{ color: CD.mute }}>{record.photoLine}</div>}
+      {record && record.method === "counter_id_scan" && <div data-testid="id-check-not-screened" className="text-[12.5px]" style={{ color: CD.ink }}>Not screened.</div>}
       <div className="mt-2"><button type="button" onClick={onClose} style={btnStyle(false)}>Done</button></div>
     </div>));
   }
@@ -767,9 +949,8 @@
     if (latest.maskedNumber) {
       return "ID details from this check are kept on the server. Only the last 4 of the number are shown.";
     }
-    if (latest.method === "id_and_selfie" || latest.method === "id_selfie_database") {
-      return "ID scanned. No ID number stored.";
-    }
+    const scanned = latest.result === "pass" && (latest.method === "id_and_selfie" || latest.method === "id_selfie_database" || latest.method === "counter_id_scan" || latest.method === "counter_full");
+    if (scanned) return "ID scanned. No ID number stored.";
     return "No ID number was recorded for this check.";
   }
 
@@ -864,6 +1045,7 @@
       {pack && pack.due && <div data-testid="id-check-due" className="text-[12.5px] mt-1.5" style={{ color: CD.ink }}>{pack.due}</div>}
       {latest && latest.maskedNumber && <div data-testid="id-check-masked" className="id-check-figure text-[13px] mt-1.5" style={{ color: CD.ink, fontFamily: "Space Mono, monospace" }}>{latest.maskedNumber}</div>}
       {latest && !photo && <div data-testid="id-check-photo-line" className="text-[11.5px] mt-1.5" style={{ color: CD.mute }}>{latest.photoOnFile ? "Photo from ID, for comparison by eye" : (latest.photoLine || "No photo on file")}</div>}
+      {latest && latest.method === "counter_id_scan" && <div data-testid="id-check-not-screened" className="text-[12.5px] mt-1.5" style={{ color: CD.ink }}>Not screened.</div>}
       {photo && <figure className="mt-2">
         <img data-testid="id-check-photo" alt="Photo from ID, for comparison by eye" src={photo} width={96} height={96} style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 8, background: "#E4E1D8" }} />
         <figcaption className="text-[11px] mt-1" style={{ color: CD.mute, fontFamily: '"Space Mono", monospace' }}>Photo from ID, for comparison by eye</figcaption>
