@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CurrencyDesk status</title>
+<meta name="description" content="Whether CurrencyDesk is up right now, and how it has been over the last 90 days.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="status.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="https://www.currencydeskos.com/">CurrencyDesk <span>status</span></a>
+  <a class="back" href="https://www.currencydeskos.com/">currencydeskos.com</a>
+</header>
+
+<main>
+  <section id="banner" class="banner is-unknown" aria-live="polite">
+    <span class="dot" aria-hidden="true"></span>
+    <div>
+      <h1 id="headline">Checking</h1>
+      <p id="checked">Reading the latest check.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-now">
+    <h2 id="h-now">Right now, and the last 90 days</h2>
+    <div id="groups"></div>
+    <ul class="key" aria-label="What the colours mean">
+      <li><i class="k-up"></i>Working</li>
+      <li><i class="k-part"></i>Some failed checks</li>
+      <li><i class="k-down"></i>Down for part of the day</li>
+      <li><i class="k-none"></i>Not checked</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-incidents">
+    <h2 id="h-incidents">Incidents</h2>
+    <div id="incidents"><p class="quiet">Reading.</p></div>
+  </section>
+
+  <section class="how" aria-labelledby="h-how">
+    <h2 id="h-how">How this page knows</h2>
+    <p>Every five minutes a check runs on GitHub's machines, outside our own servers, and asks each part of CurrencyDesk for an answer. This page is kept on GitHub too, so it still loads when the desk does not.</p>
+    <p>One failed check is counted against the day. Two in a row open an incident, and the first good check closes it. Days are counted in UTC.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Something wrong that this page does not show? <a href="https://www.currencydeskos.com/contact">Tell us</a>.</p>
+</footer>
+
+<script src="config.js"></script>
+<script src="status.js"></script>
+</body>
+</html>

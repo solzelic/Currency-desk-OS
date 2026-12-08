@@ -1,0 +1,57 @@
+{
+  "site": "https://www.currencydeskos.com",
+  "slowMs": 4000,
+  "timeoutMs": 10000,
+  "components": [
+    {
+      "id": "api",
+      "name": "Desk and API",
+      "group": "The desk",
+      "about": "The desk itself: rates, till, ledger, clients.",
+      "path": "/api/health",
+      "expect": { "status": 200, "json": { "ok": true } }
+    },
+    {
+      "id": "signin",
+      "name": "Sign-in",
+      "group": "The desk",
+      "about": "The page staff sign in on.",
+      "path": "/login",
+      "expect": { "status": 200 }
+    },
+    {
+      "id": "database",
+      "name": "Database",
+      "group": "The desk",
+      "about": "Where the ledger and client files are kept.",
+      "path": "/api/status",
+      "expect": { "status": 200, "jsonPath": "components.database", "equals": "up" },
+      "missingIs": "unknown"
+    },
+    {
+      "id": "rates",
+      "name": "Market rate feed",
+      "group": "The desk",
+      "about": "The hourly market rates a board can follow.",
+      "path": "/api/status",
+      "expect": { "status": 200, "jsonPath": "components.rates", "equals": "up" },
+      "missingIs": "unknown"
+    },
+    {
+      "id": "website",
+      "name": "Website",
+      "group": "Public pages",
+      "about": "currencydeskos.com.",
+      "path": "/",
+      "expect": { "status": 200, "text": "CurrencyDesk" }
+    },
+    {
+      "id": "storefront",
+      "name": "Shop sites",
+      "group": "Public pages",
+      "about": "The public site CurrencyDesk hosts for a shop.",
+      "path": "/sites/yorkfx/",
+      "expect": { "status": 200 }
+    }
+  ]
+}

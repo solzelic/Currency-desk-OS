@@ -1,0 +1,88 @@
+# The status check and the status page.
+#
+# check    every five minutes, asks each part of CurrencyDesk for an
+#          answer from GitHub's machines and writes summary.json to the
+#          status-data branch. The status page reads that file.
+# publish  copies status/site/ into the gh-pages branch under status/,
+#          beside the prototype that branch already serves, when the
+#          site's own files change.
+#
+# A schedule only runs from the default branch, which is why this file
+# and status/ live on main.
+name: status
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["status/site/**", ".github/workflows/status.yml"]
+  pull_request:
+    paths: ["status/**", ".github/workflows/status.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  # The check's arithmetic, with no network. Runs on a pull request that
+  # touches status/ and before every publish.
+  test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test status/tests/check.test.mjs
+      - run: node --check status/site/status.js && node --check status/site/config.js
+
+  check:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: { group: status-check, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Fetch the last summary, if there is one
+        run: |
+          mkdir data
+          if git ls-remote --exit-code --heads origin status-data >/dev/null; then
+            git fetch --depth 1 origin status-data
+            git show FETCH_HEAD:summary.json > data/summary.json
+          fi
+      - name: Check
+        run: node status/check.mjs data
+      # The data branch is always exactly one commit. A commit every five
+      # minutes would add a hundred thousand a year to the repository.
+      - name: Save
+        run: |
+          cd data
+          git init -q -b status-data
+          git add summary.json
+          git -c user.name="status check" -c user.email="status@currencydeskos.com" commit -qm "status $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" status-data
+
+  publish:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: { group: status-publish, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the site into gh-pages
+        run: |
+          git fetch --depth 1 origin gh-pages
+          git worktree add pages FETCH_HEAD
+          rm -rf pages/status
+          cp -R status/site pages/status
+          cd pages
+          git add status
+          git -c user.name="status page" -c user.email="status@currencydeskos.com" commit -qm "Publish the status page" || exit 0
+          git push -q origin HEAD:gh-pages
