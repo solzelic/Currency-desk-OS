@@ -22,7 +22,7 @@ What is true now, on a desk with a Canadian pack and a dollar book:
   board rate. Virtual currency is not valued at the Bank of Canada rate.
 - The deal stores the rate used and its own date, the source, the stale flag,
   and both the Bank's rate and the board rate with both dates and both CAD
-  values (migration 092). Sources: `boc` when the Bank's rate is in effect;
+  values (migration 093). Sources: `boc` when the Bank's rate is in effect;
   `boc_late` when it is 6 or more calendar days old or the last pull failed;
   `no_boc` when the Bank publishes none, with a reason `dropped`,
   `never_published` or `no_data_loaded`. A dropped series is RUB or SAR after

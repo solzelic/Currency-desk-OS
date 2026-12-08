@@ -136,10 +136,12 @@ export const migrations: readonly Migration[] = [
      The bank's rate is the compliance rate, not the price. */
   ["090_boc_daily_rates", "src/db/migrations/090_boc_daily_rates.sql"],
   ["091_canada_threshold_rate", "src/db/migrations/091_canada_threshold_rate.sql"],
-  /* 092 records both rates on a Canadian deal, and whether a Bank of
+  /* 093 records both rates on a Canadian deal, and whether a Bank of
      Canada series is dropped. The rate used and its own date stay in
-     the columns 091 added. */
-  ["092_boc_threshold_record", "src/db/migrations/092_boc_threshold_record.sql"],
+     the columns 091 added. 092 is the branch-province backfill on
+     #869, which is not in this branch yet. The runner sorts the full
+     id, so that file applies before this one once both are present. */
+  ["093_boc_threshold_record", "src/db/migrations/093_boc_threshold_record.sql"],
 ] as const;
 
 type MigrationReader = {
