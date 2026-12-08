@@ -37,6 +37,64 @@ sanctions fetch, site domains) do not report their own failures here yet.
 
 Checked with `server/tests/monitoring.test.ts`, `tests/e2e/admin-errors.spec.ts`
 and the migration suite on PostgreSQL 16.
+## The Audit Trail screen reads the server (8 December 2026)
+
+The Audit Trail window used to draw twelve sample rows dated 18 June and
+whatever the browser had noted since the page loaded. None of it came from the
+server. The server has written every sign-in, staff change, posted and reversed
+deal, till handover and policy change to `audit_events` and to the append-only
+`ledger_audit_events` all along, and no route a shop could reach read them back.
+
+`GET /api/audit-trail` now reads both as one list, newest first, 200 at a time,
+with a cursor for earlier entries. A new permission, `audit:view`, is held by
+supervisor, compliance officer, branch manager, administrator and auditor. It
+reads the branches the person is authorized for. An administrator also reads
+events that belong to the business and no branch. A teller does not hold it
+and reads only their own events. Nothing outside the caller's tenant and legal
+entity is ever selected. Rows about a client's file are read only by a role
+that may open a client's file.
+
+What is sent is a label in plain words, the person's name, and one short line.
+From `audit_events` that line is built from an allow-list of detail keys, so
+the email addresses, IP addresses and browser strings stored there are not
+sent. A deal is shown by the reference on its receipt. An actor who is not this
+business's staff is shown as CurrencyDesk support or System, never as an id.
+
+With a server, the screen shows the server's rows and nothing else. It says
+when it is loading, when there is nothing yet, and when the read failed, and a
+failed read shows no rows. A teller's window is marked "Your own activity".
+The sample rows remain only in the demo that runs with no server.
+
+Who holds `audit:view` is a first choice and is Sol's to confirm. Not done: an
+export, a server-side search (search and filters work on the rows loaded), and
+the notes the browser keeps for itself (tagging a deal, opening a report) are
+still not written to the server, so they no longer appear on this screen.
+
+Checked with `server/tests/audit-trail.test.ts` (PGlite),
+`server/tests/audit-trail.postgres.test.ts` (PostgreSQL 16) and
+`tests/e2e/audit-trail-seam.spec.ts`. Not yet checked on hosted staging.
+## Server dependencies brought up to patched versions (8 December 2026)
+
+`npm audit --omit=dev` in `server/` reported ten advisories on staging. Four of
+them were being held in place by the `overrides` block in `server/package.json`,
+which pinned `fast-uri`, `find-my-way` and `brace-expansion` to versions that
+have since been reported themselves. The block is removed. `fastify` is now
+5.12.8 and `@fastify/static` is 11.0.0, and the packages they bring in resolve
+to patched versions: `find-my-way` 9.10.2, `fast-uri` 3.1.9 and 4.2.4,
+`brace-expansion` 5.1.4, `cross-spawn` 7.1.2, `glob` 14.0.8, `minimatch` 11.0.11.
+No server source changed.
+
+One production advisory is left: `zod` 3.25.76, where validating an oversized
+constrained collection can exhaust memory. The fix is `zod` 4, a major version,
+and `zod` is used in 39 server files. That is its own job and is not in this
+change. Fastify's default request size limit of 1 MiB still applies to every
+route that does not set its own, which bounds what most schemas can be handed. `vitest` stays at 4.1.10 because npm 10.9.9 crashes while
+resolving 4.1.12 and later; the advisories left on it are development only and
+never ship.
+
+Checked with the server typecheck and the full server suite on a fresh
+PostgreSQL 16 database: 242 files, 2,444 passed, 1 skipped. Not yet checked on
+hosted staging.
 
 ## Settings sign-in setup (26 November 2026)
 
