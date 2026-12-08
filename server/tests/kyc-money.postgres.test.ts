@@ -104,8 +104,8 @@ postgres("KYC money on Postgres", () => {
     ownerCookie = await staff(`${shop}:owner`, "kyc.owner", "administrator", shop, entity, branch);
     managerCookie = await staff(`${shop}:manager`, "kyc.manager", "branch_manager", shop, entity, branch);
     tellerCookie = await staff(`${shop}:teller`, "kyc.teller", "teller", shop, entity, branch);
-    const realUser = `${DEMO.tenantId}:kyc-${randomUUID().slice(0, 8)}`;
-    realCookie = await staff(realUser, `kyc.${randomUUID().slice(0, 8)}`, "administrator", DEMO.tenantId, DEMO.legalEntityId, DEMO.branchId);
+    const { token } = await createSession(handle.db, `${DEMO.tenantId}:j.masri`);
+    realCookie = { [SESSION_COOKIE]: token };
   });
 
   afterAll(async () => {
