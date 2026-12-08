@@ -242,7 +242,40 @@
   /* ---- TILL & CASH DRAWER lives in cdos-till.jsx (Day Close folded in) ---- */
 
   /* ---- AUDIT TRAIL — searchable, day-grouped, append-only, with a 24h scrubber ---- */
-  function Audit({ audit, settings }) {
+  /* One server event as the row this screen draws. The day and time are
+     the branch's, not the browser's. */
+  function auditRowFromServer(event, zone) {
+    const at = new Date(event.at);
+    const pad = (n) => String(n).padStart(2, '0');
+    let clock = '';
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: zone }).formatToParts(at);
+      const pick = (type) => { const part = parts.find(x => x.type === type); return part ? part.value : '00'; };
+      clock = pad(+pick('hour') % 24) + ':' + pick('minute') + ':' + pick('second');
+    } catch (e) { clock = pad(at.getHours()) + ':' + pad(at.getMinutes()) + ':' + pad(at.getSeconds()); }
+    return { id: event.id, ts: deskDay(at, zone) + ' ' + clock, user: event.actor, action: event.label, detail: event.detail || '' };
+  }
+
+  function Audit({ audit, settings, serverBacked }) {
+    /* With a server, the trail on screen is the server's and nothing else.
+       What the browser noted for itself is not a record and is not shown. */
+    const [srv, setSrv] = useState({ state: serverBacked ? 'loading' : 'off', rows: [], next: null, scope: '' });
+    const loadTrail = (before) => {
+      const Backend = window.CDOS.Backend;
+      if (!serverBacked || !Backend || !Backend.request) return;
+      const zone = (window.CDOS.branchZone && window.CDOS.branchZone()) || undefined;
+      setSrv(cur => ({ ...cur, state: before ? 'more' : 'loading' }));
+      Backend.request('/api/audit-trail?limit=200' + (before ? '&before=' + encodeURIComponent(before) : ''))
+        .then(body => {
+          const page = (body.events || []).map(e => auditRowFromServer(e, zone));
+          setSrv(cur => ({ state: 'ready', rows: before ? cur.rows.concat(page) : page, next: body.nextBefore || null, scope: body.scope || '' }));
+        })
+        /* A first page that fails leaves nothing on screen: an old list under
+           a failed refresh would read as the current record. */
+        .catch(() => setSrv(cur => before ? { ...cur, state: 'error-more' } : { state: 'error', rows: [], next: null, scope: '' }));
+    };
+    useEffect(() => { loadTrail(null); }, [serverBacked]);
+    if (serverBacked) audit = srv.rows;
     const [q, setQ] = useState('');
     const [actionF, setActionF] = useState('all');
     const [staffF, setStaffF] = useState('all');
@@ -346,7 +379,11 @@
           </div>
           <div className="flex-none px-4 py-2 flex items-center justify-between" style={{ borderBottom: `1px solid ${CD.lineSoft}` }}>
             <span className="text-[11px]" style={{ color: CD.mute }}>{filtered.length} {filtered.length === 1 ? 'entry' : 'entries'} · {groups.length} {groups.length === 1 ? 'day' : 'days'}{(q || actionF !== 'all' || staffF !== 'all') ? ' · filtered' : ''}</span>
-            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5" style={{ color: CD.mute, background: CD.lineSoft, borderRadius: 999, fontFamily: 'Space Mono, monospace' }}><Ic n="lock" s={10} c={CD.mute} /> APPEND-ONLY</span>
+            <span className="inline-flex items-center gap-2">
+              {serverBacked && srv.scope === 'own' && <span className="text-[10px] px-2 py-0.5" data-audit-scope="own" style={{ color: CD.mute, background: CD.lineSoft, borderRadius: 999 }}>Your own activity</span>}
+              {serverBacked && <button type="button" data-audit-refresh onClick={() => loadTrail(null)} disabled={srv.state === 'loading'} className="text-[11px] px-2 py-0.5" style={{ color: CD.ink, border: `1px solid ${CD.line}`, borderRadius: 999, background: CD.paper }}>{srv.state === 'loading' ? 'Loading' : 'Refresh'}</button>}
+              <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5" style={{ color: CD.mute, background: CD.lineSoft, borderRadius: 999, fontFamily: 'Space Mono, monospace' }}><Ic n="lock" s={10} c={CD.mute} /> APPEND-ONLY</span>
+            </span>
           </div>
           <div ref={scroller} className="flex-1 overflow-auto">
             {groups.length ? groups.map(([date, list]) => (
@@ -356,7 +393,7 @@
                   <span className="text-[10px] px-1.5 py-0.5" style={{ background: CD.lineSoft, color: CD.mute, borderRadius: 999, fontFamily: 'Space Mono, monospace' }}>{list.length}</span>
                 </div>
                 {list.map(a => { const on = nearestI === a.i; return (
-                  <div key={a.i} ref={el => { if (el) rowRefs.current[a.i] = el; }} className="px-4 py-2.5 flex items-center gap-3" style={{ borderBottom: `1px solid ${CD.lineSoft}`, background: on ? CD.brassSoft : 'transparent', transition: 'background .2s' }}>
+                  <div key={a.i} data-audit-row ref={el => { if (el) rowRefs.current[a.i] = el; }} className="px-4 py-2.5 flex items-center gap-3" style={{ borderBottom: `1px solid ${CD.lineSoft}`, background: on ? CD.brassSoft : 'transparent', transition: 'background .2s' }}>
                     <span className="text-[11px] tabular-nums flex-none" style={{ color: CD.mute, fontFamily: 'Space Mono, monospace', width: use12 ? 72 : 56 }}>{hhmm(a.min)}</span>
                     <span className="flex items-center gap-1.5 flex-none" style={{ width: 104 }}>
                       <span className="grid place-items-center flex-none" style={{ width: 22, height: 22, borderRadius: '50%', background: a.user === 'System' ? CD.lineSoft : CD.ink, color: a.user === 'System' ? CD.mute : 'var(--cd-on-ink)', fontSize: 9, fontFamily: 'Space Mono, monospace', fontWeight: 700 }}>{inits(a.user)}</span>
@@ -368,7 +405,17 @@
                     </div>
                   </div>); })}
               </div>
-            )) : <div className="text-center py-16" style={{ color: CD.faint }}><Ic n="search" s={22} c={CD.faint} /><div className="mt-2 text-[13px]">No entries match your search.</div></div>}
+            )) : (serverBacked && srv.state === 'loading')
+              ? <div className="text-center py-16 text-[13px]" data-audit-state="loading" style={{ color: CD.faint }}>Loading the audit trail.</div>
+              : (serverBacked && srv.state === 'error')
+                ? <div className="text-center py-16" data-audit-state="error" role="alert" style={{ color: CD.mute }}><div className="text-[13px]">The audit trail could not be loaded. Nothing is shown rather than part of it.</div><button type="button" onClick={() => loadTrail(null)} className="mt-3 text-[12px] px-3 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 8, color: CD.ink, background: CD.paper }}>Try again</button></div>
+                : (serverBacked && !audit.length)
+                  ? <div className="text-center py-16 text-[13px]" data-audit-state="empty" style={{ color: CD.faint }}>Nothing has been recorded yet.</div>
+                  : <div className="text-center py-16" style={{ color: CD.faint }}><Ic n="search" s={22} c={CD.faint} /><div className="mt-2 text-[13px]">No entries match your search.</div></div>}
+            {serverBacked && (srv.state === 'ready' || srv.state === 'more') && srv.next && (
+              <div className="text-center py-4"><button type="button" data-audit-more onClick={() => loadTrail(srv.next)} disabled={srv.state === 'more'} className="text-[12px] px-3 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 8, color: CD.ink, background: CD.paper }}>{srv.state === 'more' ? 'Loading' : 'Show earlier entries'}</button></div>
+            )}
+            {serverBacked && srv.state === 'error-more' && <div className="text-center py-3 text-[12px]" role="alert" style={{ color: CD.flag }}>Earlier entries could not be loaded. <button type="button" onClick={() => loadTrail(srv.next)} style={{ textDecoration: 'underline' }}>Try again</button></div>}
           </div>
         </div>
       </div>
