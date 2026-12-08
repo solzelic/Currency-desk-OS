@@ -123,6 +123,15 @@ The root allow-list in `server/src/app.ts` still names `CurrencyDesk OS.html`, `
 - Adding a migration touches **three places**: the SQL file, the list in
   `server/src/db/migrations.ts`, and (for Drizzle-managed tables) the `DDL`
   constant in `server/src/db/index.ts` + `server/src/db/schema.ts`.
+- Migration `094_kyc_money` adds the KYC charge ledger, the pack credit
+  pool, the client tier flags, and alert history. 090 and 091 are the
+  rate PR and 092 is the counter ID PR, so this file leaves that gap.
+  The runner applies an id that is not recorded yet; it does not require
+  the missing numbers. The tables are not Drizzle-managed. PGlite applies
+  the file from `createDb` because it does not run the SQL list. Prices
+  are `GET /api/kyc/catalog`. `POST /api/kyc/packs` is an owner or a
+  manager. A teller is refused. Rows are written only on the staging
+  runtime. A live process writes none. Nothing on these routes calls Stripe.
 - Migration `083_staff_sign_in_identities` adds `staff_identities`,
   `staff_passkeys`, `auth_challenges`, `staff_recovery_codes`, and
   `staff_totp`. The same issuer and subject can be linked in two shops,

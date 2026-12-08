@@ -64,13 +64,7 @@ first, then extended by each module. There is no module system — load order (d
 
 ## 4. The KYC verification system (the core IP)
 
-Three tiers, priced to convert (full rationale on the `kyc-verification-states.html` page):
-
-| Tier | Price | What it runs |
-|---|---|---|
-| **Quick check** | $3.99 | Re-screen of an already-verified client. **Smart-routed:** checks our own file first; only re-buys the sanctions/watchlist screen if stale. *Hidden until the client is verified.* |
-| **Verified** | $6.99 | Full KYC — ID authentication + database cross-check + sanctions/PEP screen. Sets the green badge. Required for every first contact. |
-| **Verified Plus** | $14.99 | Enhanced due diligence — adds biometric selfie/liveness, adverse media, phone/email risk. For large deals & high-risk profiles. |
+Prices are integer cents in `server/src/kyc/catalog.ts`. The desk does not keep a price or a partner discount. The old Quick check at $3.99 is retired. Card wording is a later change.
 
 **Status ladder (badges):** `No ID` (red) → `ID on file` (amber, scanned/typed but no KYC)
 → `ID verified` / `Verified Plus` (green). Amber ≠ verified — a Quick check does **not**
@@ -85,13 +79,8 @@ House parameters (tunable): `recheckDays` 180, `reverifyDays` 365, ID-required t
 mandatory-check-on-large-deals toggle. Recommendation = **blue** (#2B50E2); hard stop = red.
 
 **Public API** (all on `window.CDOS.KYC`): `TEMPLATES`, `summary`, `checksFor(name)`,
-`VerificationNudge`, `SendModal`, `SubjectPanel`, `applyPartnerCode(code)`,
-`getPartnerRate()`, `setProvider/getProvider`.
-
-**Partner authorization code** — a buried lifetime discount for founding desks
-(Settings → Compliance *or* Billing, collapsible "Have a partner authorization code?").
-Codes: `YFX-FOUNDER` 10%, `YFX-PARTNER` 7%, `YFX-INTRO` 5%. Applied to every check via
-`net(price)`. Never labelled "discount" in the UI.
+`VerificationNudge`, `SendModal`, `SubjectPanel`, `setProvider/getProvider`.
+A partner code in the browser is not part of this API.
 
 ## 5. Rebuild notes (prototype → production)
 

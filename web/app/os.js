@@ -9295,9 +9295,9 @@ if (typeof module !== "undefined" && module.exports) {
       business: 'logo msb fintrac reporting entity name address',
       locations: 'branch till teller station',
       localization: 'currency timezone date time format region',
-      compliance: 'kyc verification threshold lctr aggregation structuring sanctions retention nudge quick check reverify escalate jurisdiction fintrac fincen partner code',
+      compliance: 'kyc verification threshold lctr aggregation structuring sanctions retention nudge quick check reverify escalate jurisdiction fintrac fincen',
       'accepted-ids': 'kyc identification documents passport driver licence photo id national card health card business number',
-      billing: 'plan subscription invoice provider kyc partner code seats',
+      billing: 'plan subscription invoice provider kyc seats',
       payment: 'card visa mastercard billing email',
       ledger: 'import csv excel duplicate',
       till: 'cash drawer count denomination variance tolerance reconcile blind handoff close day float',
@@ -10145,53 +10145,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         icon: "coins",
         title: "Billing & plan",
         sub: "Your CurrencyDesk OS subscription, usage and payment method."
-      }), /*#__PURE__*/React.createElement("details", {
-        style: {
-          margin: '4px 0 8px'
-        }
-      }, /*#__PURE__*/React.createElement("summary", {
-        style: {
-          cursor: 'pointer',
-          fontSize: 12.5,
-          color: CD.mute,
-          listStyle: 'none',
-          userSelect: 'none'
-        }
-      }, "Have a partner authorization code?"), /*#__PURE__*/React.createElement("div", {
-        className: "flex items-center gap-2 mt-2 p-3",
-        style: {
-          border: `1px solid ${CD.line}`,
-          borderRadius: 10,
-          background: 'var(--cd-panel)'
-        }
-      }, /*#__PURE__*/React.createElement("input", {
-        defaultValue: "",
-        placeholder: "e.g. YFX-XXXXXX",
-        onKeyDown: e => {
-          if (e.key === 'Enter') {
-            const r = window.CDOS.KYC.applyPartnerCode(e.target.value);
-            log(r.ok ? 'Partner rate activated' : 'Partner code rejected', r.ok ? r.pct + '% applied to all checks' : e.target.value);
-          }
-        },
-        className: "text-sm px-2.5 py-2 outline-none",
-        style: {
-          ...inSty,
-          width: 180,
-          fontFamily: 'Space Mono, monospace'
-        }
-      }), (() => {
-        const rate = window.CDOS.KYC && window.CDOS.KYC.getPartnerRate && window.CDOS.KYC.getPartnerRate() || 0;
-        return rate > 0 ? /*#__PURE__*/React.createElement("span", {
-          className: "text-[11px] font-semibold flex items-center gap-1",
-          style: {
-            color: CD.green
-          }
-        }, /*#__PURE__*/React.createElement(Ic, {
-          n: "checkcircle",
-          s: 13,
-          c: CD.green
-        }), " ", Math.round(rate * 100), "% partner rate active") : null;
-      })())), /*#__PURE__*/React.createElement("div", {
+      }), /*#__PURE__*/React.createElement("div", {
         className: "flex items-center justify-between p-4 mb-4",
         style: {
           border: `1.5px solid ${CD.ink}`,
@@ -13647,53 +13601,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       }, /*#__PURE__*/React.createElement(Sw, {
         on: settings.requireIdPhoto,
         click: () => toggleSet('requireIdPhoto', 'Require ID photo')
-      })), /*#__PURE__*/React.createElement("details", {
-        style: {
-          margin: '10px 0 0'
-        }
-      }, /*#__PURE__*/React.createElement("summary", {
-        style: {
-          cursor: 'pointer',
-          fontSize: 12.5,
-          color: CD.mute,
-          listStyle: 'none',
-          userSelect: 'none'
-        }
-      }, "Have a partner authorization code?"), /*#__PURE__*/React.createElement("div", {
-        className: "flex items-center gap-2 mt-2 p-3",
-        style: {
-          border: `1px solid ${CD.line}`,
-          borderRadius: 10,
-          background: 'var(--cd-panel)'
-        }
-      }, /*#__PURE__*/React.createElement("input", {
-        defaultValue: "",
-        placeholder: "e.g. YFX-XXXXXX",
-        onKeyDown: e => {
-          if (e.key === 'Enter') {
-            const r = window.CDOS.KYC.applyPartnerCode(e.target.value);
-            log(r.ok ? 'Partner rate activated' : 'Partner code rejected', r.ok ? r.pct + '% applied to all checks' : e.target.value);
-          }
-        },
-        className: "text-sm px-2.5 py-2 outline-none",
-        style: {
-          ...inSty,
-          width: 180,
-          fontFamily: 'Space Mono, monospace'
-        }
-      }), (() => {
-        const rate = window.CDOS.KYC && window.CDOS.KYC.getPartnerRate && window.CDOS.KYC.getPartnerRate() || 0;
-        return rate > 0 ? /*#__PURE__*/React.createElement("span", {
-          className: "text-[11px] font-semibold flex items-center gap-1",
-          style: {
-            color: CD.green
-          }
-        }, /*#__PURE__*/React.createElement(Ic, {
-          n: "checkcircle",
-          s: 13,
-          c: CD.green
-        }), " ", Math.round(rate * 100), "% partner rate active") : null;
-      })()))), /*#__PURE__*/React.createElement("div", {
+      }))), /*#__PURE__*/React.createElement("div", {
         className: "mt-4 p-3 text-[11px] leading-relaxed flex items-start gap-2",
         style: {
           background: CD.lineSoft,
@@ -50901,38 +50809,8 @@ ${(filing.map || []).map(blockHTML).join('')}
       return 'Persona';
     }
   })();
-  // Buried “partner authorization code” → lifetime margin adjustment on every check.
-  // Sold to founding desks as a perk; stored quietly, applied to all KYC pricing.
-  const RKEY = 'cdos_kyc_partner_rate';
-  const PARTNER_CODES = {
-    'YFX-FOUNDER': 0.10,
-    'YFX-PARTNER': 0.07,
-    'YFX-INTRO': 0.05
-  };
-  let RATE_ADJ = (() => {
-    try {
-      return Math.min(0.5, Math.max(0, +localStorage.getItem(RKEY) || 0));
-    } catch (e) {
-      return 0;
-    }
-  })();
-  const net = p => Math.round((+p || 0) * (1 - RATE_ADJ) * 100) / 100;
-  function applyPartnerCode(code) {
-    const adj = PARTNER_CODES[String(code || '').trim().toUpperCase()];
-    if (adj == null) return {
-      ok: false
-    };
-    RATE_ADJ = adj;
-    try {
-      localStorage.setItem(RKEY, String(adj));
-    } catch (e) {}
-    listeners.forEach(l => l());
-    return {
-      ok: true,
-      pct: Math.round(adj * 100)
-    };
-  }
-  const getPartnerRate = () => RATE_ADJ;
+  /* A check's price comes from the server catalog. A code stored in this
+     browser used to change it. That adjustment is gone. */
   const stampNow = () => new Date().toLocaleString('en-CA', {
     hour12: false
   }).replace(',', '');
@@ -53381,8 +53259,6 @@ ${(filing.map || []).map(blockHTML).join('')}
       setProvider,
       getProvider,
       personaConnected,
-      applyPartnerCode,
-      getPartnerRate,
       SendModal,
       SubjectPanel,
       PickerModal,

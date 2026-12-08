@@ -189,7 +189,6 @@ export const CATALOGUE: readonly KeyShape[] = [
   { key: "cdos_corridors_v1", kind: "preference", what: "Remittance corridors shown on screen" },
   { key: "cdos_tg_settings_v1", kind: "preference", what: "Messaging preferences" },
   { key: "cdos_kyc_provider", kind: "preference", what: "Which KYC provider is selected" },
-  { key: "cdos_kyc_partner_rate", kind: "preference", what: "The partner rate shown for KYC checks" },
   { key: "yorkfx_rates_v1", kind: "preference", what: "The rate board on screen — the priced record is cdos_locked_book" },
   { key: "yorkfx_rates_locked", kind: "preference", what: "Whether the board is held" },
   { key: "yorkfx_board_order", kind: "preference", what: "Currency order on the board" },

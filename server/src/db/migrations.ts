@@ -131,6 +131,10 @@ export const migrations: readonly Migration[] = [
   ["088_idv_face_match_version", "src/db/migrations/088_idv_face_match_version.sql"],
   /* 089 keeps server errors: one counted row per distinct failure, with no message and no URL. */
   ["089_server_errors", "src/db/migrations/089_server_errors.sql"],
+  /* 094 is the KYC charge ledger and the pack credit pool.
+     092 is the counter ID PR. 093 is the rate PR.
+     The runner applies an id that is not recorded yet. */
+  ["094_kyc_money", "src/db/migrations/094_kyc_money.sql"],
 ] as const;
 
 type MigrationReader = {

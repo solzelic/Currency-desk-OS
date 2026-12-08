@@ -956,6 +956,10 @@ export async function createDb(): Promise<DbHandle> {
   await client.exec(
     await readFile(new URL("./migrations/088_idv_face_match_version.sql", import.meta.url), "utf8"),
   );
+  /* KYC charges, pack credit, and the check-record columns. PGlite does not run the SQL list. */
+  await client.exec(
+    await readFile(new URL("./migrations/094_kyc_money.sql", import.meta.url), "utf8"),
+  );
   await client.exec(await readFile(new URL("./migrations/080_signup_agreement_history.sql", import.meta.url), "utf8"));
   await client.exec(
     await readFile(new URL("./migrations/082_pep_answer_events.sql", import.meta.url), "utf8"),

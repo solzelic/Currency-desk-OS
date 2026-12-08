@@ -98,6 +98,25 @@ export function diditDocScanAvailable(env: NodeJS.ProcessEnv): boolean {
   return diditDocWorkflow(env).ok;
 }
 
+/* Catalog tiers. Basic is the document workflow, and that start path
+   exists. Verified, Verified Plus, and Company Verified are named here
+   and are not started by any path yet. A set env name does not make
+   them available. The catalog asks this function. It does not read
+   the names itself. */
+export function diditTierAvailable(
+  code: "basic" | "verified" | "verified_plus" | "company_verified",
+  env: NodeJS.ProcessEnv,
+): boolean {
+  if (code === "basic") return diditDocScanAvailable(env);
+  const name = code === "verified"
+    ? "DIDIT_VERIFIED_WORKFLOW_ID"
+    : code === "verified_plus"
+      ? "DIDIT_PLUS_WORKFLOW_ID"
+      : "DIDIT_KYB_WORKFLOW_ID";
+  void trimmed(env, name);
+  return false;
+}
+
 /* Tier 4 is off in this slice. DIDIT_AML_WORKFLOW_ID is not read. */
 export function diditWorkflowForTier(
   tier: string | null | undefined,

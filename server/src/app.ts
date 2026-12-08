@@ -49,6 +49,7 @@ import { registerBillingRoutes } from "./routes/billing.js";
 import { registerIdvShopConfigRoutes } from "./idv/shop-config.js";
 import { registerClientRoutes } from "./clients/routes.js";
 import { registerIdvCreditRoutes } from "./idv/credit-routes.js";
+import { registerKycRoutes } from "./kyc/routes.js";
 import { registerGrowthRoutes, type GrowthDependencies } from "./growth/routes.js";
 import { registerIdvRoutes, type IdvRouteOptions } from "./idv/routes.js";
 import { registerIdvRecordRoutes } from "./idv/record-routes.js";
@@ -411,6 +412,7 @@ export async function buildApp(
     registerClientRoutes(app, db, ledgerDatabaseUrl);
     registerScreeningRoutes(app, db, ledgerDatabaseUrl);
     registerIdvCreditRoutes(app, db, ledgerDatabaseUrl);
+    registerKycRoutes(app, db);
   }
   /* One ledger pool. Client lookup is a read on that pool, not a second connection. */
   const shared = ledgerPoolFor(app);
