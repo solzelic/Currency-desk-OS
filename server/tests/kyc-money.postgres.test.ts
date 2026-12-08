@@ -229,7 +229,7 @@ postgres("KYC money on Postgres", () => {
     await writeTierFlags(pool, scope, clientId, { businessRelationship: true, highRisk: false });
     await setLiveAlertsEnabled(pool, scope, clientId, true);
     const month = await recordLiveAlertsMonth(pool, scope, { clientId, period: "2026-12" }, workflowEnv);
-    expect(month).toMatchObject({ recorded: true, sku: "live_alerts", listCents: 49 });
+    expect(month).toMatchObject({ recorded: true, sku: "live_alerts", listCents: 79 });
     const flags = await setLiveAlertsEnabled(pool, scope, clientId, false);
     expect(flags.liveAlertsEnabled).toBe(false);
     expect(flags.businessRelationship).toBe(true);

@@ -50,7 +50,7 @@ describe("KYC catalog", () => {
     expect(catalogItem("verified_plus")!.listCents).toBe(1499);
     expect(catalogItem("company_verified")!.listCents).toBe(1999);
     expect(catalogItem("recheck")!.listCents).toBe(99);
-    expect(catalogItem("live_alerts")).toMatchObject({ name: "Live alerts", listCents: 49, period: "month" });
+    expect(catalogItem("live_alerts")).toMatchObject({ name: "Live alerts", listCents: 79, period: "month" });
     expect(ITEMS.filter((item) => item.period === "month").map((item) => item.code)).toEqual(["live_alerts"]);
     for (const item of ITEMS) expect(item.currency).toBe("CAD");
   });
@@ -121,7 +121,7 @@ describe("KYC catalog", () => {
   });
 
   it("draws the balance down at each list price, then bills the rest per check", () => {
-    for (const price of [299, 699, 1499, 1999, 99, 49]) {
+    for (const price of [299, 699, 1499, 1999, 99, 79]) {
       expect(splitAgainstBalance(price, 40)).toEqual({ packCents: 40, chargedCents: price - 40, funding: "split" });
       expect(splitAgainstBalance(price, price)).toEqual({ packCents: price, chargedCents: 0, funding: "pack_pool" });
       expect(splitAgainstBalance(price, 0)).toEqual({ packCents: 0, chargedCents: price, funding: "recorded" });
@@ -179,11 +179,11 @@ describe("Live alerts", () => {
     liveAlertsEnabled: true,
   };
 
-  it("is one 49 cent price when the client has opted in", () => {
-    expect(liveAlertsListCents(eligible)).toBe(49);
+  it("is one 79 cent price when the client has opted in", () => {
+    expect(liveAlertsListCents(eligible)).toBe(79);
     expect(liveAlertsListCents({ ...eligible, liveAlertsEnabled: false })).toBeNull();
     expect(liveAlertsListCents({ ...eligible, businessRelationship: false })).toBeNull();
-    expect(liveAlertsListCents({ ...eligible, businessRelationship: false, highRisk: true })).toBe(49);
+    expect(liveAlertsListCents({ ...eligible, businessRelationship: false, highRisk: true })).toBe(79);
     expect(catalogItem("live_alerts")!.delivers).toEqual([
       "instant_phone", "per_client_history", "news_alerts", "adverse_media",
     ]);
@@ -225,7 +225,7 @@ describe("Live alerts", () => {
   it("describes delivery, not the screening", () => {
     const item = catalogItem("live_alerts")!;
     expect(item.delivers.join(" ")).not.toMatch(/screen/i);
-    expect(item.listCents).toBe(49);
+    expect(item.listCents).toBe(79);
     expect(item.name).toBe("Live alerts");
   });
 });

@@ -84,7 +84,7 @@ const check = (
    runs free, whatever the add-on state, and a match is raised in
    the app. Card wording comes later and must not say a client is
    unscreened without the add-on. Verified Plus includes 12 months.
-   After that the price is 49 cents a month, and the shop can opt out. */
+   After that the price is 79 cents a month, and the shop can opt out. */
 const LIVE_ALERTS_RULING = "compliance-2026-12-08-live-alerts";
 
 export const LIVE_ALERTS_RULING_ID = LIVE_ALERTS_RULING;
@@ -113,7 +113,7 @@ export const ITEMS: readonly CatalogItem[] = [
     workflowEnv: "DIDIT_KYB_WORKFLOW_ID",
   }),
   check("recheck", "Re-check", 99),
-  check("live_alerts", "Live alerts", 49, {
+  check("live_alerts", "Live alerts", 79, {
     period: "month",
     delivers: ["instant_phone", "per_client_history", "news_alerts", "adverse_media"],
   }),

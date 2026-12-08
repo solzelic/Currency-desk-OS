@@ -4,10 +4,10 @@ A check price lives only in `server/src/kyc/catalog.ts`. The desk does not
 keep one, and a partner code stored in the browser is not applied. Basic
 is 299 cents, Verified 699, Verified Plus 1499, Company Verified 1999,
 a re-check 99, and the free in-person check is 0. Live alerts is one
-price, 49 cents a client a month, and that price includes news and
+price, 79 cents a client a month, and that price includes news and
 adverse media. It is opt-in, and only for a business-relationship or
 high-risk client. Verified Plus includes 12 months, then the price is
-49 cents a month until the shop opts out. The sanctions re-screen on a
+79 cents a month until the shop opts out. The sanctions re-screen on a
 list change stays free and cannot be turned off by declining the add-on.
 
 Pack 1, Pack 2 and Pack 3 put a cent balance on the shop. The cash prices
