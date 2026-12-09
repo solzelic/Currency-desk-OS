@@ -2546,9 +2546,24 @@
       openApp(planAllows('ledger') ? 'ledger' : 'rates');
     }
     function logout() {
+      /* The cookie is httpOnly, so clearing this browser does not end the
+         session. Flush while it can still save, then revoke it. keepalive
+         sends the revoke if the tab closes. A save that never returns must
+         not leave the session open, so the revoke also runs on a timer. */
+      let sent = false;
+      const revoke = () => {
+        if (sent) return;
+        sent = true;
+        try { fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true }); } catch (e) {}
+      };
+      try {
+        const ending = window.CDOS_PERSIST && window.CDOS_PERSIST.end();
+        if (ending && typeof ending.then === 'function') ending.then(revoke, revoke);
+        else revoke();
+      } catch (e) { revoke(); }
+      setTimeout(revoke, 2500);
       setStagingOn(false);
       try { sessionStorage.removeItem(AUTH_KEY); } catch (e) {}
-      try { window.CDOS_PERSIST.end(); } catch (e) {}
       hydratedRef.current = false; srvUserRef.current = null; setSrvUser(null);
       // sign-out frees the till — the operator session ends with the person
       setBranches(list => list.map(b => ({ ...b, tills: (b.tills || []).map(t => t.operator === me.name ? { ...t, operator: '' } : t) })));
