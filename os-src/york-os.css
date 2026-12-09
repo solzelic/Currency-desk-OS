@@ -2473,7 +2473,6 @@ html[data-cdtheme="dark"] .cdos-tour-next:hover { background: #fff; }
   [data-testid="id-check-flow"].fixed.inset-0,
   [data-testid="id-check-reveal"].fixed.inset-0 {
     bottom: 0 !important;
-    z-index: 9500 !important;
   }
   [data-testid="id-check-flow"] input[type="checkbox"] {
     width: 24px;
