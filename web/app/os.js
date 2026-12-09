@@ -27812,7 +27812,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       }, "Where they are"), /*#__PURE__*/React.createElement("div", {
         className: "flex items-start gap-2 min-w-0 max-w-full"
       }, /*#__PURE__*/React.createElement(Pill, {
-        text: "No ID on file",
+        text: "Not identified",
         c: CD.mute,
         bg: CD.lineSoft
       }), /*#__PURE__*/React.createElement("span", {
@@ -27868,7 +27868,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       }, rule));
     }
     const state = window.CDOS.idFileKyc ? window.CDOS.idFileKyc(rec) : 'Checking ID';
-    const title = state === 'ID expired' ? 'ID expired' : state === 'ok' ? 'Identified' : state === 'Checking ID' ? 'Checking ID' : 'No ID on file';
+    const title = state === 'ID expired' ? 'ID expired' : state === 'ok' ? 'Identified' : state === 'Checking ID' ? 'Checking ID' : 'Not identified';
     const line = rec && rec.idStanding && rec.idStanding.line || (state === 'Checking ID' ? 'Checking ID' : 'No identity-document number is on this file yet.');
     const on = state === 'ok';
     const checked = window.CDOS.idBadgeTone('checked');
@@ -36194,10 +36194,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
 })();
 
 /* ---- os-src/board-rate-face.js ---- */
-/* The board field shows the published rate. Four decimal places is
+/* A read-only label for a published rate. Four decimal places is
    enough for a normal rate such as 0.7208. A smaller rate, such as
    IDR at 0.0000857, needs more places so four significant figures
-   survive. The stored rate is not changed. */
+   survive. The editable field keeps the full rate. The stored rate
+   is not changed. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module && module.exports) module.exports = api;
@@ -36616,7 +36617,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         border: `1px solid ${CD.line}`,
         borderRadius: 11,
         boxShadow: '0 16px 38px var(--cd-shade)',
-        zIndex: 12000
+        zIndex: 99998
       }
     }, list.map(c => {
       const on = c === value;
@@ -37594,11 +37595,17 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     });
     const openBorder = (k, filled) => (!phoneSheet || touched[k]) && !filled ? CD.flag : CD.line;
     const rateShown = (from, to, amount, payout) => dealRateLine(from, to, amount, payout);
-    /* The face lives in os-src/board-rate-face.js. Four decimals for a
-       normal rate, and more places when that would hide significant
-       figures. A hand-typed rate is stored as typed. */
+    /* The face lives in os-src/board-rate-face.js. It is for a read-only
+       label. The field itself holds the full server or held rate, so an
+       edit starts from that number, the same one Override copies. */
     function boardRateFace(text) {
       return window.CDOS.boardRateFace(text);
+    }
+    function smallRateLabel(text) {
+      const face = boardRateFace(text);
+      const n = Number(String(text == null ? '' : text).trim());
+      if (!Number.isFinite(n) || !face) return '';
+      return n.toFixed(4) === face ? '' : face;
     }
     const selectedChip = useRef(null);
     useEffect(() => {
@@ -39044,17 +39051,20 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       className: "cd-tx-rate-field"
     }, /*#__PURE__*/React.createElement(Lbl, {
       hint: override ? 'hand-priced' : lockLive ? 'held' : 'as published · tap to edit'
-    }, "Board rate"), /*#__PURE__*/React.createElement("div", {
+    }, "Board rate"), !override && smallRateLabel(heldRateText || serverRateText) && /*#__PURE__*/React.createElement("span", {
+      className: "cd-tx-rate-face"
+    }, smallRateLabel(heldRateText || serverRateText)), /*#__PURE__*/React.createElement("div", {
       className: "flex items-center",
       style: {
         ...inSty,
         borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line
       }
     }, /*#__PURE__*/React.createElement("input", {
-      value: override ? manualRate : boardRateFace(heldRateText || serverRateText) || 'Rate unavailable',
+      value: override ? manualRate : heldRateText || serverRateText || 'Rate unavailable',
       onChange: e => {
         const next = e.target.value;
-        if (!override && next === boardRateFace(heldRateText || serverRateText)) return;
+        const published = heldRateText || serverRateText;
+        if (!override && next === published) return;
         setLock(null);
         setOverride(true);
         setManualRate(next);
@@ -60511,6 +60521,7 @@ ${snap}`;
         opts: [['warn', 'Warn only'], ['block', 'Require override']]
       })
     }, "Margin guardrails"), /*#__PURE__*/React.createElement("div", {
+      className: "price-guard",
       style: {
         display: 'grid',
         gridTemplateColumns: '1fr 1fr 2fr',
@@ -60817,7 +60828,7 @@ ${snap}`;
         }
       }, (home === 'CAD' ? '$' : '') + perUnit.toFixed(3)));
     }))), /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center gap-4 text-[11px]",
+      className: "price-legend flex items-center gap-4 text-[11px]",
       style: {
         padding: '10px 16px',
         borderTop: `1px solid ${CD.lineSoft}`,

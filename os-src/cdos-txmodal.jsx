@@ -172,7 +172,7 @@
     return (<>
       <button ref={btnRef} type="button" onClick={toggle} className="px-3 flex items-center gap-1.5 font-semibold text-sm flex-none" style={{ borderRight: `1px solid ${CD.line}`, background: 'var(--cd-chip)', color: CD.ink, minWidth: 64 }}>{value}<Ic n="chev" s={12} c={CD.mute} /></button>
       {open && rect && ReactDOM.createPortal(
-        <div className="cd-ccy-menu" style={{ position: 'fixed', left: Math.max(8, Math.min(rect.left, window.innerWidth - 232)), top: menuTop, width: 224, maxHeight: 240, overflowY: 'auto', background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 11, boxShadow: '0 16px 38px var(--cd-shade)', zIndex: 12000 }}>
+        <div className="cd-ccy-menu" style={{ position: 'fixed', left: Math.max(8, Math.min(rect.left, window.innerWidth - 232)), top: menuTop, width: 224, maxHeight: 240, overflowY: 'auto', background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 11, boxShadow: '0 16px 38px var(--cd-shade)', zIndex: 99998 }}>
           {list.map(c => { const on = c === value; return (
             <button key={c} type="button" onClick={() => { onChange(c); setOpen(false); }} className="w-full flex items-center justify-between px-3 py-2 text-left" style={{ background: on ? CD.lineSoft : 'transparent' }} onMouseEnter={e => { if (!on) e.currentTarget.style.background = CD.paper; }} onMouseLeave={e => { if (!on) e.currentTarget.style.background = 'transparent'; }}>
               <span className="flex items-baseline gap-2.5"><span className="font-semibold text-sm" style={{ color: CD.ink, width: 36, display: 'inline-block' }}>{c}</span><span className="text-[11.5px]" style={{ color: CD.mute }}>{CCY_NAME[c] || ''}</span></span>
@@ -439,11 +439,17 @@
     const markTouched = (k) => setTouched(t => (t[k] ? t : { ...t, [k]: true }));
     const openBorder = (k, filled) => (!phoneSheet || touched[k]) && !filled ? CD.flag : CD.line;
     const rateShown = (from, to, amount, payout) => dealRateLine(from, to, amount, payout);
-  /* The face lives in os-src/board-rate-face.js. Four decimals for a
-     normal rate, and more places when that would hide significant
-     figures. A hand-typed rate is stored as typed. */
+  /* The face lives in os-src/board-rate-face.js. It is for a read-only
+     label. The field itself holds the full server or held rate, so an
+     edit starts from that number, the same one Override copies. */
   function boardRateFace(text) {
     return window.CDOS.boardRateFace(text);
+  }
+  function smallRateLabel(text) {
+    const face = boardRateFace(text);
+    const n = Number(String(text == null ? '' : text).trim());
+    if (!Number.isFinite(n) || !face) return '';
+    return n.toFixed(4) === face ? '' : face;
   }
     const selectedChip = useRef(null);
     useEffect(() => {
@@ -1277,7 +1283,7 @@
                   <Lbl>Customer receives</Lbl>
                   <Money value={shownOut ? unitText(shownOut, outCcy) : 'Not set'} ccy={outCcy} onCcy={(v) => { setOutCcy(v); resetPricing(); }} readOnly accent={CD.green} mark="cd-tx-receive" big />
                   <div className="grid grid-cols-2 gap-2 mt-3">
-                    <div className="cd-tx-rate-field"><Lbl hint={override ? 'hand-priced' : lockLive ? 'held' : 'as published · tap to edit'}>Board rate</Lbl><div className="flex items-center" style={{ ...inSty, borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line }}><input value={override ? manualRate : (boardRateFace(heldRateText || serverRateText) || 'Rate unavailable')} onChange={e => { const next = e.target.value; if (!override && next === boardRateFace(heldRateText || serverRateText)) return; setLock(null); setOverride(true); setManualRate(next); }} inputMode="decimal" title="Type to hand-price this deal" className="cd-tx-rate w-full text-sm px-2.5 py-2 outline-none text-right bg-transparent" style={{ fontVariantNumeric: 'tabular-nums', color: CD.ink, cursor: 'text' }} />{lockLive && !override && <span className="px-1.5 flex-none flex items-center gap-1 text-[10px]" style={{ color: CD.amber, fontFamily: 'Space Mono, monospace' }}><Ic n="lock" s={11} c={CD.amber} />{lockClock}</span>}</div></div>
+                    <div className="cd-tx-rate-field"><Lbl hint={override ? 'hand-priced' : lockLive ? 'held' : 'as published · tap to edit'}>Board rate</Lbl>{!override && smallRateLabel(heldRateText || serverRateText) && <span className="cd-tx-rate-face">{smallRateLabel(heldRateText || serverRateText)}</span>}<div className="flex items-center" style={{ ...inSty, borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line }}><input value={override ? manualRate : (heldRateText || serverRateText || 'Rate unavailable')} onChange={e => { const next = e.target.value; const published = heldRateText || serverRateText; if (!override && next === published) return; setLock(null); setOverride(true); setManualRate(next); }} inputMode="decimal" title="Type to hand-price this deal" className="cd-tx-rate w-full text-sm px-2.5 py-2 outline-none text-right bg-transparent" style={{ fontVariantNumeric: 'tabular-nums', color: CD.ink, cursor: 'text' }} />{lockLive && !override && <span className="px-1.5 flex-none flex items-center gap-1 text-[10px]" style={{ color: CD.amber, fontFamily: 'Space Mono, monospace' }}><Ic n="lock" s={11} c={CD.amber} />{lockClock}</span>}</div></div>
                     <div><Lbl>Fee ({home})</Lbl><input value={fee} onChange={e => { setFeeTyped(true); setFee(e.target.value); }} inputMode="decimal" placeholder="0.00" className="cd-tx-fee w-full text-sm px-2.5 py-2 outline-none text-right" style={{ ...inSty, fontVariantNumeric: 'tabular-nums' }} /></div>
                   </div>
                   <div className="flex items-center justify-between gap-1.5 mt-2.5 pt-2.5" style={{ borderTop: `1px solid ${CD.lineSoft}` }}>

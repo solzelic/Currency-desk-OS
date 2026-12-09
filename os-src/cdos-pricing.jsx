@@ -181,7 +181,7 @@
           <fieldset aria-label="Margin guardrails" disabled={!owns} style={FS}>
           <div style={{ ...card, padding: 16, marginBottom: 12 }}>
             <Eyebrow icon="activity" right={<Seg value={settings.marginEnforce || 'block'} onPick={v => set('marginEnforce', v, `margin enforce ${v}`)} opts={[['warn', 'Warn only'], ['block', 'Require override']]} />}>Margin guardrails</Eyebrow>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 2fr', gap: 16, alignItems: 'center' }}>
+            <div className="price-guard" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 2fr', gap: 16, alignItems: 'center' }}>
               <div>
                 <div className="text-[11px] mb-1" style={{ color: CD.mute }}>Healthy target</div>
                 <PctInput value={settings.marginTargetPct ?? 1.0} onChange={v => set('marginTargetPct', +v || 0, `margin target ${v}%`)} />
@@ -265,7 +265,7 @@
                   <td style={{ padding: '8px 16px', textAlign: 'right', fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', color: CD.ink, fontWeight: 600 }}>{(home === 'CAD' ? '$' : '') + perUnit.toFixed(3)}</td>
                 </tr>); })}</tbody>
             </table>
-            <div className="flex items-center gap-4 text-[11px]" style={{ padding: '10px 16px', borderTop: `1px solid ${CD.lineSoft}`, color: CD.faint }}>
+            <div className="price-legend flex items-center gap-4 text-[11px]" style={{ padding: '10px 16px', borderTop: `1px solid ${CD.lineSoft}`, color: CD.faint }}>
               <span className="flex items-center gap-1.5"><span style={{ width: 8, height: 8, borderRadius: 2, background: CD.flag }}></span> We buy — {home} we pay per unit acquired</span>
               <span className="flex items-center gap-1.5"><span style={{ width: 8, height: 8, borderRadius: 2, background: CD.green }}></span> We sell — {home} we charge per unit released</span>
               <span className="flex items-center gap-1.5"><span style={{ width: 8, height: 8, borderRadius: 2, background: CD.amber }}></span> Amber spot = manual (feed paused)</span>

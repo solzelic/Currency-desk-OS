@@ -1,7 +1,8 @@
-/* The board field shows the published rate. Four decimal places is
+/* A read-only label for a published rate. Four decimal places is
    enough for a normal rate such as 0.7208. A smaller rate, such as
    IDR at 0.0000857, needs more places so four significant figures
-   survive. The stored rate is not changed. */
+   survive. The editable field keeps the full rate. The stored rate
+   is not changed. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module && module.exports) module.exports = api;

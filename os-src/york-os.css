@@ -3723,6 +3723,9 @@ body:has(#cdos-staging-banner) #lock { overflow: auto; }
   .settings-nav { width: 100% !important; max-width: none !important; max-height: none !important; height: auto !important; overflow: visible !important; border-right: 0 !important; border-bottom: 1px solid var(--cd-line); }
   .settings-shell > .flex-1 { flex: none !important; width: 100% !important; overflow: visible !important; }
   .price-hero { grid-template-columns: 1fr !important; }
+  .price-guard { grid-template-columns: 1fr !important; }
+  .price-legend { flex-wrap: wrap !important; align-items: flex-start !important; row-gap: 6px; }
+  .price-legend > span { flex: 1 1 100%; }
   .price-hero select { max-width: 100%; }
   .sp-list { max-height: none !important; overflow: visible !important; }
   .sp-card { max-width: 100%; }

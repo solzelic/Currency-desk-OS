@@ -1,5 +1,5 @@
 /* Phone polish is display only. These strings are the wiring:
-   the board input shows four places until someone types,
+   the board field keeps the full rate, and a short face is only a label,
    sign-out and the template image do not change money,
    and the audit list uses plain words. */
 import { readFileSync } from "node:fs";
@@ -15,7 +15,8 @@ describe("phone polish display", () => {
     expect(tx).toContain("function boardRateFace");
     expect(tx).toContain("return window.CDOS.boardRateFace(text)");
     expect(src("../../os-src/board-rate-face.js")).toContain("Math.max(4, 3 - exp)");
-    expect(tx).toContain("if (!override && next === boardRateFace(heldRateText || serverRateText)) return");
+    expect(tx).toContain("heldRateText || serverRateText || 'Rate unavailable'");
+    expect(tx).toContain("className=\"cd-tx-rate-face\"");
     expect(tx).toContain("const sentRate = typedRate || heldRateText");
   });
 
