@@ -176,6 +176,9 @@ test("more lists the apps this role can open", async ({ page }) => {
     "Pricing & Rates",
     "Dashboard",
     "AI Assistant",
+    "Close out the day",
+    "Lock desk",
+    "Sign out",
   ]);
   const body = await page.locator(".phone-more-name").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(body).toBeGreaterThanOrEqual(14);
@@ -204,6 +207,8 @@ test("a teller only sees the apps a teller can open", async ({ page }) => {
     "Tagged",
     "Pricing & Rates",
     "AI Assistant",
+    "Lock desk",
+    "Sign out",
   ]);
   for (const hidden of ["Reports", "Vault", "Branches", "Settings", "Dashboard"]) {
     expect(labels, hidden).not.toContain(hidden);
