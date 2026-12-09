@@ -35933,7 +35933,9 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       role: "status",
       "data-testid": "deal-posted",
       className: "cd-posted-note"
-    }, "Posted \xB7 ", postedNote), modal && /*#__PURE__*/React.createElement(Portal, null, React.createElement(window.CDOS && window.CDOS.TxModal || TxModal, {
+    }, "Posted \xB7 ", /*#__PURE__*/React.createElement("span", {
+      className: "cd-posted-ref"
+    }, postedNote)), modal && /*#__PURE__*/React.createElement(Portal, null, React.createElement(window.CDOS && window.CDOS.TxModal || TxModal, {
       rows,
       clients,
       setClients,

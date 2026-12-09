@@ -3738,16 +3738,24 @@ body:has(#cdos-staging-banner) #lock { overflow: auto; }
 .cd-posted-note {
   position: fixed;
   left: 50%;
-  bottom: 88px;
+  bottom: calc(var(--phone-dock-h, 16px) + 8px);
   transform: translateX(-50%);
   z-index: 12000;
-  max-width: calc(100vw - 32px);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  white-space: nowrap;
   background: #17140f;
   color: #f7f4ed;
   border-radius: 999px;
-  padding: 12px 18px;
-  font: 600 15px Archivo, system-ui, sans-serif;
+  padding: 10px 16px;
+  font: 600 14px Archivo, system-ui, sans-serif;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.cd-posted-ref {
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
 }
 .cd-ledger-spin {
   width: 14px;

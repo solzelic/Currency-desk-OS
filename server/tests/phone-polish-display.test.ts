@@ -36,7 +36,8 @@ describe("phone polish display", () => {
   it("confirms a posted deal, waits for the ledger, and keeps the quote bar off Back to desk", () => {
     const ledger = src("../../os-src/cdos-ledger.jsx");
     expect(ledger).toContain('data-testid="deal-posted"');
-    expect(ledger).toContain("Posted · {postedNote}");
+    expect(ledger).toContain("Posted · <span className=\"cd-posted-ref\">{postedNote}</span>");
+    expect(ledger).toContain("setTimeout(() => setPostedNote(''), 4000)");
     expect(ledger).toContain("Opening…");
     expect(ledger).toContain("if (bookPending) { setPendingNew(true); return; }");
     const tx = src("../../os-src/cdos-txmodal.jsx");

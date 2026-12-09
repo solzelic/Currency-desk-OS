@@ -1948,7 +1948,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       </>)}
       </div>
 
-      {postedNote && <div role="status" data-testid="deal-posted" className="cd-posted-note">Posted · {postedNote}</div>}
+      {postedNote && <div role="status" data-testid="deal-posted" className="cd-posted-note">Posted · <span className="cd-posted-ref">{postedNote}</span></div>}
       {modal && <Portal>{React.createElement((window.CDOS && window.CDOS.TxModal) || TxModal, { rows, clients, setClients, setRows, settings, me, log, prefillClient: client, rateVersion, cheques, setCheques, chequeSchedule, onOpenCheques, serverBacked, onServerPosted: refreshServerLedger, onClose: () => setModal(false), onDone: (id, ref) => { setModal(false); setView('open'); setDetailId(id); if (ref) setPostedNote(String(ref)); } })}</Portal>}
       {detail && <TxDetail key={detail.id} {...{ row: detail, flag: flags[detail.id] || {}, settings, me, can, log, setRows, clients, serverBacked }} onServerReversed={refreshServerLedger} onClose={() => setDetailId(null)} onReceipt={openReceipt} onFileLCTR={onFileLCTR} onOpenClient={(n, ref) => { setDetailId(null); openClientProfile ? openClientProfile(n, ref) : (openLedgerForClient && openLedgerForClient(n)); }} />}
       {breakdown && <Portal><BreakdownModal rows={rows.filter(r => inRange(r.date))} client={client} focus={breakdown} earningsHidden={earningsHidden} onClose={() => setBreakdown(null)} /></Portal>}
