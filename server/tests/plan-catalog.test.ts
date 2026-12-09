@@ -14,6 +14,7 @@ const catalog = createRequire(import.meta.url)("../../shared/plan-catalog.js") a
   plans: { id: string; design: string; name: string; monthlyUsd: number }[];
   label(id: string): string;
   chargeUsd(monthlyUsd: number, cycle: string): number;
+  annualCents(monthlyUsd: number): number;
   monthlyCents(id: string): number | null;
 };
 
@@ -34,8 +35,18 @@ describe("subscription price list", () => {
     expect(catalog.monthlyCents("basic")).toBe(29900);
     expect(catalog.monthlyCents("premium")).toBe(74900);
     expect(catalog.chargeUsd(599, "monthly")).toBe(599);
-    expect(catalog.chargeUsd(599, "annual")).toBe(599 * 12 * 0.9);
-    expect(catalog.chargeUsd(749, "annual")).toBe(749 * 12 * 0.9);
+    expect(catalog.chargeUsd(599, "annual").toFixed(2)).toBe("6469.20");
+    expect(catalog.chargeUsd(299, "annual").toFixed(2)).toBe("3229.20");
+    expect(catalog.chargeUsd(749, "annual").toFixed(2)).toBe("8089.20");
+  });
+
+  it("prices a year in rounded cents, not 599 times 12 times 0.9", () => {
+    expect(catalog.annualCents(599)).toBe(646920);
+    expect(catalog.annualCents(299)).toBe(322920);
+    expect(catalog.annualCents(749)).toBe(808920);
+    expect(catalog.chargeUsd(599, "annual").toFixed(2)).toBe("6469.20");
+    expect(catalog.chargeUsd(299, "annual").toFixed(2)).toBe("3229.20");
+    expect(catalog.chargeUsd(749, "annual").toFixed(2)).toBe("8089.20");
   });
 
   it("is what the onboarding plan step quotes", () => {

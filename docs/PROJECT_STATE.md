@@ -27,7 +27,8 @@ Basic and Pro. Full System was still priced at 499 in the onboarding
 plan step and in the admin monthly-recurring figure.
 
 There is one list now, `shared/plan-catalog.js`. Rates is US$299 a month,
-Full System US$599 and the AI Bundle US$749. Annual billing is 10% off.
+Full System US$599 and the AI Bundle US$749. Annual billing is 10% off,
+worked in cents and rounded once (Full System is US$6,469.20 a year).
 There is no setup fee. The stored tier ids stay `basic`, `pro` and
 `premium`, because that is what a tenant row already holds. The names
 on the setup wizard, Billing & plan, the Store, Texts and the control

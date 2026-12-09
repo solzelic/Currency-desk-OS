@@ -3501,12 +3501,24 @@
     return plan ? plan.name : "";
   }
 
-  /* What a shop is charged for one period, in US dollars. Annual is
-     twelve months with the discount taken off. A setup fee is not added. */
+  /* Whole cents. Annual is twelve months with 10% off, rounded once.
+     599 a month is 6469.20 a year. A setup fee is not added. */
+  function toCents(usd) {
+    return Math.round(Number(usd) * 100);
+  }
+  function annualCentsFromMonthlyCents(monthlyCents) {
+    return Math.round(Number(monthlyCents) * 12 * 9 / 10);
+  }
+  function annualCents(monthlyUsd) {
+    return annualCentsFromMonthlyCents(toCents(monthlyUsd));
+  }
   function chargeUsd(monthlyUsd, cycle) {
-    var monthly = Number(monthlyUsd);
-    if (cycle === "annual") return monthly * 12 * (1 - 0.1);
-    return monthly;
+    var cents = cycle === "annual" ? annualCents(monthlyUsd) : toCents(monthlyUsd);
+    return cents / 100;
+  }
+  /* The year's cents spread back across twelve months, rounded once. */
+  function annualPerMonthUsd(monthlyUsd) {
+    return Math.round(annualCents(monthlyUsd) / 12) / 100;
   }
 
   return {
@@ -3517,9 +3529,12 @@
     byId: byId,
     label: label,
     chargeUsd: chargeUsd,
+    annualCents: annualCents,
+    annualCentsFromMonthlyCents: annualCentsFromMonthlyCents,
+    annualPerMonthUsd: annualPerMonthUsd,
     monthlyCents: function (id) {
       var plan = byId(id);
-      return plan ? plan.monthlyUsd * 100 : null;
+      return plan ? toCents(plan.monthlyUsd) : null;
     },
   };
 });
@@ -10367,7 +10382,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           style: {
             color: cycle === 'annual' ? CD.green : CD.mute
           }
-        }, cycle === 'annual' ? `${fmt(pl.price * (1 - catalog.annualOff), 'USD')}/mo equivalent · 10% annual savings` : pl.tag), /*#__PURE__*/React.createElement("div", {
+        }, cycle === 'annual' ? `${fmt(catalog.annualPerMonthUsd(pl.price), 'USD')}/mo equivalent · 10% annual savings` : pl.tag), /*#__PURE__*/React.createElement("div", {
           className: "space-y-1 flex-1"
         }, pl.feat.map((f, i) => /*#__PURE__*/React.createElement("div", {
           key: i,

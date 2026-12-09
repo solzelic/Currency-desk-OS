@@ -92,7 +92,7 @@ const teamPatchBody = z.object({
    can be worked out from a price id without a round trip to Stripe on
    every page load. Annual is the same 10% off that list names. */
 const planCatalog = createRequire(import.meta.url)("../../../shared/plan-catalog.js") as {
-  annualOff: number;
+  annualCentsFromMonthlyCents(monthlyCents: number): number;
   plans: { id: "basic" | "pro" | "premium"; monthlyUsd: number }[];
 };
 const PLAN_LIST_CENTS = Object.fromEntries(planCatalog.plans.map((p) => [p.id, p.monthlyUsd * 100])) as Record<"basic" | "pro" | "premium", number>;
@@ -1296,7 +1296,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Db) {
         const p = cfg.prices[plan];
         if (p.monthly === s.priceId) return PLAN_LIST_CENTS[plan];
         // annual list price spread across the year it covers
-        if (p.annual === s.priceId) return Math.round((PLAN_LIST_CENTS[plan] * 12 * (1 - planCatalog.annualOff)) / 12);
+        if (p.annual === s.priceId) return Math.round(planCatalog.annualCentsFromMonthlyCents(PLAN_LIST_CENTS[plan]) / 12);
       }
       return 0;
     };
