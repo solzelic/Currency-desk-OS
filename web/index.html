@@ -159,7 +159,26 @@
       [data-hero-stage] { height: auto !important; overflow: hidden; margin-top: 20px !important; transform: none !important; }
       [data-hero-stage] > [aria-hidden="true"] { display: none !important; }
       [data-hero-rates="card"] { position: relative !important; width: 100% !important; max-width: 100% !important; left: auto !important; top: auto !important; transform: none !important; animation: none !important; margin: 24px auto 0 !important; }
-      [data-hero-note] { max-width: 112px !important; right: 8px !important; box-sizing: border-box !important; }
+      /* The desktop chips (the sample figures and the margin chart)
+         are positioned over the stage. On a phone they land on the
+         rate rows and on the compliance card. The card and the note
+         are the two things this screen is showing. */
+      [data-hero-stage] > :not([data-hero-rates="card"]):not([data-hero-note]) { display: none !important; }
+      /* The note used to float over the rate rows at 112px, so the
+         sentence stacked into five lines and covered the table. It sits
+         under the card, about as wide as it is on the desktop, and the
+         float is off so a shot is not taken mid-rise. */
+      [data-hero-note] {
+        position: relative !important;
+        top: auto !important;
+        right: auto !important;
+        left: auto !important;
+        width: 168px !important;
+        max-width: 168px !important;
+        margin: 14px 12px 8px auto !important;
+        animation: none !important;
+        box-sizing: border-box !important;
+      }
       [data-hero-note] span { min-width: 0 !important; white-space: normal !important; overflow-wrap: break-word !important; }
       [data-hero-margin] { bottom: 8px !important; right: 8px !important; animation: none !important; }
       [data-founding] { grid-template-columns: minmax(0, 1fr) !important; padding: 32px 18px !important; }
