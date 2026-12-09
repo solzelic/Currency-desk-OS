@@ -35,9 +35,14 @@ window.sendEnquiry = function (kind, email, name, details) {
     try { fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).then(go, go); } catch (x) { go(); }
   }
   function place(a) {
-    /* on a phone it sits above the page's own messages at the bottom */
+    /* A phone keeps the pill in the corner so it does not cover the
+       hero button or the sign-up action. */
     var narrow = window.innerWidth < 640;
-    a.style.bottom = narrow ? '88px' : '12px';
+    /* Under the nav, not on the rate card at the bottom of the first screen. */
+    a.style.top = narrow ? '74px' : 'auto';
+    a.style.bottom = narrow ? 'auto' : '12px';
+    a.style.left = '12px';
+    a.style.right = 'auto';
   }
   function draw() {
     if (!document.body || document.getElementById('cd-staging-back')) return;

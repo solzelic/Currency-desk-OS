@@ -84,9 +84,9 @@
       [data-nav-actions] { gap: 0 !important; flex-wrap: nowrap !important; }
       [data-nav-brand] { gap: 8px !important; min-width: 0 !important; white-space: nowrap !important; }
       [data-nav-brand] svg { width: 32px !important; height: 22px !important; }
-      [data-nav-word] { font-size: 12px !important; letter-spacing: 0.02em !important; white-space: nowrap !important; }
-      [data-nav-signin] { display: none !important; }
-      [data-nav-cta] { height: 44px !important; white-space: nowrap !important; flex: none !important; padding: 0 10px !important; letter-spacing: 0.04em !important; }
+      [data-nav-word] { font-size: 11px !important; letter-spacing: 0 !important; white-space: nowrap !important; }
+      [data-nav-signin] { display: inline-flex !important; font-size: 12px !important; white-space: nowrap !important; padding-right: 8px !important; }
+      [data-nav-cta] { height: 44px !important; white-space: nowrap !important; flex: none !important; padding: 0 8px !important; letter-spacing: 0 !important; font-size: 9px !important; }
     }
   </style>
   <meta name="ext-resource-dependency" content="../photos/rate-board-storefront.jpg">
@@ -323,7 +323,7 @@
             <sc-for list="{{ panels }}" as="p" hint-placeholder-count="4">
               <div style="{{ p.layerStyle }}">
                 <sc-if value="{{ p.hasImg }}" hint-placeholder-val="{{ false }}">
-                  <img src="{{ p.src }}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;" />
+                  <img alt="" data-src="{{ p.src }}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;" />
                 </sc-if>
                 <sc-if value="{{ p.noImg }}" hint-placeholder-val="{{ true }}">
                   <image-slot id="{{ p.slot }}" style="display: block; width: 100%; height: 100%;" shape="rect" placeholder="{{ p.ph }}"></image-slot>
@@ -814,6 +814,13 @@ class Component extends DCLogic {
 
   state = { showAll: false, detected: '', term: 'monthly', claimed: 0, feat: 0, featTick: 0, detail: null, panel: 0, till: 0, jur: 0, ruleN: 0, faq: 0 };
 
+  liftLiveSrc() {
+    document.querySelectorAll('img[data-src]').forEach((img) => {
+      const live = img.getAttribute('data-src') || '';
+      if (!live || live.indexOf('{{') !== -1) return;
+      if (img.getAttribute('src') !== live) img.setAttribute('src', live);
+    });
+  }
   componentDidMount() {
     this._pJur = this.state.jur; this._pShow = this.state.showAll;
     try { this.detectJur(); } catch (e) { console.warn('detectJur', e); }
@@ -828,7 +835,7 @@ class Component extends DCLogic {
       this._ro.observe(document.documentElement);
     }
   }
-  INIT_STEPS = ['initReveal', 'initExit', 'initCard3d', 'signOffInit', 'fixNav', 'startFeature', 'startHero', 'scrubInit', 'scrubStory', 'tillInit', 'jurInit', 'fitFeatures'];
+  INIT_STEPS = ['liftLiveSrc', 'initReveal', 'initExit', 'initCard3d', 'signOffInit', 'fixNav', 'startFeature', 'startHero', 'scrubInit', 'scrubStory', 'tillInit', 'jurInit', 'fitFeatures'];
   runInit() {
     if (!this._done) this._done = {};
     this.INIT_STEPS.forEach((n) => {

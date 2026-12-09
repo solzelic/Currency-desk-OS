@@ -3710,3 +3710,26 @@ body:has(#cdos-staging-banner) #lock { overflow: auto; }
 @media (prefers-reduced-motion: reduce) {
   #cdos-staging-banner, #cdos-staging-banner[data-hidden], #os, #lock { transition: none; }
 }
+
+/* Phone polish. Layout and labels only. */
+.phone-swipe-hint { display: none; margin: 4px 16px 0; font-size: 11px; color: var(--cd-faint); }
+@media (max-width: 430px) {
+  .settings-shell { flex-direction: column !important; height: auto !important; min-height: 100%; overflow: visible !important; }
+  .settings-nav { width: 100% !important; max-width: none !important; max-height: none !important; height: auto !important; overflow: visible !important; border-right: 0 !important; border-bottom: 1px solid var(--cd-line); }
+  .settings-shell > .flex-1 { flex: none !important; width: 100% !important; overflow: visible !important; }
+  .price-hero { grid-template-columns: 1fr !important; }
+  .price-hero select { max-width: 100%; }
+  .sp-list { max-height: none !important; overflow: visible !important; }
+  .sp-card { max-width: 100%; }
+  .xfer-banner { align-items: flex-start !important; }
+  .xfer-banner span { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+  .win-body .overflow-hidden:has(table) { overflow-x: auto !important; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .win-body .overflow-hidden:has(table) table { min-width: 640px; }
+  .win-body .overflow-hidden:has(table)::after { content: "Swipe sideways for more columns"; display: block; padding: 6px 12px 8px; font-size: 11px; color: var(--cd-faint); }
+  .phone-swipe-hint { display: block; }
+  .chq-extra { display: none !important; }
+  .audit-filters { flex-wrap: wrap !important; height: auto !important; row-gap: 8px; }
+  .audit-scrub { display: none !important; }
+  .add-contact-pair { grid-template-columns: 1fr !important; }
+  .cd-tx-kicker { white-space: normal !important; }
+}

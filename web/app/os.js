@@ -5350,14 +5350,34 @@ if (typeof window !== "undefined") {
   /* ---- AUDIT TRAIL — searchable, day-grouped, append-only, with a 24h scrubber ---- */
   /* One server event as the row this screen draws. The day and time are
      the branch's, not the browser's, through the desk's own time helper. */
+  const AUDIT_PLAIN = {
+    'Auth staging enter': 'Signed in on staging',
+    'Idv didit result': 'ID check result',
+    'Pin staging reset': 'PIN reset on staging',
+    'Window screen change': 'Window screen changed',
+    'Idv link failed': 'ID check link was not sent'
+  };
+  function plainAudit(label) {
+    const text = String(label || '');
+    return AUDIT_PLAIN[text] || text;
+  }
   function auditRowFromServer(event, zone) {
     return {
       id: event.id,
       ts: window.CDOS.deskStamp(new Date(event.at), '24h', zone),
       user: event.actor,
-      action: event.label,
+      action: plainAudit(event.label),
       detail: event.detail || ''
     };
+  }
+  function deskPerson(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '—';
+    const local = raw.indexOf(':') >= 0 ? raw.slice(raw.lastIndexOf(':') + 1) : raw;
+    if (/^[a-z0-9]+(?:\.[a-z0-9]+)+$/i.test(local)) {
+      return local.split('.').map(part => part ? part.charAt(0).toUpperCase() + part.slice(1) : '').join(' ');
+    }
+    return local;
   }
   function Audit({
     audit,
@@ -5536,7 +5556,7 @@ if (typeof window !== "undefined") {
         background: CD.paper
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "flex-none flex flex-col",
+      className: "audit-scrub flex-none flex flex-col",
       style: {
         width: 30,
         borderRight: `1px solid ${CD.line}`,
@@ -5606,7 +5626,7 @@ if (typeof window !== "undefined") {
     })())), /*#__PURE__*/React.createElement("div", {
       className: "flex-1 flex flex-col min-w-0"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "flex-none px-4 py-3 flex items-center gap-2",
+      className: "audit-filters flex-none px-4 py-3 flex items-center gap-2",
       style: {
         background: CD.panel,
         borderBottom: `1px solid ${CD.line}`
@@ -5876,7 +5896,7 @@ if (typeof window !== "undefined") {
     try {
       _s = JSON.parse(localStorage.getItem('cdos_calc_v1')) || {};
     } catch (e) {}
-    const [mode, setMode] = useState(_s.mode || 'calc');
+    const [mode, setMode] = useState('calc');
     const [disp, setDisp] = useState(_s.disp || '0');
     const [acc, setAcc] = useState(_s.acc != null ? _s.acc : null);
     const [op, setOp] = useState(_s.op || null);
@@ -6541,7 +6561,7 @@ if (typeof window !== "undefined") {
       className: "fixed inset-0 flex items-center justify-center p-4",
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: 9000
+        zIndex: 11000
       },
       onClick: onClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -6602,7 +6622,7 @@ if (typeof window !== "undefined") {
       v: row.type
     }), /*#__PURE__*/React.createElement(Line, {
       k: "Teller",
-      v: row.teller
+      v: deskPerson(row.teller)
     }), /*#__PURE__*/React.createElement("div", {
       className: "my-3",
       style: {
@@ -6695,7 +6715,8 @@ if (typeof window !== "undefined") {
     Calc,
     ReceiptModal,
     deskTime,
-    Tag
+    Tag,
+    deskPerson
   });
 })();
 
@@ -14840,9 +14861,12 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         limit
       };
     }, [rows, clients, settings, range, book.position, deskFacts]);
-    const hour = parseInt(window.CDOS.deskTime(Date.now(), '24h', window.CDOS.branchZone && window.CDOS.branchZone() || 'America/Toronto'), 10);
+    const zone = window.CDOS.branchZone && window.CDOS.branchZone() || 'America/Toronto';
+    const hour = parseInt(window.CDOS.deskTime(Date.now(), '24h', zone), 10);
     const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    const firstName = (me && me.name ? me.name.split(/[ .]/).filter(Boolean).pop() : '') || 'there';
+    const nameParts = String(me && me.name || '').trim().split(/\s+/).filter(Boolean);
+    const given = nameParts.find(part => part.replace(/\.$/, '').length > 1) || nameParts[0] || 'there';
+    const firstName = given.replace(/\.$/, '');
     const maxTeller = Math.max(1, ...D.tellers.map(t => t[1]));
     const maxCorr = Math.max(1, ...D.corridors.map(c => c.vol));
     const headLabel = HEAD[range] || 'Period';
@@ -19127,11 +19151,11 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       style: {
         color: CD.ink
       }
-    }, /*#__PURE__*/React.createElement("b", null, h.from), " ", /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement("b", null, window.CDOS.deskPerson ? window.CDOS.deskPerson(h.from) : h.from), " ", /*#__PURE__*/React.createElement("span", {
       style: {
         color: CD.faint
       }
-    }, "\u2192"), " ", /*#__PURE__*/React.createElement("b", null, h.to), h.tillName ? /*#__PURE__*/React.createElement("span", {
+    }, "\u2192"), " ", /*#__PURE__*/React.createElement("b", null, window.CDOS.deskPerson ? window.CDOS.deskPerson(h.to) : h.to), h.tillName ? /*#__PURE__*/React.createElement("span", {
       className: "text-[11px]",
       style: {
         color: CD.faint
@@ -19504,7 +19528,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     data,
     h = 70
   }) {
-    if (!data || data.length < 2) return /*#__PURE__*/React.createElement("div", {
+    if (!data || data.length === 0) return /*#__PURE__*/React.createElement("div", {
       style: {
         height: h,
         display: 'grid',
@@ -19512,7 +19536,16 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         color: CD.faint,
         fontSize: 11
       }
-    }, "No history");
+    }, "No counts in the last 90 days");
+    if (data.length < 2) return /*#__PURE__*/React.createElement("div", {
+      style: {
+        height: h,
+        display: 'grid',
+        placeItems: 'center',
+        color: CD.faint,
+        fontSize: 11
+      }
+    }, "One count on file");
     const w = 600,
       max = Math.max(...data),
       min = Math.min(...data),
@@ -27458,7 +27491,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       tone: CD.flag,
       soft: CD.flagSoft,
       icon: "id",
-      title: "KYC / ID gap",
+      title: "ID to fix",
       sub: `Identification issue: ${kycReason}${/[.!?]$/.test(String(kycReason)) ? '' : '.'}`,
       actionLabel: canEdit ? 'Fix ID' : null,
       onAction: onFixId
@@ -27776,7 +27809,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       }, "Where they are"), /*#__PURE__*/React.createElement("div", {
         className: "flex items-start gap-2 min-w-0 max-w-full"
       }, /*#__PURE__*/React.createElement(Pill, {
-        text: "Not identified",
+        text: "No ID on file",
         c: CD.mute,
         bg: CD.lineSoft
       }), /*#__PURE__*/React.createElement("span", {
@@ -27832,7 +27865,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       }, rule));
     }
     const state = window.CDOS.idFileKyc ? window.CDOS.idFileKyc(rec) : 'Checking ID';
-    const title = state === 'ID expired' ? 'ID expired' : state === 'ok' ? 'Identified' : state === 'Checking ID' ? 'Checking ID' : 'Not identified';
+    const title = state === 'ID expired' ? 'ID expired' : state === 'ok' ? 'Identified' : state === 'Checking ID' ? 'Checking ID' : 'No ID on file';
     const line = rec && rec.idStanding && rec.idStanding.line || (state === 'Checking ID' ? 'Checking ID' : 'No identity-document number is on this file yet.');
     const on = state === 'ok';
     const checked = window.CDOS.idBadgeTone('checked');
@@ -32608,7 +32641,7 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     }
     rows.push(/*#__PURE__*/React.createElement(DRow, {
       k: "Booked by",
-      v: `${row.teller || row.createdBy || '—'}`
+      v: window.CDOS.deskPerson ? window.CDOS.deskPerson(row.teller || row.createdBy) : row.teller || row.createdBy || '—'
     }));
     return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
       className: "text-[11px] uppercase tracking-widest mb-1",
@@ -33403,7 +33436,7 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
       style: {
         color: CD.mute
       }
-    }, when.day, " ", when.time, " \xB7 ", row.teller)), /*#__PURE__*/React.createElement("div", {
+    }, when.day, " ", when.time, " \xB7 ", window.CDOS.deskPerson ? window.CDOS.deskPerson(row.teller) : row.teller)), /*#__PURE__*/React.createElement("div", {
       className: "tx-detail-actions ml-auto flex items-center gap-1.5 flex-none"
     }, /*#__PURE__*/React.createElement("button", {
       onClick: () => onReceipt(row),
@@ -35329,12 +35362,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     })))), /*#__PURE__*/React.createElement(StatCard, {
       label: "Pay-in volume",
       value: stats.n ? fmtHome(stats.vol) : '—',
-      sub: !stats.n ? 'nothing posted in this range' : stats.unvalued ? `${stats.unvalued} deal${stats.unvalued === 1 ? '' : 's'} this book cannot value · view breakdown ›` : 'view breakdown ›',
+      sub: !stats.n ? range === 'all' ? 'Nothing posted yet. All time is every day on this desk.' : 'nothing posted in this range' : stats.unvalued ? `${stats.unvalued} deal${stats.unvalued === 1 ? '' : 's'} this book cannot value · view breakdown ›` : 'view breakdown ›',
       onClick: () => stats.n && setBreakdown('volume')
     }), /*#__PURE__*/React.createElement(StatCard, {
       label: "Fees collected",
       value: stats.n ? fmtHome(stats.fees) : '—',
-      sub: earningsHidden ? stats.n ? null : 'nothing posted in this range' : stats.n ? 'view earnings ›' : 'nothing posted in this range',
+      sub: earningsHidden ? stats.n ? null : range === 'all' ? 'Nothing posted yet. All time is every day on this desk.' : 'nothing posted in this range' : stats.n ? 'view earnings ›' : range === 'all' ? 'Nothing posted yet. All time is every day on this desk.' : 'nothing posted in this range',
       onClick: earningsHidden ? undefined : () => stats.n && setBreakdown('fees')
     }), /*#__PURE__*/React.createElement(StatCard, {
       label: "Reportable deals",
@@ -36426,6 +36459,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       if (!open && btnRef.current) setRect(btnRef.current.getBoundingClientRect());
       setOpen(o => !o);
     };
+    const menuTop = (() => {
+      if (!rect) return 0;
+      const below = window.innerHeight - rect.bottom;
+      if (below < 220) return Math.max(8, rect.top - 8 - 240);
+      return rect.bottom + 4;
+    })();
     return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
       ref: btnRef,
       type: "button",
@@ -36442,18 +36481,19 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       s: 12,
       c: CD.mute
     })), open && rect && ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+      className: "cd-ccy-menu",
       style: {
         position: 'fixed',
-        left: rect.left,
-        top: rect.bottom + 4,
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 232)),
+        top: menuTop,
         width: 224,
-        maxHeight: 288,
+        maxHeight: 240,
         overflowY: 'auto',
         background: 'var(--cd-panel)',
         border: `1px solid ${CD.line}`,
         borderRadius: 11,
         boxShadow: '0 16px 38px var(--cd-shade)',
-        zIndex: 99998
+        zIndex: 12000
       }
     }, list.map(c => {
       const on = c === value;
@@ -37431,6 +37471,15 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     });
     const openBorder = (k, filled) => (!phoneSheet || touched[k]) && !filled ? CD.flag : CD.line;
     const rateShown = (from, to, amount, payout) => dealRateLine(from, to, amount, payout);
+    /* The board prints four decimal places. The input shows that face.
+       A hand-typed rate is stored as typed. */
+    function boardRateFace(text) {
+      const raw = String(text == null ? '' : text).trim();
+      if (!raw || raw === 'Rate unavailable') return raw;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return raw;
+      return n.toFixed(4);
+    }
     const selectedChip = useRef(null);
     useEffect(() => {
       if (!phoneSheet || !selectedChip.current) return;
@@ -38570,7 +38619,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       className: "cd-tx-overlay fixed inset-0 flex items-center justify-center p-4",
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: addFlow || quickChk || recordId ? 8000 : 9200
+        zIndex: addFlow || quickChk || recordId ? 10100 : 11000
       },
       onMouseDown: addFlow || quickChk || recordId ? undefined : requestClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -38687,7 +38736,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       className: missField === 'cust' ? 'cd-tx-missing' : undefined
     }, /*#__PURE__*/React.createElement(CustomerPicker, {
       label: custLabel,
-      hint: idRequired ? 'ID required' : 'optional',
+      hint: idRequired ? 'ID required' : 'Name required',
       value: customer,
       query: query,
       setQuery: v => {
@@ -38879,17 +38928,13 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line
       }
     }, /*#__PURE__*/React.createElement("input", {
-      value: override ? manualRate : heldRateText || serverRateText || 'Rate unavailable',
-      onFocus: () => {
-        if (!override && !lockLive) {
-          setManualRate(serverRateText);
-          setOverride(true);
-        }
-      },
+      value: override ? manualRate : boardRateFace(heldRateText || serverRateText) || 'Rate unavailable',
       onChange: e => {
+        const next = e.target.value;
+        if (!override && next === boardRateFace(heldRateText || serverRateText)) return;
         setLock(null);
         setOverride(true);
-        setManualRate(e.target.value);
+        setManualRate(next);
       },
       inputMode: "decimal",
       title: "Type to hand-price this deal",
@@ -42291,7 +42336,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       s: 15,
       c: "var(--cd-on-ink)"
     }), " New transfer")), reportableOpen > 0 && /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center gap-2 px-3 py-2 mb-3",
+      className: "xfer-banner flex items-center gap-2 px-3 py-2 mb-3",
       style: {
         background: CD.flagSoft,
         color: CD.flag,
@@ -45187,7 +45232,7 @@ var CDOS_CHEQUE_FEE = (function () {
       }
     }, "Cash you've fronted, tracked until it clears \u2014 or bounces.")), /*#__PURE__*/React.createElement("button", {
       onClick: onNew,
-      className: "flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
+      className: "chq-extra flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
       style: {
         background: CD.ink,
         borderRadius: 9
@@ -50773,7 +50818,9 @@ ${(filing.map || []).map(blockHTML).join('')}
         fontFamily: 'Space Mono',
         marginLeft: 2
       }
-    }, badge))))), /*#__PURE__*/React.createElement("div", {
+    }, badge)))), /*#__PURE__*/React.createElement("p", {
+      className: "phone-swipe-hint"
+    }, "Swipe for more tabs")), /*#__PURE__*/React.createElement("div", {
       className: "flex-1 overflow-auto"
     }, tab === 'screening' && /*#__PURE__*/React.createElement(Screening, {
       clients: clients,
@@ -52501,7 +52548,8 @@ ${(filing.map || []).map(blockHTML).join('')}
   }) {
     const idvShop = window.CDOS.useIdvShop();
     const lead = window.CDOS.idvLead(idvShop);
-    const [step, setStep] = useState('id');
+    const checksOff = /checks are off/i.test(String(lead || '')) || !!(idvShop && (idvShop.ready === 'off' || idvShop.checksEnabled === false));
+    const [step, setStep] = useState(checksOff ? 'details' : 'id');
     const [photo, setPhoto] = useState(null);
     const [name, setName] = useState(initialName || '');
     const [kind, setKind] = useState('individual');
@@ -52637,6 +52685,7 @@ ${(filing.map || []).map(blockHTML).join('')}
       writeContact(nm);
       const shared = window.CDOS.ClientRecords;
       if (!shared || !shared.serverBacked()) {
+        pingSaved();
         if (onDone) onDone(nm);
         onClose();
         return;
@@ -52653,6 +52702,7 @@ ${(filing.map || []).map(blockHTML).join('')}
           wait: false
         });
         const clientId = created && created.clientId;
+        pingSaved();
         if (onDone) onDone(nm);
         onClose();
         if (andCheck && clientId) openIdCheck(clientId);
@@ -52662,12 +52712,13 @@ ${(filing.map || []).map(blockHTML).join('')}
       }
     };
     const si = step === 'id' ? 0 : 1;
+    const skippedId = step !== 'id' && !photo;
     const Step = ({
       n,
       label
     }) => {
-      const active = si >= n - 1;
       const cur = si === n - 1;
+      const done = n === 1 ? si > 0 && !skippedId : si > n - 1;
       return /*#__PURE__*/React.createElement("div", {
         className: "flex items-center gap-1.5"
       }, /*#__PURE__*/React.createElement("span", {
@@ -52676,18 +52727,28 @@ ${(filing.map || []).map(blockHTML).join('')}
           width: 18,
           height: 18,
           borderRadius: '50%',
-          background: active ? CD.ink : CD.lineSoft,
-          color: active ? 'var(--cd-on-ink)' : CD.mute,
+          background: done ? CD.ink : cur ? CD.ink : CD.lineSoft,
+          color: done || cur ? 'var(--cd-on-ink)' : CD.mute,
           fontSize: 10,
           fontWeight: 700,
           fontFamily: 'Space Mono, monospace'
         }
-      }, si > n - 1 ? '✓' : n), /*#__PURE__*/React.createElement("span", {
+      }, done ? '✓' : n), /*#__PURE__*/React.createElement("span", {
         className: "text-[11px] font-medium",
         style: {
           color: cur ? CD.ink : CD.faint
         }
       }, label));
+    };
+    const pingSaved = () => {
+      const node = document.createElement('div');
+      node.setAttribute('role', 'status');
+      node.textContent = 'Contact saved';
+      node.style.cssText = 'position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:12000;background:#17140F;color:#F7F4ED;border-radius:999px;padding:10px 16px;font:600 14px Archivo,system-ui,sans-serif';
+      document.body.appendChild(node);
+      setTimeout(() => {
+        if (node.parentNode) node.parentNode.removeChild(node);
+      }, 2400);
     };
     return /*#__PURE__*/React.createElement(Portal, null, /*#__PURE__*/React.createElement("div", {
       "data-testid": "add-contact",
@@ -52932,7 +52993,7 @@ ${(filing.map || []).map(blockHTML).join('')}
         background: 'var(--cd-panel)'
       }
     })), /*#__PURE__*/React.createElement("div", {
-      className: "grid grid-cols-2 gap-3"
+      className: "add-contact-pair grid grid-cols-2 gap-3"
     }, /*#__PURE__*/React.createElement("label", {
       className: "block"
     }, /*#__PURE__*/React.createElement("div", {
@@ -53023,7 +53084,7 @@ ${(filing.map || []).map(blockHTML).join('')}
         background: CD.paper,
         cursor: name.trim() && !saving ? 'pointer' : 'not-allowed'
       }
-    }, saving ? 'Saving…' : 'Save contact'), /*#__PURE__*/React.createElement("button", {
+    }, saving ? 'Saving…' : 'Save contact'), !checksOff && /*#__PURE__*/React.createElement("button", {
       type: "button",
       "data-testid": "add-contact-check",
       onClick: () => saveContact(true),
@@ -54230,12 +54291,12 @@ ${(filing.map || []).map(blockHTML).join('')}
         label: "ID and selfie",
         note: "Document check and a selfie."
       };
-      const more = [];
-      if (!counter && primary.id !== "1") more.push({
+      const inPerson = {
         id: "1",
         label: "In person",
         note: "Staff inspect the original ID. No photo is taken."
-      });
+      };
+      const more = [];
       if (!counter && full) more.push({
         id: "2",
         label: "Returning client",
@@ -54273,7 +54334,27 @@ ${(filing.map || []).map(blockHTML).join('')}
           color: "var(--cd-on-ink)",
           opacity: 0.82
         }
-      }, primary.note)), customerSteps(copy, counter), (more.length > 0 || tier4Off) && /*#__PURE__*/React.createElement("div", {
+      }, primary.note)), !counter && primary.id !== "1" && /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        "data-testid": "id-check-in-person",
+        onClick: () => pick(inPerson.id),
+        className: "w-full text-left",
+        style: {
+          minHeight: 72,
+          padding: "14px 16px",
+          borderRadius: 12,
+          border: `1px solid ${CD.line}`,
+          background: CD.paper,
+          color: CD.ink
+        }
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "text-[16px] font-semibold"
+      }, inPerson.label), /*#__PURE__*/React.createElement("div", {
+        className: "text-[13px] mt-1",
+        style: {
+          color: CD.mute
+        }
+      }, inPerson.note)), customerSteps(copy, counter), (more.length > 0 || tier4Off) && /*#__PURE__*/React.createElement("div", {
         "data-testid": "id-check-more"
       }, /*#__PURE__*/React.createElement("button", {
         type: "button",
@@ -60146,6 +60227,7 @@ ${snap}`;
       disabled: !canPrice,
       style: FS
     }, /*#__PURE__*/React.createElement("div", {
+      className: "price-hero",
       style: {
         display: 'grid',
         gridTemplateColumns: '1.5fr 1fr 1fr',
@@ -82818,7 +82900,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, "View profile")), canSettings && /*#__PURE__*/React.createElement("button", {
       className: "mb-menu-row",
       onClick: () => {
-        openApp('settings');
+        openSettingsTab('account');
         setAcctMenu(false);
       }
     }, /*#__PURE__*/React.createElement(Ic, {
@@ -82826,7 +82908,18 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 16
     }), " ", /*#__PURE__*/React.createElement("span", {
       className: "mb-menu-lbl"
-    }, "Account settings")), /*#__PURE__*/React.createElement("div", {
+    }, "My account")), /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row danger",
+      onClick: () => {
+        setAcctMenu(false);
+        logout();
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "logout",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Sign out")), /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-div"
     }), /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-cap"

@@ -1,0 +1,42 @@
+/* Phone polish is display only. These strings are the wiring:
+   the board input shows four places until someone types,
+   sign-out and the template image do not change money,
+   and the audit list uses plain words. */
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+function src(path: string) {
+  return readFileSync(new URL(path, import.meta.url), "utf8");
+}
+
+describe("phone polish display", () => {
+  it("shows the board rate at four places and keeps the server rate until a hand edit", () => {
+    const tx = src("../../os-src/cdos-txmodal.jsx");
+    expect(tx).toContain("function boardRateFace");
+    expect(tx).toContain("return n.toFixed(4)");
+    expect(tx).toContain("if (!override && next === boardRateFace(heldRateText || serverRateText)) return");
+    expect(tx).toContain("const sentRate = typedRate || heldRateText");
+  });
+
+  it("maps raw audit names and teller ids on the screen", () => {
+    const mod = src("../../os-src/cdos-modules.jsx");
+    expect(mod).toContain("'Auth staging enter': 'Signed in on staging'");
+    expect(mod).toContain("'Idv didit result': 'ID check result'");
+    expect(mod).toContain("function deskPerson");
+    expect(src("../../os-src/cdos-ledger.jsx")).toContain("deskPerson");
+  });
+
+  it("does not ship an unrendered image address", () => {
+    const site = src("../../design/site/CurrencyDesk Site.dc.html");
+    expect(site.includes(' src="{{ p.src }}"')).toBe(false);
+    expect(site).toContain('data-src="{{ p.src }}"');
+    expect(site).toContain("liftLiveSrc");
+  });
+
+  it("stacks settings and lets wide tables scroll on a phone", () => {
+    const css = src("../../os-src/york-os.css");
+    expect(css).toContain(".settings-nav { width: 100% !important; max-width: none !important; max-height: none !important;");
+    expect(css).toContain("Swipe sideways for more columns");
+    expect(css).toContain(".phone-swipe-hint { display: block; }");
+  });
+});

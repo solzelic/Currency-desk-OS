@@ -142,8 +142,8 @@ function Login({ onIn }) {
       ? 'Enter the 6-digit code from your authenticator, or one backup code.'
       : 'Platform admin access only. An authenticator code is required.';
   const manualGroups = (manual || '').replace(/\s/g, '').match(/.{1,4}/g);
-  return (<div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
-    <div style={{ width: step === 'enroll' ? 480 : 380, maxWidth: '100%' }}>
+  return (<div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 16, boxSizing: 'border-box', width: '100%', maxWidth: '100vw', overflowX: 'hidden' }}>
+    <div style={{ width: '100%', maxWidth: step === 'enroll' ? 480 : 380, minWidth: 0, boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', marginBottom: 22 }}>
         <Mark w={30} /><span style={{ fontWeight: 800, fontSize: 20 }}>CurrencyDesk</span>
         <span style={{ fontFamily: MONO, fontSize: 9, letterSpacing: '0.16em', color: 'var(--faint)', border: '1px solid var(--line)', borderRadius: 6, padding: '3px 7px' }}>CONTROL</span>

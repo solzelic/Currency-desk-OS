@@ -549,8 +549,8 @@
       const primary = counter
         ? { id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." }
         : { id: "3", label: "ID and selfie", note: "Document check and a selfie." };
+      const inPerson = { id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." };
       const more = [];
-      if (!counter && primary.id !== "1") more.push({ id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." });
       if (!counter && full) more.push({ id: "2", label: "Returning client", note: "Reuse the check on file." });
       const tier4Off = !counter && copy.tier4 === "unavailable";
       return shell(counter ? (copy.quebec ? "id-check-quebec" : "id-check-counter") : "id-check-chooser", "Choose the check", (<div className="space-y-3" style={{ paddingBottom: 16 }}>
@@ -559,6 +559,12 @@
           <div className="text-[16px] font-semibold">{primary.label}</div>
           <div className="text-[13px] mt-1" style={{ color: "var(--cd-on-ink)", opacity: 0.82 }}>{primary.note}</div>
         </button>
+        {!counter && primary.id !== "1" && (
+          <button type="button" data-testid="id-check-in-person" onClick={() => pick(inPerson.id)} className="w-full text-left" style={{ minHeight: 72, padding: "14px 16px", borderRadius: 12, border: `1px solid ${CD.line}`, background: CD.paper, color: CD.ink }}>
+            <div className="text-[16px] font-semibold">{inPerson.label}</div>
+            <div className="text-[13px] mt-1" style={{ color: CD.mute }}>{inPerson.note}</div>
+          </button>
+        )}
         {customerSteps(copy, counter)}
         {(more.length > 0 || tier4Off) && <div data-testid="id-check-more">
           <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)} className="w-full" style={{ minHeight: 44, padding: "0 16px", borderRadius: 10, border: `1px solid ${CD.line}`, background: "transparent", color: CD.ink, display: "flex", alignItems: "center", justifyContent: "space-between", fontFamily: '"Archivo", system-ui, sans-serif', fontSize: 14, fontWeight: 600 }}>

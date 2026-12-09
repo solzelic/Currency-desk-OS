@@ -141,7 +141,7 @@
 
           {/* hero band */}
           <fieldset aria-label="Pricing" disabled={!canPrice} style={FS}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
+          <div className="price-hero" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
             <div style={{ ...card, padding: 16 }}>
               <Eyebrow icon="globe">Rate source</Eyebrow>
               <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', width: '100%' }}>

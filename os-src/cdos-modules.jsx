@@ -244,8 +244,28 @@
   /* ---- AUDIT TRAIL — searchable, day-grouped, append-only, with a 24h scrubber ---- */
   /* One server event as the row this screen draws. The day and time are
      the branch's, not the browser's, through the desk's own time helper. */
+  const AUDIT_PLAIN = {
+    'Auth staging enter': 'Signed in on staging',
+    'Idv didit result': 'ID check result',
+    'Pin staging reset': 'PIN reset on staging',
+    'Window screen change': 'Window screen changed',
+    'Idv link failed': 'ID check link was not sent',
+  };
+  function plainAudit(label) {
+    const text = String(label || '');
+    return AUDIT_PLAIN[text] || text;
+  }
   function auditRowFromServer(event, zone) {
-    return { id: event.id, ts: window.CDOS.deskStamp(new Date(event.at), '24h', zone), user: event.actor, action: event.label, detail: event.detail || '' };
+    return { id: event.id, ts: window.CDOS.deskStamp(new Date(event.at), '24h', zone), user: event.actor, action: plainAudit(event.label), detail: event.detail || '' };
+  }
+  function deskPerson(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '—';
+    const local = raw.indexOf(':') >= 0 ? raw.slice(raw.lastIndexOf(':') + 1) : raw;
+    if (/^[a-z0-9]+(?:\.[a-z0-9]+)+$/i.test(local)) {
+      return local.split('.').map(part => part ? part.charAt(0).toUpperCase() + part.slice(1) : '').join(' ');
+    }
+    return local;
   }
 
   function Audit({ audit, settings, serverBacked }) {
@@ -345,7 +365,7 @@
     return (
       <div className="flex" style={{ height: '100%', background: CD.paper }}>
         {/* LEFT — minimal 24-hour scrubber: a thin track that shows the time only while grabbed */}
-        <div className="flex-none flex flex-col" style={{ width: 30, borderRight: `1px solid ${CD.line}`, background: CD.panel, padding: '16px 0' }}>
+        <div className="audit-scrub flex-none flex flex-col" style={{ width: 30, borderRight: `1px solid ${CD.line}`, background: CD.panel, padding: '16px 0' }}>
           <div ref={trackRef} onPointerDown={onTrackDown} className="relative" style={{ flex: 1, width: 4, margin: '0 auto', background: CD.lineSoft, borderRadius: 999, cursor: 'pointer', touchAction: 'none' }}>
             {cursorEntry && (() => { const n = ordered.length; const pct = n > 1 ? cursor / (n - 1) : 0; return (<>
               <div className="absolute" style={{ left: 0, top: 0, width: '100%', height: (pct * 100) + '%', background: CD.ink, borderRadius: 999 }}></div>
@@ -359,7 +379,7 @@
 
         {/* RIGHT — search + filters + grouped list */}
         <div className="flex-1 flex flex-col min-w-0">
-          <div className="flex-none px-4 py-3 flex items-center gap-2" style={{ background: CD.panel, borderBottom: `1px solid ${CD.line}` }}>
+          <div className="audit-filters flex-none px-4 py-3 flex items-center gap-2" style={{ background: CD.panel, borderBottom: `1px solid ${CD.line}` }}>
             <div className="flex items-center gap-2 px-3 py-2 flex-1 min-w-0" style={{ background: CD.paper, border: `1px solid ${CD.line}`, borderRadius: 9 }}>
               <Ic n="search" s={15} c={CD.mute} />
               <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search time, action, detail or staff…" className="outline-none bg-transparent text-sm w-full" style={{ minWidth: 0 }} />
@@ -422,7 +442,7 @@
     const home = (window.CDOS.deskHomeCcy && window.CDOS.deskHomeCcy()) || 'CAD';
     const FXC = (typeof CUR !== 'undefined') ? CUR.filter(c => c.code !== home).map(c => c.code) : CCY.filter(c => c !== home);
     let _s = {}; try { _s = JSON.parse(localStorage.getItem('cdos_calc_v1')) || {}; } catch (e) {}
-    const [mode, setMode] = useState(_s.mode || 'calc');
+    const [mode, setMode] = useState('calc');
     const [disp, setDisp] = useState(_s.disp || '0');
     const [acc, setAcc] = useState(_s.acc != null ? _s.acc : null);
     const [op, setOp] = useState(_s.op || null);
@@ -541,7 +561,7 @@
     const rateValue = !fx ? row.rate : (priced && priced.text
       ? ('1 ' + row.inCcy + ' = ' + priced.text + ' ' + row.outCcy)
       : 'Rate unavailable');
-    return (<div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: 'var(--cd-scrim)', zIndex: 9000 }} onClick={onClose}>
+    return (<div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: 'var(--cd-scrim)', zIndex: 11000 }} onClick={onClose}>
       <div onClick={e => e.stopPropagation()} className="overflow-hidden cd-paper-island" style={{ width: 340, background: CD.panel, border: `1px solid ${CD.ink}` }}>
         <div id="rcpt" className="p-5" style={{ fontFamily: 'Space Mono, ui-monospace, monospace' }}>
           <div className="text-center">
@@ -551,7 +571,7 @@
             {(s.bizPhone || s.bizCity) && <div className="text-[10px] mt-0.5" style={{ color: CD.faint }}>{[s.bizCity, s.bizPhone].filter(Boolean).join(' · ')}</div>}
           </div>
           <div className="my-3" style={{ borderTop: `1px dashed ${CD.line}` }} />
-          <Line k="Reference" v={row.ref || '—'} /><Line k="Date" v={row.date} /><Line k="Customer" v={row.customer || '—'} /><Line k="Type" v={row.type} /><Line k="Teller" v={row.teller} />
+          <Line k="Reference" v={row.ref || '—'} /><Line k="Date" v={row.date} /><Line k="Customer" v={row.customer || '—'} /><Line k="Type" v={row.type} /><Line k="Teller" v={deskPerson(row.teller)} />
           <div className="my-3" style={{ borderTop: `1px dashed ${CD.line}` }} />
           <Line k="Pay-in" v={`${unitText(row.inAmt, row.inCcy)} ${row.inCcy}`} /><Line k="Rate" v={rateValue} />{fx && priced && priced.rounded ? <div className="cd-rate-note" style={{ fontSize: 11, lineHeight: '14px', color: 'var(--cd-pin-note)', marginTop: 1, marginBottom: 4 }}>{RATE_NOTE || 'Rate rounded. The amounts are exact.'}</div> : null}<Line k="Pay-out" v={`${unitText(row.outAmt, row.outCcy)} ${row.outCcy}`} /><Line k="Fee" v={homeCcy() ? fmt(row.fee, homeCcy()) : num(row.fee)} />
           {row.type !== 'Cheque Cashing' && row.side && <Line k="Pricing" v={window.CDOS.exchangeWords(row, homeCcy()).pricing} />}
@@ -569,6 +589,6 @@
   }
 
   window.CDOS = Object.assign(window.CDOS || {}, {
-    computeFlags, computeAlerts, idFileKyc, idStandingLabel, idBadgeTone, Audit, Calc, ReceiptModal, deskTime, Tag
+    computeFlags, computeAlerts, idFileKyc, idStandingLabel, idBadgeTone, Audit, Calc, ReceiptModal, deskTime, Tag, deskPerson
   });
 })();

@@ -842,7 +842,7 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
     } else {
       rows = [custRow, <DRow k="Pay-in" v={`${num(row.inAmt)} ${row.inCcy}`} mono />, <DRow k="Pay-out" v={`${num(row.outAmt)} ${row.outCcy}`} mono accent={CD.green} />];
     }
-    rows.push(<DRow k="Booked by" v={`${row.teller || row.createdBy || '—'}`} />);
+    rows.push(<DRow k="Booked by" v={window.CDOS.deskPerson ? window.CDOS.deskPerson(row.teller || row.createdBy) : (row.teller || row.createdBy || '—')} />);
     return (<div>
       <div className="text-[11px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>{title}</div>
       {rows.filter(Boolean).map((el, i) => React.cloneElement(el, { key: i }))}
@@ -1147,7 +1147,7 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
               <span className="text-[10px] px-2 py-0.5 font-semibold uppercase tracking-wide" style={{ borderRadius: 5, background: isVoid ? CD.lineSoft : CD.greenSoft, color: isVoid ? CD.mute : CD.green }}>{isVoid ? 'Void' : 'Posted'}</span>
               {row.tagged && <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 font-semibold" style={{ borderRadius: 5, background: CD.green, color: 'var(--cd-on-ink)', fontFamily: 'Space Mono, monospace' }}><Ic n="bookmark" s={10} c="var(--cd-on-ink)" /> TAGGED</span>}
             </div>
-            <div className="text-[11px] mt-0.5" style={{ color: CD.mute }}>{when.day} {when.time} · {row.teller}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: CD.mute }}>{when.day} {when.time} · {window.CDOS.deskPerson ? window.CDOS.deskPerson(row.teller) : row.teller}</div>
           </div>
           <div className="tx-detail-actions ml-auto flex items-center gap-1.5 flex-none">
             <button onClick={() => onReceipt(row)} className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium" style={{ border: `1px solid ${CD.line}`, borderRadius: 8, color: CD.ink }}><Ic n="receipt" s={14} /> Receipt</button>
@@ -1809,8 +1809,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
             between two foreign currencies would produce a number in
             neither of them, and a total quietly missing a deal reads as
             complete — docs/ABSENT_FIGURES.md. */}
-        <StatCard label="Pay-in volume" value={stats.n ? fmtHome(stats.vol) : '—'} sub={!stats.n ? 'nothing posted in this range' : stats.unvalued ? `${stats.unvalued} deal${stats.unvalued === 1 ? '' : 's'} this book cannot value · view breakdown ›` : 'view breakdown ›'} onClick={() => stats.n && setBreakdown('volume')} />
-        <StatCard label="Fees collected" value={stats.n ? fmtHome(stats.fees) : '—'} sub={earningsHidden ? (stats.n ? null : 'nothing posted in this range') : (stats.n ? 'view earnings ›' : 'nothing posted in this range')} onClick={earningsHidden ? undefined : () => stats.n && setBreakdown('fees')} />
+        <StatCard label="Pay-in volume" value={stats.n ? fmtHome(stats.vol) : '—'} sub={!stats.n ? (range === 'all' ? 'Nothing posted yet. All time is every day on this desk.' : 'nothing posted in this range') : stats.unvalued ? `${stats.unvalued} deal${stats.unvalued === 1 ? '' : 's'} this book cannot value · view breakdown ›` : 'view breakdown ›'} onClick={() => stats.n && setBreakdown('volume')} />
+        <StatCard label="Fees collected" value={stats.n ? fmtHome(stats.fees) : '—'} sub={earningsHidden ? (stats.n ? null : (range === 'all' ? 'Nothing posted yet. All time is every day on this desk.' : 'nothing posted in this range')) : (stats.n ? 'view earnings ›' : (range === 'all' ? 'Nothing posted yet. All time is every day on this desk.' : 'nothing posted in this range'))} onClick={earningsHidden ? undefined : () => stats.n && setBreakdown('fees')} />
         <StatCard label="Reportable deals" value={dueN > 0 ? `${dueN} open` : (stats.rpt > 0 ? 'all filed' : '0')} sub={stats.rpt > 0 ? `${stats.rpt} total` : null} flag={dueN > 0} onClick={() => setViewToggle('RPT')} active={view === 'RPT'} />
       </div>
 

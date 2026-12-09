@@ -645,7 +645,8 @@
   function NewContactFlow({ initialName, by, setClients, onClose, onDone }) {
     const idvShop = window.CDOS.useIdvShop();
     const lead = window.CDOS.idvLead(idvShop);
-    const [step, setStep] = useState('id');
+    const checksOff = /checks are off/i.test(String(lead || '')) || !!(idvShop && (idvShop.ready === 'off' || idvShop.checksEnabled === false));
+    const [step, setStep] = useState(checksOff ? 'details' : 'id');
     const [photo, setPhoto] = useState(null);
     const [name, setName] = useState(initialName || '');
     const [kind, setKind] = useState('individual');
@@ -729,6 +730,7 @@
       writeContact(nm);
       const shared = window.CDOS.ClientRecords;
       if (!shared || !shared.serverBacked()) {
+        pingSaved();
         if (onDone) onDone(nm);
         onClose();
         return;
@@ -738,6 +740,7 @@
       try {
         const created = await shared.open(nm, { kind: kind, phone: phone.trim(), email: email.trim(), photo: photo }, { wait: false });
         const clientId = created && created.clientId;
+        pingSaved();
         if (onDone) onDone(nm);
         onClose();
         if (andCheck && clientId) openIdCheck(clientId);
@@ -748,9 +751,18 @@
     };
 
     const si = step === 'id' ? 0 : 1;
-    const Step = ({ n, label }) => { const active = si >= n - 1; const cur = si === n - 1; return (
-      <div className="flex items-center gap-1.5"><span className="grid place-items-center" style={{ width: 18, height: 18, borderRadius: '50%', background: active ? CD.ink : CD.lineSoft, color: active ? 'var(--cd-on-ink)' : CD.mute, fontSize: 10, fontWeight: 700, fontFamily: 'Space Mono, monospace' }}>{si > n - 1 ? '✓' : n}</span><span className="text-[11px] font-medium" style={{ color: cur ? CD.ink : CD.faint }}>{label}</span></div>
+    const skippedId = step !== 'id' && !photo;
+    const Step = ({ n, label }) => { const cur = si === n - 1; const done = n === 1 ? (si > 0 && !skippedId) : si > n - 1; return (
+      <div className="flex items-center gap-1.5"><span className="grid place-items-center" style={{ width: 18, height: 18, borderRadius: '50%', background: done ? CD.ink : cur ? CD.ink : CD.lineSoft, color: done || cur ? 'var(--cd-on-ink)' : CD.mute, fontSize: 10, fontWeight: 700, fontFamily: 'Space Mono, monospace' }}>{done ? '✓' : n}</span><span className="text-[11px] font-medium" style={{ color: cur ? CD.ink : CD.faint }}>{label}</span></div>
     ); };
+    const pingSaved = () => {
+      const node = document.createElement('div');
+      node.setAttribute('role', 'status');
+      node.textContent = 'Contact saved';
+      node.style.cssText = 'position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:12000;background:#17140F;color:#F7F4ED;border-radius:999px;padding:10px 16px;font:600 14px Archivo,system-ui,sans-serif';
+      document.body.appendChild(node);
+      setTimeout(() => { if (node.parentNode) node.parentNode.removeChild(node); }, 2400);
+    };
 
     return (<Portal><div data-testid="add-contact" className="fixed inset-0 flex items-center justify-center p-4" style={{ background: 'var(--cd-scrim)', zIndex: 9000 }} onClick={onClose}>
       <div onClick={e => e.stopPropagation()} className="w-full flex flex-col" style={{ maxWidth: 520, maxHeight: '92%', background: CD.paper, borderRadius: 16, boxShadow: '0 30px 70px -20px var(--cd-scrim)', overflow: 'hidden' }}>
@@ -785,7 +797,7 @@
             <div className="text-[12.5px] mb-3" style={{ color: CD.mute }}>Just the basics to create the contact.</div>
             <div className="inline-flex mb-3" style={{ border: `1px solid ${CD.line}`, borderRadius: 8, overflow: 'hidden' }}>{['individual', 'corporate'].map(k => <button key={k} onClick={() => setKind(k)} className="px-3.5 py-2 text-[12.5px]" style={{ background: kind === k ? CD.ink : 'transparent', color: kind === k ? 'var(--cd-on-ink)' : CD.mute }}>{k === 'corporate' ? 'Business' : 'Person'}</button>)}</div>
             <label className="block mb-3"><div className="text-[11px] mb-1" style={{ color: CD.mute }}>{kind === 'corporate' ? 'Business name' : 'Full name'}</div><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={kind === 'corporate' ? 'Acme Imports Ltd.' : 'Jane Doe'} className="w-full text-sm px-2.5 py-2 outline-none" style={{ border: `1px solid ${CD.line}`, borderRadius: 8, background: 'var(--cd-panel)' }} /></label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="add-contact-pair grid grid-cols-2 gap-3">
               <label className="block"><div className="text-[11px] mb-1" style={{ color: CD.mute }}>Phone number</div><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="(416) 555-0100" className="w-full text-sm px-2.5 py-2 outline-none" style={{ border: `1px solid ${CD.line}`, borderRadius: 8, background: 'var(--cd-panel)', fontFamily: 'Space Mono, monospace' }} /></label>
               <label className="block"><div className="text-[11px] mb-1" style={{ color: CD.mute }}>Email</div><input value={email} onChange={e => setEmail(e.target.value)} placeholder="name@email.com" className="w-full text-sm px-2.5 py-2 outline-none" style={{ border: `1px solid ${CD.line}`, borderRadius: 8, background: 'var(--cd-panel)' }} /></label>
             </div>
@@ -804,7 +816,7 @@
             <button onClick={() => setStep('id')} className="px-3.5 py-2.5 text-sm font-medium" style={{ border: `1px solid ${CD.line}`, borderRadius: 9, color: CD.mute }}>Back</button>
             <div className="flex-1" />
             <button type="button" data-testid="add-contact-save" onClick={() => saveContact(false)} disabled={!name.trim() || saving} className="px-3.5 py-2.5 text-sm font-semibold" style={{ border: `1px solid ${CD.line}`, borderRadius: 9, color: CD.ink, background: CD.paper, cursor: (name.trim() && !saving) ? 'pointer' : 'not-allowed' }}>{saving ? 'Saving…' : 'Save contact'}</button>
-            <button type="button" data-testid="add-contact-check" onClick={() => saveContact(true)} disabled={!name.trim() || saving} className="px-3.5 py-2.5 text-sm font-semibold text-white" style={{ background: (name.trim() && !saving) ? CD.ink : 'var(--cd-disabled)', borderRadius: 9, cursor: (name.trim() && !saving) ? 'pointer' : 'not-allowed' }}>{saving ? 'Saving…' : 'Save and check ID'}</button>
+            {!checksOff && <button type="button" data-testid="add-contact-check" onClick={() => saveContact(true)} disabled={!name.trim() || saving} className="px-3.5 py-2.5 text-sm font-semibold text-white" style={{ background: (name.trim() && !saving) ? CD.ink : 'var(--cd-disabled)', borderRadius: 9, cursor: (name.trim() && !saving) ? 'pointer' : 'not-allowed' }}>{saving ? 'Saving…' : 'Save and check ID'}</button>}
           </>)}
         </div>
       </div>

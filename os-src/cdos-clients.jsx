@@ -912,7 +912,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
         <div className="space-y-2">
           {rpt.length > 0 && <CompRow tone={CD.flag} soft={CD.flagSoft} icon="alert" title="Reportable, not yet filed" sub={`${rpt.length} transaction${rpt.length === 1 ? '' : 's'} over the reporting threshold awaiting a report.`} actionLabel="Review & file" onAction={() => onOpenLedger(name)} />}
           {strRows.length > 0 && <CompRow tone={CD.amber} soft={CD.amberSoft} icon="alert" title="Structuring watch" sub={`${win}-day cash-in ${fmtHome(strAgg)} across ${strRows.length} just-under deal${strRows.length === 1 ? '' : 's'}.`} actionLabel="Review in ledger" onAction={() => onOpenLedger(name)} />}
-          {kycReason && <CompRow tone={CD.flag} soft={CD.flagSoft} icon="id" title="KYC / ID gap" sub={`Identification issue: ${kycReason}${/[.!?]$/.test(String(kycReason)) ? '' : '.'}`} actionLabel={canEdit ? 'Fix ID' : null} onAction={onFixId} />}
+          {kycReason && <CompRow tone={CD.flag} soft={CD.flagSoft} icon="id" title="ID to fix" sub={`Identification issue: ${kycReason}${/[.!?]$/.test(String(kycReason)) ? '' : '.'}`} actionLabel={canEdit ? 'Fix ID' : null} onAction={onFixId} />}
         </div>
       )}
     </div>);
@@ -1113,7 +1113,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       return (<div data-tour="identification" data-testid="client-where" className="client-where mb-3 p-3.5 min-w-0 max-w-full" style={{ background: CD.panel, border: `1px solid ${CD.line}`, borderRadius: 12 }}>
         <div className="text-[10px] uppercase tracking-widest mb-1.5" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Where they are</div>
         <div className="flex items-start gap-2 min-w-0 max-w-full">
-          <Pill text="Not identified" c={CD.mute} bg={CD.lineSoft} />
+          <Pill text="No ID on file" c={CD.mute} bg={CD.lineSoft} />
           <span data-testid="client-where-line" className="client-where-line text-[12.5px] min-w-0 flex-1 break-words" style={{ color: CD.ink }}>{rec.idCheckError}</span>
         </div>
         <div className="text-[11.5px] mt-1.5" style={{ color: CD.mute }}>{rule}</div>
@@ -1134,7 +1134,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       </div>);
     }
     const state = window.CDOS.idFileKyc ? window.CDOS.idFileKyc(rec) : 'Checking ID';
-    const title = state === 'ID expired' ? 'ID expired' : state === 'ok' ? 'Identified' : state === 'Checking ID' ? 'Checking ID' : 'Not identified';
+    const title = state === 'ID expired' ? 'ID expired' : state === 'ok' ? 'Identified' : state === 'Checking ID' ? 'Checking ID' : 'No ID on file';
     const line = (rec && rec.idStanding && rec.idStanding.line) || (state === 'Checking ID' ? 'Checking ID' : 'No identity-document number is on this file yet.');
     const on = state === 'ok';
     const checked = window.CDOS.idBadgeTone('checked');
