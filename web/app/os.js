@@ -1022,7 +1022,7 @@
 
   /* ---- domain constants ---- */
   const TYPES = ['Currency Exchange', 'Remittance — Send', 'Remittance — Receive', 'Cheque Cashing', 'Money Order', 'Bill Payment'];
-  const CCY = ['CAD', 'USD', 'EUR', 'GBP', 'INR', 'IDR', 'PHP', 'CNY', 'MXN', 'AED'];
+  const CCY = ['CAD', 'USD', 'EUR', 'GBP', 'INR', 'PHP', 'CNY', 'MXN', 'AED'];
 
   /* Cash across the counter lives in shared/counter-cash.js, loaded
      before this file. The till summary on the server uses that same
@@ -36416,7 +36416,6 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     EUR: '🇪🇺',
     GBP: '🇬🇧',
     INR: '🇮🇳',
-    IDR: '🇮🇩',
     PHP: '🇵🇭',
     CNY: '🇨🇳',
     MXN: '🇲🇽',
@@ -36429,7 +36428,6 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     EUR: 'Euro',
     GBP: 'British Pound',
     INR: 'Indian Rupee',
-    IDR: 'Indonesian Rupiah',
     PHP: 'Philippine Peso',
     CNY: 'Chinese Yuan',
     MXN: 'Mexican Peso',
@@ -37597,18 +37595,9 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     });
     const openBorder = (k, filled) => (!phoneSheet || touched[k]) && !filled ? CD.flag : CD.line;
     const rateShown = (from, to, amount, payout) => dealRateLine(from, to, amount, payout);
-    /* The face lives in os-src/board-rate-face.js. It is for a read-only
-       label. The field itself holds the full server or held rate, so an
-       edit starts from that number, the same one Override copies. */
-    function boardRateFace(text) {
-      return window.CDOS.boardRateFace(text);
-    }
-    function smallRateLabel(text) {
-      const face = boardRateFace(text);
-      const n = Number(String(text == null ? '' : text).trim());
-      if (!Number.isFinite(n) || !face) return '';
-      return n.toFixed(4) === face ? '' : face;
-    }
+    /* The field holds the full server or held rate, once. A second,
+       rounded label sat above it and, on a phone, pushed the field
+       under the quote bar. */
     const selectedChip = useRef(null);
     useEffect(() => {
       if (!phoneSheet || !selectedChip.current) return;
@@ -39053,10 +39042,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       className: "cd-tx-rate-field"
     }, /*#__PURE__*/React.createElement(Lbl, {
       hint: override ? 'hand-priced' : lockLive ? 'held' : 'as published · tap to edit'
-    }, "Board rate"), !override && smallRateLabel(heldRateText || serverRateText) && /*#__PURE__*/React.createElement("span", {
-      className: "cd-tx-rate-face"
-    }, smallRateLabel(heldRateText || serverRateText)), /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center",
+    }, "Board rate"), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center w-full",
       style: {
         ...inSty,
         borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line

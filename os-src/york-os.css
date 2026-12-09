@@ -3759,7 +3759,6 @@ body:has(#cdos-staging-banner) #lock { overflow: auto; }
   font: 600 14px Archivo, system-ui, sans-serif;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
 }
-.cd-tx-rate-face { display: block; margin: 0 0 4px; text-align: right; font-family: "Space Mono", monospace; font-size: 13px; font-variant-numeric: tabular-nums; }
 .cd-posted-ref {
   white-space: nowrap;
   word-break: keep-all;

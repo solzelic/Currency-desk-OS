@@ -1,5 +1,5 @@
 /* Phone polish is display only. These strings are the wiring:
-   the board field keeps the full rate, and a short face is only a label,
+   the board field keeps the full rate, and shows it once,
    sign-out and the template image do not change money,
    and the audit list uses plain words. */
 import { readFileSync } from "node:fs";
@@ -10,14 +10,14 @@ function src(path: string) {
 }
 
 describe("phone polish display", () => {
-  it("shows the board rate at four places and keeps the server rate until a hand edit", () => {
+  it("shows the board rate once and keeps the server rate until a hand edit", () => {
     const tx = src("../../os-src/cdos-txmodal.jsx");
-    expect(tx).toContain("function boardRateFace");
-    expect(tx).toContain("return window.CDOS.boardRateFace(text)");
     expect(src("../../os-src/board-rate-face.js")).toContain("Math.max(4, 3 - exp)");
     expect(tx).toContain("heldRateText || serverRateText || 'Rate unavailable'");
-    expect(tx).toContain("className=\"cd-tx-rate-face\"");
+    expect(tx).not.toContain("cd-tx-rate-face");
+    expect(tx).not.toContain("smallRateLabel");
     expect(tx).toContain("const sentRate = typedRate || heldRateText");
+    expect(src("../../os-src/cdos-base.jsx")).not.toContain("'IDR'");
   });
 
   it("maps raw audit names and teller ids on the screen", () => {
