@@ -76,7 +76,7 @@
     return (<div className="p-4">
       <div className="flex items-center justify-between mb-3">
         <div><div className="text-sm font-semibold" style={{ color: CD.ink }}>Transfer pipeline</div><div className="text-[11px]" style={{ color: CD.mute }}>Track every remittance from created to paid out.</div></div>
-        <button onClick={onNew} className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white" style={{ background: CD.ink, borderRadius: 9 }}><Ic n="send" s={15} c="var(--cd-on-ink)" /> New transfer</button>
+        <button onClick={onNew} className="xfer-pipeline-new flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white" style={{ background: CD.ink, borderRadius: 9 }}><Ic n="send" s={15} c="var(--cd-on-ink)" /> New transfer</button>
       </div>
 
       {reportableOpen > 0 && <div className="xfer-banner flex items-center gap-2 px-3 py-2 mb-3" style={{ background: CD.flagSoft, color: CD.flag, borderRadius: 9 }}><Ic n="shield" s={14} c={CD.flag} /><span className="text-[12px]">{reportableOpen} open transfer{reportableOpen === 1 ? '' : 's'} ≥ {reportingLimit(settings).label} — file the cross-border EFT report before month-end.</span></div>}
@@ -432,7 +432,7 @@ ${ben ? `<div class="r"><span class="k">Beneficiary</span><span>${esc(ben.name)}
 
     return (<div className="flex flex-col" style={{ height: '100%', background: CD.paper }}>
       <div className="px-4 pt-3 flex-none" style={{ background: CD.panel }}>
-        <div className="flex items-center justify-between">
+        <div className="app-phone-head flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <span className="grid place-items-center" style={{ width: 30, height: 30, background: '#fff', boxShadow: 'inset 0 0 0 1px ' + CD.line, borderRadius: 8 }}><Ic n="transferarrows" s={16} c="var(--cd-on-ink)" /></span>
             <div><div className="font-semibold leading-tight" style={{ color: CD.ink }}>Transfers</div><div className="text-[11px]" style={{ color: CD.mute }}>{inProgress} in progress{onHold ? ` · ${onHold} on hold` : ''}{owed > 0.5 ? ` · ${fmtHome(owed)} owed to partners` : ''}</div></div>

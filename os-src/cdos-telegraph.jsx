@@ -790,7 +790,7 @@
     const TABS = [['requests', 'Requests', 'smartphone'], ['journey', 'Journey', 'send'], ['broadcasts', 'Broadcasts', 'mail'], ['contacts', 'Contacts', 'users'], ['history', 'History', 'clock']];
     return (<div className="flex flex-col" style={{ height: '100%', background: CD.paper }}>
       <div className="px-4 pt-3 flex-none" style={{ background: 'var(--cd-panel)' }}>
-        <div className="flex items-center justify-between">
+        <div className="app-phone-head flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <span className="grid place-items-center" style={{ width: 30, height: 30, background: CD.panel, boxShadow: 'inset 0 0 0 1px ' + CD.line, borderRadius: 8 }}><Ic n="telegraphbubble" s={17} c="var(--cd-on-ink)" /></span>
             <div><div className="font-semibold leading-tight" style={{ color: CD.ink }}>Texts</div><div className="text-[11px]" style={{ color: CD.mute }}>{waiting ? waiting + ' waiting' : 'Inbox clear'}{held ? ` · ${held} rate hold${held === 1 ? '' : 's'}` : ''} · {num(tg.audience)} subscribers</div></div>

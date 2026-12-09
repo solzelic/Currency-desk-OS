@@ -445,7 +445,18 @@
       <div style={{ display: 'grid', placeItems: 'center', marginBottom: 4 }}><Mark w={44} h={31} cut={night ? '#23221e' : 'rgba(255,255,255,0.55)'} /></div>
       <div style={{ textAlign: 'center', fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.34em', color: 'var(--si-primary)', margin: '8px 0 6px' }}>FAIR EXCHANGE</div>
       <h1 style={{ textAlign: 'center', fontSize: 23, fontWeight: 800, letterSpacing: '-0.01em', margin: '0 0 2px' }}>Sign in</h1>
-      <div style={{ textAlign: 'center', fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.18em', color: 'var(--si-mute)', marginBottom: 18 }}>CURRENCYDESK OS</div>
+      <div style={{ textAlign: 'center', fontFamily: MONO, fontSize: 10.5, letterSpacing: '0.18em', color: 'var(--si-mute)', marginBottom: quick ? 10 : 18 }}>CURRENCYDESK OS</div>
+      {quick ? (
+        <div data-staging-roles="1" style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
+          <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: '0.14em', color: 'var(--si-mute)', textAlign: 'center' }}>Staging only</div>
+          {window.CDOS.stagingEnterButtons(true).map((b) => (
+            <button key={b.role} type="button" disabled={busy} onClick={() => enterAs(b.role)}
+              style={{ width: '100%', height: 44, minHeight: 44, boxSizing: 'border-box', borderRadius: 12, border: '1px solid var(--si-mute)', background: 'var(--si-panel)', color: 'var(--si-ink)', fontFamily: 'Archivo, system-ui, sans-serif', fontSize: 15, fontWeight: 600, cursor: busy ? 'default' : 'pointer' }}>
+              {b.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div style={{ fontFamily: MONO, fontSize: 10, letterSpacing: '0.14em', color: 'var(--si-mute)', marginBottom: 6 }}>CURRENCYDESK ID</div>
       <input value={idInput} onChange={e => { setIdInput(e.target.value); setErr(''); }} autoFocus placeholder="your-staff-id"
         style={{ width: '100%', boxSizing: 'border-box', textAlign: 'center', fontFamily: MONO, fontSize: 18, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
@@ -476,12 +487,6 @@
       )}
       {quick ? (
         <div style={{ display: 'grid', gap: 8, marginTop: 16 }}>
-          {window.CDOS.stagingEnterButtons(true).map((b) => (
-            <button key={b.role} type="button" disabled={busy} onClick={() => enterAs(b.role)}
-              style={{ width: '100%', height: 44, minHeight: 44, boxSizing: 'border-box', borderRadius: 12, border: '1px solid var(--si-mute)', background: 'var(--si-panel)', color: 'var(--si-ink)', fontFamily: 'Archivo, system-ui, sans-serif', fontSize: 15, fontWeight: 600, cursor: busy ? 'default' : 'pointer' }}>
-              {b.label}
-            </button>
-          ))}
           {window.CDOS.freshShopButton(true).map((b) => (
             <button key={b.key} type="button" data-fresh-shop={b.mark} disabled={busy} onClick={b.dayOne ? () => window.CDOS.startDayOne(window) : startFresh}
               style={{ width: '100%', height: 44, minHeight: 44, boxSizing: 'border-box', borderRadius: 12, border: '1px solid var(--si-mute)', background: 'var(--si-panel)', color: 'var(--si-ink)', fontFamily: 'Archivo, system-ui, sans-serif', fontSize: 15, fontWeight: 600, cursor: busy ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>

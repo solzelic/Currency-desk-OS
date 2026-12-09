@@ -28230,6 +28230,13 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
         window.removeEventListener("cdos-id-reread", onReread);
       };
     }, [rec && rec.clientId]);
+    useEffect(() => {
+      const onKey = e => {
+        if (e.key === 'Escape') onClose();
+      };
+      document.addEventListener('keydown', onKey);
+      return () => document.removeEventListener('keydown', onKey);
+    }, [onClose]);
     const shown = readError ? {
       ...rec,
       idCheckError: readError
@@ -28246,10 +28253,10 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     const reportable = mine.filter(r => (flags[r.id] || {}).single).length;
     const addr = fullAddr(rec);
     return /*#__PURE__*/React.createElement("div", {
-      className: "fixed inset-0 flex items-center justify-center p-3 md:p-6",
+      className: "client-file-overlay fixed inset-0 flex items-center justify-center p-3 md:p-6",
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: 8000
+        zIndex: 11000
       },
       onClick: onClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -28418,11 +28425,13 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       s: 14,
       c: "var(--cd-on-ink)"
     }), " Export report"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
       onClick: onClose,
-      className: "grid place-items-center",
+      "aria-label": "Close",
+      className: "client-file-x grid place-items-center",
       style: {
-        width: 34,
-        height: 34,
+        width: 44,
+        height: 44,
         borderRadius: 8,
         color: CD.mute
       }
@@ -29170,6 +29179,11 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
         attention: att
       };
     }, [list, settings]);
+
+    /* The standing read lands a moment after the names. Until it
+       does, Verified and Needs attention would count everyone as
+       unchecked. Show that the read is still going. */
+    const standingsLoading = list.some(c => c.rec && c.rec.clientId && !c.rec.idStanding && !c.rec.idCheckError);
     const shown = useMemo(() => list.filter(c => {
       const r = c.rec;
       if (filter === 'individual' && (r.kind || 'individual') !== 'individual') return false;
@@ -29319,23 +29333,26 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       style: {
         borderBottom: `1px solid ${CD.lineSoft}`
       }
-    }, FILTERS.map(([id, label, n]) => /*#__PURE__*/React.createElement("button", {
-      key: id,
-      "data-testid": `client-filter-${id}`,
-      onClick: () => setFilter(id),
-      className: "text-[12px] px-2.5 py-1.5 font-medium flex items-center gap-1.5",
-      style: {
-        borderRadius: 999,
-        background: filter === id ? CD.ink : 'transparent',
-        color: filter === id ? 'var(--cd-on-ink)' : CD.mute,
-        border: `1px solid ${filter === id ? CD.ink : CD.line}`
-      }
-    }, label, /*#__PURE__*/React.createElement("span", {
-      style: {
-        opacity: 0.7,
-        fontVariantNumeric: 'tabular-nums'
-      }
-    }, n))), /*#__PURE__*/React.createElement("span", {
+    }, FILTERS.map(([id, label, n]) => {
+      const pending = standingsLoading && (id === 'verified' || id === 'attention');
+      return /*#__PURE__*/React.createElement("button", {
+        key: id,
+        "data-testid": `client-filter-${id}`,
+        onClick: () => setFilter(id),
+        className: "text-[12px] px-2.5 py-1.5 font-medium flex items-center gap-1.5",
+        style: {
+          borderRadius: 999,
+          background: filter === id ? CD.ink : 'transparent',
+          color: filter === id ? 'var(--cd-on-ink)' : CD.mute,
+          border: `1px solid ${filter === id ? CD.ink : CD.line}`
+        }
+      }, label, /*#__PURE__*/React.createElement("span", {
+        style: {
+          opacity: 0.7,
+          fontVariantNumeric: 'tabular-nums'
+        }
+      }, pending ? '…' : n));
+    }), /*#__PURE__*/React.createElement("span", {
       className: "ml-auto text-[11.5px]",
       style: {
         color: CD.faint
@@ -29359,12 +29376,13 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     }, "No contacts match"), /*#__PURE__*/React.createElement("div", {
       className: "text-[12px] mt-1"
     }, q ? 'Try a different search.' : 'Add your first contact or post a transaction.')) : /*#__PURE__*/React.createElement("div", {
-      className: "grid gap-3",
+      className: "client-grid grid gap-3",
       style: {
         gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))'
       }
     }, shown.map(c => {
       const [st, col, bg] = kycStatus(c.rec, settings, c.name);
+      const badgeText = st === 'Checking ID' && standingsLoading ? 'Loading' : st;
       const corp = c.rec.kind === 'corporate';
       const verified = isVerified(st);
       const risk = normalizeRisk ? normalizeRisk(c.rec.risk) : c.rec.risk || 'Normal';
@@ -29450,11 +29468,11 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
           color: CD.mute
         }
       }, (c.rec.docs || []).length, " ", (c.rec.docs || []).length === 1 ? 'file' : 'files', " on file")), /*#__PURE__*/React.createElement(Pill, {
-        text: st,
+        text: badgeText,
         c: col,
         bg: bg
       })), /*#__PURE__*/React.createElement("div", {
-        className: "grid",
+        className: "client-stats grid",
         style: {
           borderTop: `1px solid ${CD.lineSoft}`,
           gridTemplateColumns: 'auto minmax(7.6rem, 1.7fr) minmax(0, 1fr)'
@@ -29473,7 +29491,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
           fontFamily: 'Space Mono, monospace'
         }
       }, l), /*#__PURE__*/React.createElement("div", {
-        className: "text-[12.5px] font-bold",
+        className: "client-stat-val text-[12.5px] font-bold",
         style: {
           color: CD.ink,
           fontFamily: 'Space Mono, monospace',
@@ -35716,9 +35734,34 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         color: CD.faint
       }
     }, "fees")))), /*#__PURE__*/React.createElement("div", {
-      className: "px-4 pb-6"
+      className: "ledger-book px-4 pb-6"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "overflow-hidden",
+      className: "ledger-cards"
+    }, filtered.map(x => {
+      const isVoid = x.status === 'void';
+      const when = whenOf(x, settings);
+      return /*#__PURE__*/React.createElement("button", {
+        key: x.id,
+        type: "button",
+        className: "ledger-card",
+        onClick: () => setDetailId(x.id)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-ref"
+      }, x.ref), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-when"
+      }, when.day, " ", when.time), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-who"
+      }, x.customer || '—'), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-type"
+      }, x.type, isVoid ? ' · Void' : ''), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-amt"
+      }, num(x.inAmt), " ", x.inCcy), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-out"
+      }, x.outAmt === '' ? '—' : num(x.outAmt) + ' ' + x.outCcy));
+    }), filtered.length === 0 && /*#__PURE__*/React.createElement("div", {
+      className: "ledger-card-empty"
+    }, "No records match")), /*#__PURE__*/React.createElement("div", {
+      className: "ledger-table overflow-hidden",
       style: {
         border: `1px solid ${CD.line}`,
         borderRadius: 10
@@ -38680,6 +38723,9 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     }, /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-head flex-none flex items-center justify-between px-5 py-3.5",
       style: {
+        position: 'sticky',
+        top: 0,
+        zIndex: 6,
         borderBottom: `1px solid ${CD.line}`,
         background: 'var(--cd-panel)'
       }
@@ -42368,7 +42414,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }
     }, "Track every remittance from created to paid out.")), /*#__PURE__*/React.createElement("button", {
       onClick: onNew,
-      className: "flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
+      className: "xfer-pipeline-new flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
       style: {
         background: CD.ink,
         borderRadius: 9
@@ -43543,7 +43589,7 @@ ${ben ? `<div class="r"><span class="k">Beneficiary</span><span>${esc(ben.name)}
         background: CD.panel
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center justify-between"
+      className: "app-phone-head flex items-center justify-between"
     }, /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5"
     }, /*#__PURE__*/React.createElement("span", {
@@ -71055,7 +71101,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         background: 'var(--cd-panel)'
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center justify-between"
+      className: "app-phone-head flex items-center justify-between"
     }, /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5"
     }, /*#__PURE__*/React.createElement("span", {
@@ -71466,7 +71512,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 .cd-si .hold{margin-top:14px;font-size:14px;color:var(--flag,#8A5A0E)}
 .cd-si .cancel-row{margin-top:16px}
 .cd-si .linkish{color:var(--ink);font-weight:600;font-size:14px;background:none;border:0;border-bottom:1px solid var(--hair);padding:0 0 2px;cursor:pointer}
-.cd-si.is-phone{height:844px;min-height:844px;overflow:hidden}
+.cd-si.is-phone{height:auto;min-height:100vh;overflow:auto}
 .cd-si.is-phone .left{position:relative;left:auto;top:auto;width:auto;padding:12px 0 0}
 .cd-si.is-phone h1.display{font-size:56px;line-height:.9;margin-top:8px}
 .cd-si.is-phone h1.display .dot{width:12px;height:12px;margin-left:6px}
@@ -71561,8 +71607,9 @@ html[data-cdtheme="dark"] .cd-set.is-live{background:transparent}
 .cd-set .spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;flex:none;animation:cdSpin .7s linear infinite}
 @keyframes cdSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){.cd-set .spin{animation:none}}
-.cd-si .staging{position:absolute;left:64px;bottom:64px;display:grid;gap:8px;width:280px}
-.cd-si.is-phone .staging{position:relative;left:auto;bottom:auto;width:auto;margin:12px 0 24px}
+.cd-si .staging{position:absolute;left:64px;bottom:64px;display:grid;gap:8px;width:280px;z-index:3}
+.cd-si .staging-label{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--mute,#6E675E)}
+.cd-si.is-phone .staging{position:relative;left:auto;bottom:auto;width:auto;margin:8px 0 16px}
 `;
   function DeskMark({
     h = 44
@@ -72664,7 +72711,27 @@ html[data-cdtheme="dark"] .cd-set.is-live{background:transparent}
       className: "nh-prefix"
     }, "New here? "), /*#__PURE__*/React.createElement("b", null, "Create your desk", /*#__PURE__*/React.createElement("span", {
       className: "arr"
-    }, "\u2192")))), /*#__PURE__*/React.createElement("section", {
+    }, "\u2192")))), quick && !preview ? /*#__PURE__*/React.createElement("div", {
+      className: "staging"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "staging-label"
+    }, "Staging only"), window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
+      key: b.role,
+      type: "button",
+      className: "btn sec",
+      onClick: () => fetch("/api/staging/enter", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json"
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          role: b.role
+        })
+      }).then(r => r.json()).then(d => {
+        if (d && d.user && props.onComplete) props.onComplete(adopt(d.user), d.user.plan || null, d.user);
+      })
+    }, b.label))) : null, /*#__PURE__*/React.createElement("section", {
       className: "left",
       "data-cd-left": "1"
     }, /*#__PURE__*/React.createElement("div", {
@@ -72686,25 +72753,7 @@ html[data-cdtheme="dark"] .cd-set.is-live{background:transparent}
       className: "footline"
     }, /*#__PURE__*/React.createElement("span", {
       className: "line"
-    }, "Every exchange, on the record.")), quick && !preview ? /*#__PURE__*/React.createElement("div", {
-      className: "staging"
-    }, window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
-      key: b.role,
-      type: "button",
-      className: "btn sec",
-      onClick: () => fetch("/api/staging/enter", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json"
-        },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          role: b.role
-        })
-      }).then(r => r.json()).then(d => {
-        if (d && d.user && props.onComplete) props.onComplete(adopt(d.user), d.user.plan || null, d.user);
-      })
-    }, b.label))) : null);
+    }, "Every exchange, on the record.")));
   }
   function SignInMethods(props) {
     return /*#__PURE__*/React.createElement(SignInScreen, _extends({}, props, {
@@ -74136,9 +74185,43 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         fontSize: 10.5,
         letterSpacing: '0.18em',
         color: 'var(--si-mute)',
-        marginBottom: 18
+        marginBottom: quick ? 10 : 18
       }
-    }, "CURRENCYDESK OS"), /*#__PURE__*/React.createElement("div", {
+    }, "CURRENCYDESK OS"), quick ? /*#__PURE__*/React.createElement("div", {
+      "data-staging-roles": "1",
+      style: {
+        display: 'grid',
+        gap: 8,
+        marginBottom: 14
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontFamily: MONO,
+        fontSize: 10,
+        letterSpacing: '0.14em',
+        color: 'var(--si-mute)',
+        textAlign: 'center'
+      }
+    }, "Staging only"), window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
+      key: b.role,
+      type: "button",
+      disabled: busy,
+      onClick: () => enterAs(b.role),
+      style: {
+        width: '100%',
+        height: 44,
+        minHeight: 44,
+        boxSizing: 'border-box',
+        borderRadius: 12,
+        border: '1px solid var(--si-mute)',
+        background: 'var(--si-panel)',
+        color: 'var(--si-ink)',
+        fontFamily: 'Archivo, system-ui, sans-serif',
+        fontSize: 15,
+        fontWeight: 600,
+        cursor: busy ? 'default' : 'pointer'
+      }
+    }, b.label))) : null, /*#__PURE__*/React.createElement("div", {
       style: {
         fontFamily: MONO,
         fontSize: 10,
@@ -74253,26 +74336,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         gap: 8,
         marginTop: 16
       }
-    }, window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
-      key: b.role,
-      type: "button",
-      disabled: busy,
-      onClick: () => enterAs(b.role),
-      style: {
-        width: '100%',
-        height: 44,
-        minHeight: 44,
-        boxSizing: 'border-box',
-        borderRadius: 12,
-        border: '1px solid var(--si-mute)',
-        background: 'var(--si-panel)',
-        color: 'var(--si-ink)',
-        fontFamily: 'Archivo, system-ui, sans-serif',
-        fontSize: 15,
-        fontWeight: 600,
-        cursor: busy ? 'default' : 'pointer'
-      }
-    }, b.label)), window.CDOS.freshShopButton(true).map(b => /*#__PURE__*/React.createElement("button", {
+    }, window.CDOS.freshShopButton(true).map(b => /*#__PURE__*/React.createElement("button", {
       key: b.key,
       type: "button",
       "data-fresh-shop": b.mark,
@@ -77133,11 +77197,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const path = String(window.location.pathname || '').replace(/\/+$/, '').toLowerCase();
       return {
         signup: path === '/signup' || q.get('signup') !== null || String(window.location.hash || '').toLowerCase() === '#signup',
+        login: path === '/login',
         plan: ['basic', 'pro', 'premium'].indexOf(plan) >= 0 ? plan : null
       };
     } catch (e) {
       return {
         signup: false,
+        login: false,
         plan: null
       };
     }
@@ -78870,12 +78936,47 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
      expands its open tills — the employee's default till (the one they're
      posted to) is pre-selected. Single-destination cases never reach this
      screen at all (routeAfterAuth skips it). */
+  /* /login with a live session. Continue uses the same route a fresh
+     sign-in uses. Sign out is the desk's own logout. */
+  function SessionHold({
+    rec,
+    onContinue,
+    onSignOut
+  }) {
+    const who = rec && (rec.name || rec.code) || 'Signed in';
+    return /*#__PURE__*/React.createElement("div", {
+      id: "lock"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "lock-card",
+      "data-session-hold": "1"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "lock-mark"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "yk"
+    }, "CurrencyDesk"), /*#__PURE__*/React.createElement("span", {
+      className: "sub"
+    }, "Already signed in")), /*#__PURE__*/React.createElement("h1", null, who), /*#__PURE__*/React.createElement("div", {
+      className: "station"
+    }, rec && rec.role ? rec.role : 'This browser still has a session'), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "go",
+      style: {
+        width: '100%'
+      },
+      onClick: onContinue
+    }, "Continue"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "lock-back",
+      onClick: onSignOut
+    }, "Sign out")));
+  }
   function StationPicker({
     branches,
     station,
     rec,
     onBack,
-    onPick
+    onPick,
+    onSignOut
   }) {
     const isOwner = !rec || rec.role === 'Owner' || rec.branches === '*';
     const allowedIds = isOwner ? branches.map(b => b.id) : Array.isArray(rec.branches) ? rec.branches : [];
@@ -78996,6 +79097,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       },
       onClick: confirm
     }, "Open workspace"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "lock-back",
+      "data-sign-out": "station",
+      onClick: onSignOut || onBack
+    }, "Not you? Sign out"), /*#__PURE__*/React.createElement("button", {
       className: "lock-back",
       onClick: onBack
     }, /*#__PURE__*/React.createElement(Ic, {
@@ -81299,6 +81405,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setStage('signup-welcome');
             return;
           }
+          /* Opening /login must not walk straight back into the desk.
+             The person sees who the session is, then continues or signs out. */
+          if (ENTRY.login) {
+            applyRole(rec);
+            setStage('held');
+            return;
+          }
           routeAfterAuth(rec);
         }).catch(() => {});
       };
@@ -82308,7 +82421,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
          60ms after sign-in and covered it. */
       openApp(planAllows('ledger') ? 'ledger' : 'rates');
     }
-    function logout() {
+    async function logout() {
+      /* The server already revokes the cookie. The desk only has to ask.
+         Local cleanup still runs if the network call fails, so the screen
+         does not stay on a desk the server has already dropped. */
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'same-origin'
+        });
+      } catch (e) {}
       setStagingOn(false);
       try {
         sessionStorage.removeItem(AUTH_KEY);
@@ -82342,6 +82464,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       if (activePlan === 'pro') return id !== 'assistant';
       return id === 'rates' || id === 'telegraph'; // basic — rate board + Texts
     };
+    if (stage === 'held') return /*#__PURE__*/React.createElement(SessionHold, {
+      rec: authRec,
+      onContinue: () => routeAfterAuth(authRec),
+      onSignOut: logout
+    });
     if (stage === 'lock') return /*#__PURE__*/React.createElement(SignIn, {
       employees: settings.employees || [],
       onSignup: () => setStage('signup'),
@@ -82460,6 +82587,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       station: station,
       rec: authRec,
       onBack: () => setStage('lock'),
+      onSignOut: logout,
       onPick: st => {
         setStation(st);
         enterDesktop();
@@ -82951,6 +83079,41 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), " ", /*#__PURE__*/React.createElement("span", {
       className: "mb-menu-lbl"
     }, "My account")), /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row danger",
+      onClick: () => {
+        setAcctMenu(false);
+        logout();
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "logout",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Sign out")), /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), can('canCloseDay') && /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      onClick: () => {
+        openApp('till');
+        setAcctMenu(false);
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "coins",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Close out the day")), /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      onClick: () => {
+        setAcctMenu(false);
+        setDeskLocked(true);
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "lock",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Lock desk")), /*#__PURE__*/React.createElement("button", {
       className: "mb-menu-row danger",
       onClick: () => {
         setAcctMenu(false);
@@ -83591,7 +83754,49 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 22
     })), /*#__PURE__*/React.createElement("span", {
       className: "phone-more-name"
-    }, a.label))))), /*#__PURE__*/React.createElement("div", {
+    }, a.label))), can('canCloseDay') && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "phone-more-row",
+      onClick: () => {
+        setPhoneMore(false);
+        openApp('till');
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-ico"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "coins",
+      s: 22
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-name"
+    }, "Close out the day")), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "phone-more-row",
+      onClick: () => {
+        setPhoneMore(false);
+        setDeskLocked(true);
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-ico"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "lock",
+      s: 22
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-name"
+    }, "Lock desk")), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "phone-more-row phone-more-signout",
+      onClick: () => {
+        setPhoneMore(false);
+        logout();
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-ico"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "logout",
+      s: 22
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-name"
+    }, "Sign out")))), /*#__PURE__*/React.createElement("div", {
       id: "phone-dock"
     }, /*#__PURE__*/React.createElement("nav", {
       id: "phonebar",
