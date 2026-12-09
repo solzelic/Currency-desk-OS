@@ -439,14 +439,11 @@
     const markTouched = (k) => setTouched(t => (t[k] ? t : { ...t, [k]: true }));
     const openBorder = (k, filled) => (!phoneSheet || touched[k]) && !filled ? CD.flag : CD.line;
     const rateShown = (from, to, amount, payout) => dealRateLine(from, to, amount, payout);
-  /* The board prints four decimal places. The input shows that face.
-     A hand-typed rate is stored as typed. */
+  /* The face lives in os-src/board-rate-face.js. Four decimals for a
+     normal rate, and more places when that would hide significant
+     figures. A hand-typed rate is stored as typed. */
   function boardRateFace(text) {
-    const raw = String(text == null ? '' : text).trim();
-    if (!raw || raw === 'Rate unavailable') return raw;
-    const n = Number(raw);
-    if (!Number.isFinite(n)) return raw;
-    return n.toFixed(4);
+    return window.CDOS.boardRateFace(text);
   }
     const selectedChip = useRef(null);
     useEffect(() => {

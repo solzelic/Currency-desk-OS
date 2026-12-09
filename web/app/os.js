@@ -36193,6 +36193,33 @@ tr.void td{opacity:.5;text-decoration:line-through;}
   });
 })();
 
+/* ---- os-src/board-rate-face.js ---- */
+/* The board field shows the published rate. Four decimal places is
+   enough for a normal rate such as 0.7208. A smaller rate, such as
+   IDR at 0.0000857, needs more places so four significant figures
+   survive. The stored rate is not changed. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module && module.exports) module.exports = api;
+  if (root) {
+    var cdos = root.CDOS || (root.CDOS = {});
+    cdos.boardRateFace = api.boardRateFace;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  function boardRateFace(text) {
+    var raw = String(text == null ? "" : text).trim();
+    if (!raw || raw === "Rate unavailable") return raw;
+    var n = Number(raw);
+    if (!isFinite(n)) return raw;
+    if (n === 0) return (0).toFixed(4);
+    var exp = Math.floor(Math.log10(Math.abs(n)));
+    var decimals = Math.max(4, 3 - exp);
+    return n.toFixed(decimals);
+  }
+  return { boardRateFace: boardRateFace };
+});
+
+
 /* ---- os-src/cdos-txmodal.jsx ---- */
 /* ============================================================
    CurrencyDesk OS — New Transaction (guided, type-aware)
@@ -37567,14 +37594,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     });
     const openBorder = (k, filled) => (!phoneSheet || touched[k]) && !filled ? CD.flag : CD.line;
     const rateShown = (from, to, amount, payout) => dealRateLine(from, to, amount, payout);
-    /* The board prints four decimal places. The input shows that face.
-       A hand-typed rate is stored as typed. */
+    /* The face lives in os-src/board-rate-face.js. Four decimals for a
+       normal rate, and more places when that would hide significant
+       figures. A hand-typed rate is stored as typed. */
     function boardRateFace(text) {
-      const raw = String(text == null ? '' : text).trim();
-      if (!raw || raw === 'Rate unavailable') return raw;
-      const n = Number(raw);
-      if (!Number.isFinite(n)) return raw;
-      return n.toFixed(4);
+      return window.CDOS.boardRateFace(text);
     }
     const selectedChip = useRef(null);
     useEffect(() => {

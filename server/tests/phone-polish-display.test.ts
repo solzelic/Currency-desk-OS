@@ -13,7 +13,8 @@ describe("phone polish display", () => {
   it("shows the board rate at four places and keeps the server rate until a hand edit", () => {
     const tx = src("../../os-src/cdos-txmodal.jsx");
     expect(tx).toContain("function boardRateFace");
-    expect(tx).toContain("return n.toFixed(4)");
+    expect(tx).toContain("return window.CDOS.boardRateFace(text)");
+    expect(src("../../os-src/board-rate-face.js")).toContain("Math.max(4, 3 - exp)");
     expect(tx).toContain("if (!override && next === boardRateFace(heldRateText || serverRateText)) return");
     expect(tx).toContain("const sentRate = typedRate || heldRateText");
   });
