@@ -38610,7 +38610,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
 
     /* ---------------- render ---------------- */
     return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-      className: "cd-tx-overlay fixed inset-0 flex items-center justify-center p-4",
+      className: 'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (present ? ' is-quoting' : ''),
       style: {
         background: 'var(--cd-scrim)',
         zIndex: addFlow || quickChk || recordId ? 8000 : 9200
@@ -77073,11 +77073,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const path = String(window.location.pathname || '').replace(/\/+$/, '').toLowerCase();
       return {
         signup: path === '/signup' || q.get('signup') !== null || String(window.location.hash || '').toLowerCase() === '#signup',
+        login: path === '/login',
         plan: ['basic', 'pro', 'premium'].indexOf(plan) >= 0 ? plan : null
       };
     } catch (e) {
       return {
         signup: false,
+        login: false,
         plan: null
       };
     }
@@ -78810,6 +78812,40 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
      expands its open tills — the employee's default till (the one they're
      posted to) is pre-selected. Single-destination cases never reach this
      screen at all (routeAfterAuth skips it). */
+  /* /login with a live session. Continue uses the same route a fresh
+     sign-in uses. Sign out is the desk's own logout. */
+  function SessionHold({
+    rec,
+    onContinue,
+    onSignOut
+  }) {
+    const who = rec && (rec.name || rec.code) || 'Signed in';
+    return /*#__PURE__*/React.createElement("div", {
+      id: "lock"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "lock-card",
+      "data-session-hold": "1"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "lock-mark"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "yk"
+    }, "CurrencyDesk"), /*#__PURE__*/React.createElement("span", {
+      className: "sub"
+    }, "Already signed in")), /*#__PURE__*/React.createElement("h1", null, who), /*#__PURE__*/React.createElement("div", {
+      className: "station"
+    }, rec && rec.role ? rec.role : 'This browser still has a session'), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "go",
+      style: {
+        width: '100%'
+      },
+      onClick: onContinue
+    }, "Continue"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "lock-back",
+      onClick: onSignOut
+    }, "Sign out")));
+  }
   function StationPicker({
     branches,
     station,
@@ -81245,6 +81281,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setStage('signup-welcome');
             return;
           }
+          /* Opening /login must not walk straight back into the desk.
+             The person sees who the session is, then continues or signs out. */
+          if (ENTRY.login) {
+            applyRole(rec);
+            setStage('held');
+            return;
+          }
           routeAfterAuth(rec);
         }).catch(() => {});
       };
@@ -82254,7 +82297,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
          60ms after sign-in and covered it. */
       openApp(planAllows('ledger') ? 'ledger' : 'rates');
     }
-    function logout() {
+    async function logout() {
+      /* The server already revokes the cookie. The desk only has to ask.
+         Local cleanup still runs if the network call fails, so the screen
+         does not stay on a desk the server has already dropped. */
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'same-origin'
+        });
+      } catch (e) {}
       setStagingOn(false);
       try {
         sessionStorage.removeItem(AUTH_KEY);
@@ -82288,6 +82340,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       if (activePlan === 'pro') return id !== 'assistant';
       return id === 'rates' || id === 'telegraph'; // basic — rate board + Texts
     };
+    if (stage === 'held') return /*#__PURE__*/React.createElement(SessionHold, {
+      rec: authRec,
+      onContinue: () => routeAfterAuth(authRec),
+      onSignOut: logout
+    });
     if (stage === 'lock') return /*#__PURE__*/React.createElement(SignIn, {
       employees: settings.employees || [],
       onSignup: () => setStage('signup'),
@@ -82898,6 +82955,41 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), " ", /*#__PURE__*/React.createElement("span", {
       className: "mb-menu-lbl"
     }, "Account settings")), /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), can('canCloseDay') && /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      onClick: () => {
+        openApp('till');
+        setAcctMenu(false);
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "coins",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Close out the day")), /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      onClick: () => {
+        setAcctMenu(false);
+        setDeskLocked(true);
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "lock",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Lock desk")), /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row danger",
+      onClick: () => {
+        setAcctMenu(false);
+        logout();
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "logout",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Sign out")), /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-div"
     }), /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-cap"
@@ -83527,7 +83619,35 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 22
     })), /*#__PURE__*/React.createElement("span", {
       className: "phone-more-name"
-    }, a.label))), /*#__PURE__*/React.createElement("button", {
+    }, a.label))), can('canCloseDay') && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "phone-more-row",
+      onClick: () => {
+        setPhoneMore(false);
+        openApp('till');
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-ico"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "coins",
+      s: 22
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-name"
+    }, "Close out the day")), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "phone-more-row",
+      onClick: () => {
+        setPhoneMore(false);
+        setDeskLocked(true);
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-ico"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "lock",
+      s: 22
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-name"
+    }, "Lock desk")), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "phone-more-row phone-more-signout",
       onClick: () => {

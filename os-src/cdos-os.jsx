@@ -45,10 +45,11 @@
       return {
         signup: path === '/signup' || q.get('signup') !== null ||
                 String(window.location.hash || '').toLowerCase() === '#signup',
+        login: path === '/login',
         plan: ['basic', 'pro', 'premium'].indexOf(plan) >= 0 ? plan : null,
       };
     } catch (e) {
-      return { signup: false, plan: null };
+      return { signup: false, login: false, plan: null };
     }
   })();
 
@@ -641,6 +642,19 @@
      expands its open tills — the employee's default till (the one they're
      posted to) is pre-selected. Single-destination cases never reach this
      screen at all (routeAfterAuth skips it). */
+  /* /login with a live session. Continue uses the same route a fresh
+     sign-in uses. Sign out is the desk's own logout. */
+  function SessionHold({ rec, onContinue, onSignOut }) {
+    const who = (rec && (rec.name || rec.code)) || 'Signed in';
+    return (<div id="lock"><div className="lock-card" data-session-hold="1">
+      <div className="lock-mark"><span className="yk">CurrencyDesk</span><span className="sub">Already signed in</span></div>
+      <h1>{who}</h1>
+      <div className="station">{rec && rec.role ? rec.role : 'This browser still has a session'}</div>
+      <button type="button" className="go" style={{ width: '100%' }} onClick={onContinue}>Continue</button>
+      <button type="button" className="lock-back" onClick={onSignOut}>Sign out</button>
+    </div></div>);
+  }
+
   function StationPicker({ branches, station, rec, onBack, onPick, onSignOut }) {
     const isOwner = !rec || rec.role === 'Owner' || rec.branches === '*';
     const allowedIds = isOwner ? branches.map(b => b.id) : (Array.isArray(rec.branches) ? rec.branches : []);
@@ -1983,6 +1997,9 @@
             await hydrateTenant();
             const welcome = window.CDOS.signupHomeFromSession && await window.CDOS.signupHomeFromSession(u);
             if (welcome) { signupHomeRef.current = welcome; applyRole(rec); setWins([]); setStage('signup-welcome'); return; }
+            /* Opening /login must not walk straight back into the desk.
+               The person sees who the session is, then continues or signs out. */
+            if (ENTRY.login) { applyRole(rec); setStage('held'); return; }
             routeAfterAuth(rec);
           })
           .catch(() => {});
@@ -2546,7 +2563,13 @@
          60ms after sign-in and covered it. */
       openApp(planAllows('ledger') ? 'ledger' : 'rates');
     }
-    function logout() {
+    async function logout() {
+      /* The server already revokes the cookie. The desk only has to ask.
+         Local cleanup still runs if the network call fails, so the screen
+         does not stay on a desk the server has already dropped. */
+      try {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      } catch (e) {}
       setStagingOn(false);
       try { sessionStorage.removeItem(AUTH_KEY); } catch (e) {}
       try { window.CDOS_PERSIST.end(); } catch (e) {}
@@ -2568,6 +2591,7 @@
       return id === 'rates' || id === 'telegraph'; // basic — rate board + Texts
     };
 
+    if (stage === 'held') return <SessionHold rec={authRec} onContinue={() => routeAfterAuth(authRec)} onSignOut={logout} />;
     if (stage === 'lock') return <SignIn
       employees={settings.employees || []}
       onSignup={() => setStage('signup')}
@@ -2725,6 +2749,10 @@
             </div>
             <button className="mb-menu-row" onClick={() => { openSettingsTab('account'); setAcctMenu(false); }}><Ic n="id" s={16} /> <span className="mb-menu-lbl">View profile</span></button>
             {canSettings && <button className="mb-menu-row" onClick={() => { openApp('settings'); setAcctMenu(false); }}><Ic n="gear" s={16} /> <span className="mb-menu-lbl">Account settings</span></button>}
+            <div className="mb-menu-div"></div>
+            {can('canCloseDay') && <button className="mb-menu-row" onClick={() => { openApp('till'); setAcctMenu(false); }}><Ic n="coins" s={16} /> <span className="mb-menu-lbl">Close out the day</span></button>}
+            <button className="mb-menu-row" onClick={() => { setAcctMenu(false); setDeskLocked(true); }}><Ic n="lock" s={16} /> <span className="mb-menu-lbl">Lock desk</span></button>
+            <button className="mb-menu-row danger" onClick={() => { setAcctMenu(false); logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
             <div className="mb-menu-div"></div>
             <div className="mb-menu-cap">Switch account</div>
             {(settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => (
@@ -2965,6 +2993,14 @@
                 <span className="phone-more-name">{a.label}</span>
               </button>
             ))}
+            {can('canCloseDay') && <button type="button" className="phone-more-row" onClick={() => { setPhoneMore(false); openApp('till'); }}>
+              <span className="phone-more-ico"><Ic n="coins" s={22} /></span>
+              <span className="phone-more-name">Close out the day</span>
+            </button>}
+            <button type="button" className="phone-more-row" onClick={() => { setPhoneMore(false); setDeskLocked(true); }}>
+              <span className="phone-more-ico"><Ic n="lock" s={22} /></span>
+              <span className="phone-more-name">Lock desk</span>
+            </button>
             <button type="button" className="phone-more-row phone-more-signout" onClick={() => { setPhoneMore(false); logout(); }}>
               <span className="phone-more-ico"><Ic n="logout" s={22} /></span>
               <span className="phone-more-name">Sign out</span>
