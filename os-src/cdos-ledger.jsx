@@ -1914,10 +1914,10 @@ tr.void td{opacity:.5;text-decoration:line-through;}
           <button key={x.id} type="button" className="ledger-card" onClick={() => setDetailId(x.id)}>
             <span className="ledger-card-ref">{x.ref}</span>
             <span className="ledger-card-when">{when.day} {when.time}</span>
-            <span className="ledger-card-who">{x.customer || '—'}</span>
+            <span className="ledger-card-who">{x.customer || fmtHome(null)}</span>
             <span className="ledger-card-type">{x.type}{isVoid ? ' · Void' : ''}</span>
             <span className="ledger-card-amt">{num(x.inAmt)} {x.inCcy}</span>
-            <span className="ledger-card-out">{x.outAmt === '' ? '—' : num(x.outAmt) + ' ' + x.outCcy}</span>
+            <span className="ledger-card-out">{x.outAmt === '' ? fmtHome(null) : num(x.outAmt) + ' ' + x.outCcy}</span>
           </button>
         ); })}
         {filtered.length === 0 && <div className="ledger-card-empty">No records match</div>}

@@ -2749,7 +2749,6 @@
             </div>
             <button className="mb-menu-row" onClick={() => { openSettingsTab('account'); setAcctMenu(false); }}><Ic n="id" s={16} /> <span className="mb-menu-lbl">View profile</span></button>
             {canSettings && <button className="mb-menu-row" onClick={() => { openSettingsTab('account'); setAcctMenu(false); }}><Ic n="gear" s={16} /> <span className="mb-menu-lbl">My account</span></button>}
-            <button className="mb-menu-row danger" onClick={() => { setAcctMenu(false); logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
             <div className="mb-menu-div"></div>
             {can('canCloseDay') && <button className="mb-menu-row" onClick={() => { openApp('till'); setAcctMenu(false); }}><Ic n="coins" s={16} /> <span className="mb-menu-lbl">Close out the day</span></button>}
             <button className="mb-menu-row" onClick={() => { setAcctMenu(false); setDeskLocked(true); }}><Ic n="lock" s={16} /> <span className="mb-menu-lbl">Lock desk</span></button>

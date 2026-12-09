@@ -260,10 +260,13 @@
   }
   function deskPerson(value) {
     const raw = String(value || '').trim();
-    if (!raw) return '—';
+    if (!raw) return String.fromCharCode(8212);
     const local = raw.indexOf(':') >= 0 ? raw.slice(raw.lastIndexOf(':') + 1) : raw;
-    if (/^[a-z0-9]+(?:\.[a-z0-9]+)+$/i.test(local)) {
-      return local.split('.').map(part => part ? part.charAt(0).toUpperCase() + part.slice(1) : '').join(' ');
+    const parts = local.split('.');
+    if (parts.length >= 2 && parts.every(part => /^[a-z0-9]+$/i.test(part))) {
+      const rest = parts.slice(1).map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+      if (parts[0].length === 1) return parts[0].toUpperCase() + '. ' + rest;
+      return parts[0].charAt(0).toUpperCase() + parts[0].slice(1) + ' ' + rest;
     }
     return local;
   }

@@ -3651,8 +3651,10 @@ body[data-id-check="open"] .cd-tx-types button:not(.is-on) span {
 
 .cd-quote-face { position: fixed; inset: 0; bottom: 0 !important; z-index: 100000; display: flex; flex-direction: column; box-sizing: border-box; background: var(--cd-ink, #1c1917); color: var(--cd-on-ink, #fff); }
 /* The post bar is fixed to the phone. While the customer quote is up it
-   sat on Back to desk. Hide that bar for the quote only. */
-.cd-tx-overlay.is-quoting .cd-tx-actions { display: none !important; }
+   sat on Back to desk. Hide that bar for the quote only. The same bar
+   covers Save and return while Record the ID is open. */
+.cd-tx-overlay.is-quoting .cd-tx-actions,
+.cd-tx-overlay.is-recording .cd-tx-actions { display: none !important; }
 .cd-quote-head, .cd-quote-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 24px 40px; }
 .cd-quote-head { border-bottom: 1px solid var(--cd-on-ink-faint); }
 .cd-quote-foot { border-top: 1px solid var(--cd-on-ink-faint); background: var(--cd-ink-strong); }
@@ -3772,7 +3774,8 @@ body:has(#cdos-staging-banner) #lock { overflow: auto; }
 }
 @keyframes cd-ledger-spin { to { transform: rotate(360deg); } }
 /* The customer quote fills the phone. The post bar stays off that
-   screen so it cannot sit on Back to desk. */
+   screen so it cannot sit on Back to desk. The same bar stays off
+   while Record the ID is open, so Save and return can be tapped. */
 @media (max-width: 599px) {
   .cd-quote-face.fixed.inset-0 {
     position: fixed !important;
@@ -3782,7 +3785,8 @@ body:has(#cdos-staging-banner) #lock { overflow: auto; }
     left: 0 !important;
     z-index: 100000;
   }
-  .cd-tx-overlay.is-quoting .cd-tx-actions { display: none !important; }
+  .cd-tx-overlay.is-quoting .cd-tx-actions,
+  .cd-tx-overlay.is-recording .cd-tx-actions { display: none !important; }
 }
 /* Phone walk. Display only: close controls, tab strips, and lists
    that were wider than a 390px screen. */

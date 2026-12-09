@@ -44,7 +44,8 @@ describe("phone polish display", () => {
     expect(tx).toContain("is-quoting");
     expect(tx).toContain("onDone(row.id, posted.transactionRef || row.ref)");
     const css = src("../../os-src/york-os.css");
-    expect(css).toContain(".cd-tx-overlay.is-quoting .cd-tx-actions { display: none !important; }");
+    expect(css).toContain(".cd-tx-overlay.is-quoting .cd-tx-actions,");
+    expect(css).toContain(".cd-tx-overlay.is-recording .cd-tx-actions { display: none !important; }");
   });
 
   it("stacks settings and lets wide tables scroll on a phone", () => {

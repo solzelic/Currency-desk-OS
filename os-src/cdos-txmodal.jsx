@@ -1172,7 +1172,7 @@
 
     /* ---------------- render ---------------- */
     return ReactDOM.createPortal((
-      <div className={'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (present && presentQ ? ' is-quoting' : '')} style={{ background: 'var(--cd-scrim)', zIndex: (addFlow || quickChk || recordId) ? 10100 : 11000 }} onMouseDown={(addFlow || quickChk || recordId) ? undefined : requestClose}>
+      <div className={'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (present && presentQ ? ' is-quoting' : '') + (recordId ? ' is-recording' : '')} style={{ background: 'var(--cd-scrim)', zIndex: (addFlow || quickChk || recordId) ? 10100 : 11000 }} onMouseDown={(addFlow || quickChk || recordId) ? undefined : requestClose}>
         <div ref={sheetRef} onMouseDown={e => e.stopPropagation()} className="cd-tx w-full flex flex-col" style={{ maxWidth: 940, maxHeight: 'calc(100vh - 32px)', background: CD.paper, border: `1px solid ${CD.ink}`, borderRadius: 16, boxShadow: '0 24px 70px var(--cd-scrim)', overflow: 'hidden' }}>
           {/* header */}
           <div className="cd-tx-head flex-none flex items-center justify-between px-5 py-3.5" style={{ position: 'sticky', top: 0, zIndex: 6, borderBottom: `1px solid ${CD.line}`, background: 'var(--cd-panel)' }}>

@@ -5372,10 +5372,13 @@ if (typeof window !== "undefined") {
   }
   function deskPerson(value) {
     const raw = String(value || '').trim();
-    if (!raw) return '—';
+    if (!raw) return String.fromCharCode(8212);
     const local = raw.indexOf(':') >= 0 ? raw.slice(raw.lastIndexOf(':') + 1) : raw;
-    if (/^[a-z0-9]+(?:\.[a-z0-9]+)+$/i.test(local)) {
-      return local.split('.').map(part => part ? part.charAt(0).toUpperCase() + part.slice(1) : '').join(' ');
+    const parts = local.split('.');
+    if (parts.length >= 2 && parts.every(part => /^[a-z0-9]+$/i.test(part))) {
+      const rest = parts.slice(1).map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+      if (parts[0].length === 1) return parts[0].toUpperCase() + '. ' + rest;
+      return parts[0].charAt(0).toUpperCase() + parts[0].slice(1) + ' ' + rest;
     }
     return local;
   }
@@ -29756,7 +29759,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       className: "cd-tx-record fixed inset-0 flex items-center justify-center p-4",
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: 9400
+        zIndex: 12000
       },
       onMouseDown: onClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -35751,13 +35754,13 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         className: "ledger-card-when"
       }, when.day, " ", when.time), /*#__PURE__*/React.createElement("span", {
         className: "ledger-card-who"
-      }, x.customer || '—'), /*#__PURE__*/React.createElement("span", {
+      }, x.customer || fmtHome(null)), /*#__PURE__*/React.createElement("span", {
         className: "ledger-card-type"
       }, x.type, isVoid ? ' · Void' : ''), /*#__PURE__*/React.createElement("span", {
         className: "ledger-card-amt"
       }, num(x.inAmt), " ", x.inCcy), /*#__PURE__*/React.createElement("span", {
         className: "ledger-card-out"
-      }, x.outAmt === '' ? '—' : num(x.outAmt) + ' ' + x.outCcy));
+      }, x.outAmt === '' ? fmtHome(null) : num(x.outAmt) + ' ' + x.outCcy));
     }), filtered.length === 0 && /*#__PURE__*/React.createElement("div", {
       className: "ledger-card-empty"
     }, "No records match")), /*#__PURE__*/React.createElement("div", {
@@ -38701,7 +38704,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
 
     /* ---------------- render ---------------- */
     return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-      className: 'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (present && presentQ ? ' is-quoting' : ''),
+      className: 'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (present && presentQ ? ' is-quoting' : '') + (recordId ? ' is-recording' : ''),
       style: {
         background: 'var(--cd-scrim)',
         zIndex: addFlow || quickChk || recordId ? 10100 : 11000
@@ -83078,18 +83081,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 16
     }), " ", /*#__PURE__*/React.createElement("span", {
       className: "mb-menu-lbl"
-    }, "My account")), /*#__PURE__*/React.createElement("button", {
-      className: "mb-menu-row danger",
-      onClick: () => {
-        setAcctMenu(false);
-        logout();
-      }
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "logout",
-      s: 16
-    }), " ", /*#__PURE__*/React.createElement("span", {
-      className: "mb-menu-lbl"
-    }, "Sign out")), /*#__PURE__*/React.createElement("div", {
+    }, "My account")), /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-div"
     }), can('canCloseDay') && /*#__PURE__*/React.createElement("button", {
       className: "mb-menu-row",
