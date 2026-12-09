@@ -187,7 +187,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 .cd-si .hold{margin-top:14px;font-size:14px;color:var(--flag,#8A5A0E)}
 .cd-si .cancel-row{margin-top:16px}
 .cd-si .linkish{color:var(--ink);font-weight:600;font-size:14px;background:none;border:0;border-bottom:1px solid var(--hair);padding:0 0 2px;cursor:pointer}
-.cd-si.is-phone{height:844px;min-height:844px;overflow:hidden}
+.cd-si.is-phone{height:auto;min-height:100vh;overflow:auto}
 .cd-si.is-phone .left{position:relative;left:auto;top:auto;width:auto;padding:12px 0 0}
 .cd-si.is-phone h1.display{font-size:56px;line-height:.9;margin-top:8px}
 .cd-si.is-phone h1.display .dot{width:12px;height:12px;margin-left:6px}
@@ -282,8 +282,9 @@ html[data-cdtheme="dark"] .cd-set.is-live{background:transparent}
 .cd-set .spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;flex:none;animation:cdSpin .7s linear infinite}
 @keyframes cdSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){.cd-set .spin{animation:none}}
-.cd-si .staging{position:absolute;left:64px;bottom:64px;display:grid;gap:8px;width:280px}
-.cd-si.is-phone .staging{position:relative;left:auto;bottom:auto;width:auto;margin:12px 0 24px}
+.cd-si .staging{position:absolute;left:64px;bottom:64px;display:grid;gap:8px;width:280px;z-index:3}
+.cd-si .staging-label{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--mute,#6E675E)}
+.cd-si.is-phone .staging{position:relative;left:auto;bottom:auto;width:auto;margin:8px 0 16px}
 `;
   function DeskMark({
     h = 44
@@ -1385,7 +1386,27 @@ html[data-cdtheme="dark"] .cd-set.is-live{background:transparent}
       className: "nh-prefix"
     }, "New here? "), /*#__PURE__*/React.createElement("b", null, "Create your desk", /*#__PURE__*/React.createElement("span", {
       className: "arr"
-    }, "\u2192")))), /*#__PURE__*/React.createElement("section", {
+    }, "\u2192")))), quick && !preview ? /*#__PURE__*/React.createElement("div", {
+      className: "staging"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "staging-label"
+    }, "Staging only"), window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
+      key: b.role,
+      type: "button",
+      className: "btn sec",
+      onClick: () => fetch("/api/staging/enter", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json"
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          role: b.role
+        })
+      }).then(r => r.json()).then(d => {
+        if (d && d.user && props.onComplete) props.onComplete(adopt(d.user), d.user.plan || null, d.user);
+      })
+    }, b.label))) : null, /*#__PURE__*/React.createElement("section", {
       className: "left",
       "data-cd-left": "1"
     }, /*#__PURE__*/React.createElement("div", {
@@ -1407,25 +1428,7 @@ html[data-cdtheme="dark"] .cd-set.is-live{background:transparent}
       className: "footline"
     }, /*#__PURE__*/React.createElement("span", {
       className: "line"
-    }, "Every exchange, on the record.")), quick && !preview ? /*#__PURE__*/React.createElement("div", {
-      className: "staging"
-    }, window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
-      key: b.role,
-      type: "button",
-      className: "btn sec",
-      onClick: () => fetch("/api/staging/enter", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json"
-        },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          role: b.role
-        })
-      }).then(r => r.json()).then(d => {
-        if (d && d.user && props.onComplete) props.onComplete(adopt(d.user), d.user.plan || null, d.user);
-      })
-    }, b.label))) : null);
+    }, "Every exchange, on the record.")));
   }
   function SignInMethods(props) {
     return /*#__PURE__*/React.createElement(SignInScreen, _extends({}, props, {

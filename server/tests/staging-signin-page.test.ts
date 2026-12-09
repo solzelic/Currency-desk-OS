@@ -24,7 +24,14 @@ describe("login page render", () => {
     expect(on).not.toMatch(/\u2014|\u2013/);
     const page = readFileSync(new URL("../../os-src/cdos-signin.jsx", import.meta.url), "utf8");
     expect(page).toContain("stagingEnterButtons(true)");
+    expect(page).toContain("Staging only");
     expect(page).toContain("quick ?");
+    const shell = readFileSync(new URL("../../os-src/cdos-os.jsx", import.meta.url), "utf8");
+    expect(shell).toContain("Not you? Sign out");
+    expect(shell).toContain("phone-more-signout");
+    const css = readFileSync(new URL("../../os-src/york-os.css", import.meta.url), "utf8");
+    expect(css).toContain("client-file-overlay");
+    expect(css).toContain(".ledger-cards");
     expect(page.includes("height: 44, minHeight: 44") && page.includes("border: '1px solid var(--si-mute)'") && page.includes("cdos-staging-door") && readFileSync(new URL("../../os-src/cdos-os.jsx", import.meta.url), "utf8").includes("stagingDoor") && readFileSync(new URL("../../os-src/york-os.css", import.meta.url), "utf8").includes("font: 600 12px") && readFileSync(new URL("../../os-src/york-os.css", import.meta.url), "utf8").includes("body:has(#cdos-staging-banner) #lock")).toBe(true);
   });
 });

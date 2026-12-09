@@ -1883,8 +1883,23 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         </div>
       </div>
 
-      {/* table */}
-      <div className="px-4 pb-6"><div className="overflow-hidden" style={{ border: `1px solid ${CD.line}`, borderRadius: 10 }}>
+      {/* table on a desk, cards on a phone. The wide columns used to
+          push the page sideways. */}
+      <div className="ledger-book px-4 pb-6">
+      <div className="ledger-cards">
+        {filtered.map(x => { const isVoid = x.status === 'void'; const when = whenOf(x, settings); return (
+          <button key={x.id} type="button" className="ledger-card" onClick={() => setDetailId(x.id)}>
+            <span className="ledger-card-ref">{x.ref}</span>
+            <span className="ledger-card-when">{when.day} {when.time}</span>
+            <span className="ledger-card-who">{x.customer || '—'}</span>
+            <span className="ledger-card-type">{x.type}{isVoid ? ' · Void' : ''}</span>
+            <span className="ledger-card-amt">{num(x.inAmt)} {x.inCcy}</span>
+            <span className="ledger-card-out">{x.outAmt === '' ? '—' : num(x.outAmt) + ' ' + x.outCcy}</span>
+          </button>
+        ); })}
+        {filtered.length === 0 && <div className="ledger-card-empty">No records match</div>}
+      </div>
+      <div className="ledger-table overflow-hidden" style={{ border: `1px solid ${CD.line}`, borderRadius: 10 }}>
         <table className="w-full border-collapse text-sm" style={{ background: CD.panel }}>
           <thead><tr style={{ background: 'var(--cd-chip)', color: CD.mute }} className="text-left text-[11px] uppercase tracking-wide">{COLS.map(([h, key], i) => (
             <th key={i} onClick={() => key && toggleSort(key)} className="px-3 py-2.5 font-medium select-none" style={{ borderBottom: `1px solid ${CD.line}`, cursor: key ? 'pointer' : 'default', whiteSpace: 'nowrap' }}>

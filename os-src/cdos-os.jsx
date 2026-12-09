@@ -641,7 +641,7 @@
      expands its open tills — the employee's default till (the one they're
      posted to) is pre-selected. Single-destination cases never reach this
      screen at all (routeAfterAuth skips it). */
-  function StationPicker({ branches, station, rec, onBack, onPick }) {
+  function StationPicker({ branches, station, rec, onBack, onPick, onSignOut }) {
     const isOwner = !rec || rec.role === 'Owner' || rec.branches === '*';
     const allowedIds = isOwner ? branches.map(b => b.id) : (Array.isArray(rec.branches) ? rec.branches : []);
     const list = branches.filter(b => allowedIds.includes(b.id));
@@ -694,6 +694,7 @@
         })}
       </div>
       <button className="go" disabled={!effTill} style={{ width: '100%', opacity: effTill ? 1 : 0.4, cursor: effTill ? 'pointer' : 'not-allowed' }} onClick={confirm}>Open workspace</button>
+      <button type="button" className="lock-back" data-sign-out="station" onClick={onSignOut || onBack}>Not you? Sign out</button>
       <button className="lock-back" onClick={onBack}><Ic n="arrowleft" s={13} c="currentColor" /> Back</button>
     </div></div>);
   }
@@ -2601,7 +2602,7 @@
     }} />;
     if (stage === 'setpass') return <SetPassword staffId={user} current={pwTemp && pwTemp.current} onDone={async () => { setPwTemp(null); markPersistRole(authRec && authRec.role); await hydrateTenant(); routeAfterAuth(authRec); }} onBack={() => { setPwTemp(null); setStage('lock'); }} />;
     if (stage === 'noassign') { const mgr = (settings.employees || []).find(e => e.role === 'Manager' && e.active !== false) || (settings.employees || []).find(e => e.role === 'Owner'); return <NoAssign rec={authRec} manager={mgr && mgr.name} onBack={() => setStage('lock')} />; }
-    if (stage === 'station') return <StationPicker branches={branches} station={station} rec={authRec} onBack={() => setStage('lock')} onPick={(st) => { setStation(st); enterDesktop(); }} />;
+    if (stage === 'station') return <StationPicker branches={branches} station={station} rec={authRec} onBack={() => setStage('lock')} onSignOut={logout} onPick={(st) => { setStation(st); enterDesktop(); }} />;
 
     const topWin = wins.filter(w => !w.min).sort((a, b) => b.z - a.z)[0];
     const activeId = topWin ? topWin.id : null;
@@ -2964,6 +2965,10 @@
                 <span className="phone-more-name">{a.label}</span>
               </button>
             ))}
+            <button type="button" className="phone-more-row phone-more-signout" onClick={() => { setPhoneMore(false); logout(); }}>
+              <span className="phone-more-ico"><Ic n="logout" s={22} /></span>
+              <span className="phone-more-name">Sign out</span>
+            </button>
           </div>
         )}
       </div>
