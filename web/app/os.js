@@ -34778,6 +34778,9 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     const [view, setView] = useState('open'); // open (posted) | RPT | STR | ID | void | all
     const [section, setSection] = useState('records'); // records | compliance
     const [modal, setModal] = useState(false);
+    const [ledgerReady, setLedgerReady] = useState(!serverBacked);
+    const [pendingNew, setPendingNew] = useState(false);
+    const [postedNote, setPostedNote] = useState('');
     const [detailId, setDetailId] = useState(null);
     const [breakdown, setBreakdown] = useState(null); // 'volume' | 'fees' | null
     /* The server omits spreadCad when this role cannot read earnings.
@@ -34815,17 +34818,28 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
       }
     };
     useEffect(() => {
-      if (!serverBacked || !window.CDOS.Backend) return;
+      if (!serverBacked || !window.CDOS.Backend) {
+        setLedgerReady(true);
+        return;
+      }
       let active = true;
+      setLedgerReady(false);
       window.CDOS.Backend.loadLedger().then(serverRows => {
         if (active) setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
       }).catch(error => {
         if (active) log && log('Ledger sync failed', error.message || 'Server ledger unavailable');
+      }).finally(() => {
+        if (active) setLedgerReady(true);
       });
       return () => {
         active = false;
       };
     }, [serverBacked]);
+    useEffect(() => {
+      if (!postedNote) return;
+      const timer = setTimeout(() => setPostedNote(''), 4000);
+      return () => clearTimeout(timer);
+    }, [postedNote]);
     const searchWrap = useRef(null);
     useEffect(() => {
       if (!helpOpen) return;
@@ -34914,13 +34928,29 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     }, [focusSignal]);
 
     // day-closed guard: block opening the New-Transaction modal
+    /* The book is still arriving. A tap now is kept and opened when the
+       list is ready, and the button says so instead of looking idle. */
+    const bookPending = serverBacked && !ledgerReady;
     const openNew = () => {
+      if (bookPending) {
+        setPendingNew(true);
+        return;
+      }
       if (dayClosed) {
         onOpenDayClose && onOpenDayClose();
         return;
       }
       setModal(true);
     };
+    useEffect(() => {
+      if (!pendingNew || bookPending) return;
+      setPendingNew(false);
+      if (dayClosed) {
+        onOpenDayClose && onOpenDayClose();
+        return;
+      }
+      setModal(true);
+    }, [pendingNew, bookPending, dayClosed]);
     const flags = useMemo(() => computeFlags(rows, clients, settings), [rows, clients, settings, deskFacts]);
     const detail = detailId != null ? rows.find(r => r.id === detailId) : null;
     // surface a Back control in the window title bar (next to the traffic
@@ -35508,30 +35538,35 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       key: t
     }, t))), /*#__PURE__*/React.createElement("button", {
       onClick: openNew,
-      disabled: dayClosed,
-      title: dayClosed ? 'Day is closed — reopen to post' : 'New transaction',
+      disabled: dayClosed && !bookPending,
+      "aria-busy": bookPending || undefined,
+      "data-testid": "new-transaction",
+      title: dayClosed && !bookPending ? 'Day is closed — reopen to post' : bookPending ? 'The ledger is still loading' : 'New transaction',
       className: "flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
       style: {
-        background: dayClosed ? CD.mute : CD.ink,
+        background: dayClosed && !bookPending ? CD.mute : CD.ink,
         borderRadius: 8,
-        cursor: dayClosed ? 'not-allowed' : 'pointer',
-        opacity: dayClosed ? 0.7 : 1,
+        cursor: dayClosed && !bookPending ? 'not-allowed' : 'pointer',
+        opacity: dayClosed && !bookPending ? 0.7 : 1,
         transition: 'background .16s ease, transform .07s ease'
       },
       onMouseEnter: e => {
-        if (!dayClosed) e.currentTarget.style.background = CD.green;
+        if (!(dayClosed && !bookPending)) e.currentTarget.style.background = CD.green;
       },
       onMouseLeave: e => {
-        if (!dayClosed) e.currentTarget.style.background = CD.ink;
+        if (!(dayClosed && !bookPending)) e.currentTarget.style.background = CD.ink;
       },
       onMouseDown: e => {
-        if (!dayClosed) e.currentTarget.style.transform = 'scale(0.97)';
+        if (!(dayClosed && !bookPending)) e.currentTarget.style.transform = 'scale(0.97)';
       },
       onMouseUp: e => e.currentTarget.style.transform = 'scale(1)'
-    }, /*#__PURE__*/React.createElement(Ic, {
+    }, bookPending ? /*#__PURE__*/React.createElement("span", {
+      className: "cd-ledger-spin",
+      "aria-hidden": "true"
+    }) : /*#__PURE__*/React.createElement(Ic, {
       n: "plus",
       s: 15
-    }), " New transaction"), can('canExport') && /*#__PURE__*/React.createElement("button", {
+    }), " ", bookPending ? pendingNew ? 'Opening…' : 'Loading…' : 'New transaction'), can('canExport') && /*#__PURE__*/React.createElement("button", {
       onClick: genReport,
       title: "Generate a printable report from the current search & filters",
       className: "flex items-center gap-1.5 pl-2.5 pr-3.5 py-2 text-sm font-semibold text-white",
@@ -35894,7 +35929,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "shield",
       s: 12
-    }), " Records are permanent. A posted transaction can't be edited or deleted, only voided with a reason. Every action is written to the audit trail.")))), modal && /*#__PURE__*/React.createElement(Portal, null, React.createElement(window.CDOS && window.CDOS.TxModal || TxModal, {
+    }), " Records are permanent. A posted transaction can't be edited or deleted, only voided with a reason. Every action is written to the audit trail.")))), postedNote && /*#__PURE__*/React.createElement("div", {
+      role: "status",
+      "data-testid": "deal-posted",
+      className: "cd-posted-note"
+    }, "Posted \xB7 ", postedNote), modal && /*#__PURE__*/React.createElement(Portal, null, React.createElement(window.CDOS && window.CDOS.TxModal || TxModal, {
       rows,
       clients,
       setClients,
@@ -35911,10 +35950,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       serverBacked,
       onServerPosted: refreshServerLedger,
       onClose: () => setModal(false),
-      onDone: id => {
+      onDone: (id, ref) => {
         setModal(false);
         setView('open');
         setDetailId(id);
+        if (ref) setPostedNote(String(ref));
       }
     })), detail && /*#__PURE__*/React.createElement(TxDetail, {
       key: detail.id,
@@ -38226,7 +38266,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
             log && log('Ledger refresh failed', refreshError.message || 'The posted transaction will refresh on the next ledger open');
           }
         }
-        onDone && onDone(row.id);
+        onDone && onDone(row.id, posted.transactionRef || row.ref);
       } catch (error) {
         if (error.code === 'QUOTE_EXPIRED' || error.code === 'QUOTE_NOT_ACTIVE') setServerQuote(null);
         if (error.code === 'NEEDS_REVIEW') setServerHeld(true);else setServerError(error.message || 'The transaction was not posted.');
@@ -38581,7 +38621,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
           log && log('Ledger refresh failed', refreshError.message || 'The drawer will refresh on the next ledger open');
         }
       }
-      onDone && onDone(tx.id);
+      onDone && onDone(tx.id, ref);
     };
 
     // present-quote payload (exchange + send)
@@ -38616,7 +38656,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
 
     /* ---------------- render ---------------- */
     return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-      className: "cd-tx-overlay fixed inset-0 flex items-center justify-center p-4",
+      className: 'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (present && presentQ ? ' is-quoting' : ''),
       style: {
         background: 'var(--cd-scrim)',
         zIndex: addFlow || quickChk || recordId ? 10100 : 11000

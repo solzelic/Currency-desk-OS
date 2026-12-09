@@ -33,6 +33,19 @@ describe("phone polish display", () => {
     expect(site).toContain("liftLiveSrc");
   });
 
+  it("confirms a posted deal, waits for the ledger, and keeps the quote bar off Back to desk", () => {
+    const ledger = src("../../os-src/cdos-ledger.jsx");
+    expect(ledger).toContain('data-testid="deal-posted"');
+    expect(ledger).toContain("Posted · {postedNote}");
+    expect(ledger).toContain("Opening…");
+    expect(ledger).toContain("if (bookPending) { setPendingNew(true); return; }");
+    const tx = src("../../os-src/cdos-txmodal.jsx");
+    expect(tx).toContain("is-quoting");
+    expect(tx).toContain("onDone(row.id, posted.transactionRef || row.ref)");
+    const css = src("../../os-src/york-os.css");
+    expect(css).toContain(".cd-tx-overlay.is-quoting .cd-tx-actions { display: none !important; }");
+  });
+
   it("stacks settings and lets wide tables scroll on a phone", () => {
     const css = src("../../os-src/york-os.css");
     expect(css).toContain(".settings-nav { width: 100% !important; max-width: none !important; max-height: none !important;");

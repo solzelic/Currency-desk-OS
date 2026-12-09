@@ -3733,3 +3733,43 @@ body:has(#cdos-staging-banner) #lock { overflow: auto; }
   .add-contact-pair { grid-template-columns: 1fr !important; }
   .cd-tx-kicker { white-space: normal !important; }
 }
+
+/* A deal that landed, said in one line with the reference. */
+.cd-posted-note {
+  position: fixed;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  z-index: 12000;
+  max-width: calc(100vw - 32px);
+  background: #17140f;
+  color: #f7f4ed;
+  border-radius: 999px;
+  padding: 12px 18px;
+  font: 600 15px Archivo, system-ui, sans-serif;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.cd-ledger-spin {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  display: inline-block;
+  box-sizing: border-box;
+  animation: cd-ledger-spin 0.7s linear infinite;
+}
+@keyframes cd-ledger-spin { to { transform: rotate(360deg); } }
+/* The customer quote fills the phone. The post bar stays off that
+   screen so it cannot sit on Back to desk. */
+@media (max-width: 599px) {
+  .cd-quote-face.fixed.inset-0 {
+    position: fixed !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    z-index: 100000;
+  }
+  .cd-tx-overlay.is-quoting .cd-tx-actions { display: none !important; }
+}

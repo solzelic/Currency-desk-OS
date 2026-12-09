@@ -1516,6 +1516,9 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
     const [view, setView] = useState('open');     // open (posted) | RPT | STR | ID | void | all
     const [section, setSection] = useState('records');   // records | compliance
     const [modal, setModal] = useState(false);
+    const [ledgerReady, setLedgerReady] = useState(!serverBacked);
+    const [pendingNew, setPendingNew] = useState(false);
+    const [postedNote, setPostedNote] = useState('');
     const [detailId, setDetailId] = useState(null);
     const [breakdown, setBreakdown] = useState(null);   // 'volume' | 'fees' | null
     /* The server omits spreadCad when this role cannot read earnings.
@@ -1547,13 +1550,20 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
       }
     };
     useEffect(() => {
-      if (!serverBacked || !window.CDOS.Backend) return;
+      if (!serverBacked || !window.CDOS.Backend) { setLedgerReady(true); return; }
       let active = true;
+      setLedgerReady(false);
       window.CDOS.Backend.loadLedger()
         .then(serverRows => { if (active) setRows(current => window.CDOS.Backend.mergeRows(current, serverRows)); })
-        .catch(error => { if (active) log && log('Ledger sync failed', error.message || 'Server ledger unavailable'); });
+        .catch(error => { if (active) log && log('Ledger sync failed', error.message || 'Server ledger unavailable'); })
+        .finally(() => { if (active) setLedgerReady(true); });
       return () => { active = false; };
     }, [serverBacked]);
+    useEffect(() => {
+      if (!postedNote) return;
+      const timer = setTimeout(() => setPostedNote(''), 4000);
+      return () => clearTimeout(timer);
+    }, [postedNote]);
     const searchWrap = useRef(null);
     useEffect(() => { if (!helpOpen) return; const h = (e) => { if (searchWrap.current && !searchWrap.current.contains(e.target)) setHelpOpen(false); }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, [helpOpen]);
     const toggleSort = (key) => setSort(s => s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'date' || key === 'payin' || key === 'payout' || key === 'fee' ? 'desc' : 'asc' });
@@ -1601,7 +1611,20 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
     useEffect(() => { if (focusSignal && focusSignal.n && focusSignal.n !== lastFocus.current) { lastFocus.current = focusSignal.n; setFocusRefs((focusSignal.refs && focusSignal.refs.length) ? focusSignal.refs : null); setFocusLabel(focusSignal.label || ''); } }, [focusSignal]);
 
     // day-closed guard: block opening the New-Transaction modal
-    const openNew = () => { if (dayClosed) { onOpenDayClose && onOpenDayClose(); return; } setModal(true); };
+    /* The book is still arriving. A tap now is kept and opened when the
+       list is ready, and the button says so instead of looking idle. */
+    const bookPending = serverBacked && !ledgerReady;
+    const openNew = () => {
+      if (bookPending) { setPendingNew(true); return; }
+      if (dayClosed) { onOpenDayClose && onOpenDayClose(); return; }
+      setModal(true);
+    };
+    useEffect(() => {
+      if (!pendingNew || bookPending) return;
+      setPendingNew(false);
+      if (dayClosed) { onOpenDayClose && onOpenDayClose(); return; }
+      setModal(true);
+    }, [pendingNew, bookPending, dayClosed]);
 
     const flags = useMemo(() => computeFlags(rows, clients, settings), [rows, clients, settings, deskFacts]);
     const detail = detailId != null ? rows.find(r => r.id === detailId) : null;
@@ -1840,7 +1863,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
           )}
         </div>
         <select value={tf} onChange={e => setTf(e.target.value)} className="px-3 py-2 text-sm outline-none" style={{ background: CD.panel, border: `1px solid ${CD.line}`, borderRadius: 8 }}><option>All</option>{TYPES.map(t => <option key={t}>{t}</option>)}</select>
-        <button onClick={openNew} disabled={dayClosed} title={dayClosed ? 'Day is closed — reopen to post' : 'New transaction'} className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white" style={{ background: dayClosed ? CD.mute : CD.ink, borderRadius: 8, cursor: dayClosed ? 'not-allowed' : 'pointer', opacity: dayClosed ? 0.7 : 1, transition: 'background .16s ease, transform .07s ease' }} onMouseEnter={e => { if (!dayClosed) e.currentTarget.style.background = CD.green; }} onMouseLeave={e => { if (!dayClosed) e.currentTarget.style.background = CD.ink; }} onMouseDown={e => { if (!dayClosed) e.currentTarget.style.transform = 'scale(0.97)'; }} onMouseUp={e => e.currentTarget.style.transform = 'scale(1)'}><Ic n="plus" s={15} /> New transaction</button>
+        <button onClick={openNew} disabled={dayClosed && !bookPending} aria-busy={bookPending || undefined} data-testid="new-transaction" title={dayClosed && !bookPending ? 'Day is closed — reopen to post' : bookPending ? 'The ledger is still loading' : 'New transaction'} className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white" style={{ background: (dayClosed && !bookPending) ? CD.mute : CD.ink, borderRadius: 8, cursor: (dayClosed && !bookPending) ? 'not-allowed' : 'pointer', opacity: (dayClosed && !bookPending) ? 0.7 : 1, transition: 'background .16s ease, transform .07s ease' }} onMouseEnter={e => { if (!(dayClosed && !bookPending)) e.currentTarget.style.background = CD.green; }} onMouseLeave={e => { if (!(dayClosed && !bookPending)) e.currentTarget.style.background = CD.ink; }} onMouseDown={e => { if (!(dayClosed && !bookPending)) e.currentTarget.style.transform = 'scale(0.97)'; }} onMouseUp={e => e.currentTarget.style.transform = 'scale(1)'}>{bookPending ? <span className="cd-ledger-spin" aria-hidden="true" /> : <Ic n="plus" s={15} />} {bookPending ? (pendingNew ? 'Opening…' : 'Loading…') : 'New transaction'}</button>
         {can('canExport') && <button onClick={genReport} title="Generate a printable report from the current search & filters" className="flex items-center gap-1.5 pl-2.5 pr-3.5 py-2 text-sm font-semibold text-white" style={{ background: CD.ink, borderRadius: 8, transition: 'background .16s ease, transform .07s ease' }} onMouseEnter={e => e.currentTarget.style.background = CD.flag} onMouseLeave={e => e.currentTarget.style.background = CD.ink} onMouseDown={e => e.currentTarget.style.transform = 'scale(0.97)'} onMouseUp={e => e.currentTarget.style.transform = 'scale(1)'}>
           <span className="grid place-items-center" style={{ width: 18, height: 18, background: 'var(--cd-on-ink-faint)', borderRadius: 5 }}><Ic n="plus" s={13} c="var(--cd-on-ink)" /></span>
           Generate report
@@ -1925,7 +1948,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       </>)}
       </div>
 
-      {modal && <Portal>{React.createElement((window.CDOS && window.CDOS.TxModal) || TxModal, { rows, clients, setClients, setRows, settings, me, log, prefillClient: client, rateVersion, cheques, setCheques, chequeSchedule, onOpenCheques, serverBacked, onServerPosted: refreshServerLedger, onClose: () => setModal(false), onDone: (id) => { setModal(false); setView('open'); setDetailId(id); } })}</Portal>}
+      {postedNote && <div role="status" data-testid="deal-posted" className="cd-posted-note">Posted · {postedNote}</div>}
+      {modal && <Portal>{React.createElement((window.CDOS && window.CDOS.TxModal) || TxModal, { rows, clients, setClients, setRows, settings, me, log, prefillClient: client, rateVersion, cheques, setCheques, chequeSchedule, onOpenCheques, serverBacked, onServerPosted: refreshServerLedger, onClose: () => setModal(false), onDone: (id, ref) => { setModal(false); setView('open'); setDetailId(id); if (ref) setPostedNote(String(ref)); } })}</Portal>}
       {detail && <TxDetail key={detail.id} {...{ row: detail, flag: flags[detail.id] || {}, settings, me, can, log, setRows, clients, serverBacked }} onServerReversed={refreshServerLedger} onClose={() => setDetailId(null)} onReceipt={openReceipt} onFileLCTR={onFileLCTR} onOpenClient={(n, ref) => { setDetailId(null); openClientProfile ? openClientProfile(n, ref) : (openLedgerForClient && openLedgerForClient(n)); }} />}
       {breakdown && <Portal><BreakdownModal rows={rows.filter(r => inRange(r.date))} client={client} focus={breakdown} earningsHidden={earningsHidden} onClose={() => setBreakdown(null)} /></Portal>}
     </div>);
