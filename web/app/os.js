@@ -1022,7 +1022,7 @@
 
   /* ---- domain constants ---- */
   const TYPES = ['Currency Exchange', 'Remittance — Send', 'Remittance — Receive', 'Cheque Cashing', 'Money Order', 'Bill Payment'];
-  const CCY = ['CAD', 'USD', 'EUR', 'GBP', 'INR', 'PHP', 'CNY', 'MXN', 'AED'];
+  const CCY = ['CAD', 'USD', 'EUR', 'GBP', 'INR', 'IDR', 'PHP', 'CNY', 'MXN', 'AED'];
 
   /* Cash across the counter lives in shared/counter-cash.js, loaded
      before this file. The till summary on the server uses that same
@@ -36416,6 +36416,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     EUR: '🇪🇺',
     GBP: '🇬🇧',
     INR: '🇮🇳',
+    IDR: '🇮🇩',
     PHP: '🇵🇭',
     CNY: '🇨🇳',
     MXN: '🇲🇽',
@@ -36428,6 +36429,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     EUR: 'Euro',
     GBP: 'British Pound',
     INR: 'Indian Rupee',
+    IDR: 'Indonesian Rupiah',
     PHP: 'Philippine Peso',
     CNY: 'Chinese Yuan',
     MXN: 'Mexican Peso',

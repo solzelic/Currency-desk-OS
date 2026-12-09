@@ -199,7 +199,7 @@
 
   /* ---- domain constants ---- */
   const TYPES = ['Currency Exchange', 'Remittance — Send', 'Remittance — Receive', 'Cheque Cashing', 'Money Order', 'Bill Payment'];
-  const CCY = ['CAD', 'USD', 'EUR', 'GBP', 'INR', 'PHP', 'CNY', 'MXN', 'AED'];
+  const CCY = ['CAD', 'USD', 'EUR', 'GBP', 'INR', 'IDR', 'PHP', 'CNY', 'MXN', 'AED'];
 
   /* Cash across the counter lives in shared/counter-cash.js, loaded
      before this file. The till summary on the server uses that same
