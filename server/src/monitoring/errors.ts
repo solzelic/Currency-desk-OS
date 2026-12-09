@@ -20,7 +20,16 @@
    a customer.
 
    The same failure is one row. It is counted, with when it was first and
-   last seen, so a flood is a number and not ten thousand rows. */
+   last seen, so a flood is a number and not ten thousand rows.
+
+   SQLSTATE 57P01 (admin_shutdown) is not one of these. Postgres closed
+   the connection: a Neon compute suspending after idle time, or pooled
+   connections dropped when that database restarts. The query did not
+   fail because of a bug in it. The row is not stored and nobody is
+   emailed. The request still fails for the person who sent it. It is
+   not run again. A write can commit and then lose the connection before
+   the answer comes back, and posting that write a second time can move
+   cash twice. */
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { Db } from "../db/index.js";
@@ -159,11 +168,18 @@ export const SAVE_REST_MS = 30_000;
 let saveRestsUntil = 0;
 
 /* Record one failure. Never throws: the thing that reports failures must
-   not be a new way for a request to fail. */
+   not be a new way for a request to fail.
+
+   Postgres closed this connection on an administrator's instruction.
+   Neon sends 57P01 when a compute suspends or restarts. It is not an
+   application defect, and it is not retried (see the note at the top). */
+export const ADMIN_SHUTDOWN = "57P01";
+
 export async function recordServerError(db: Db, captured: CapturedError, now = Date.now()): Promise<{ fingerprint: string; count: number | null; alerted: boolean }> {
   const group = describe(captured);
   const commit = deployedCommitShort();
   if (captured.error !== undefined && isDatabaseError(captured.error)) noteDatabase(false, now);
+  if (group.sqlState === ADMIN_SHUTDOWN) return { fingerprint: group.fingerprint, count: null, alerted: false };
   let count: number | null = null;
   /* After a save fails, saving is not tried again for half a minute. A
      database that is down should not also be asked to record each of the
