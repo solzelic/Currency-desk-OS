@@ -39,17 +39,28 @@ function sameMinuteDeal(): Deal {
 }
 
 function plantedTime(win: ReturnType<Page["locator"]>) {
-  return win.locator("tr.cd-row", { hasText: PLANTED_REF }).getByText("3:43 pm").first();
+  return win.locator("tr.cd-row, .ledger-card").filter({ hasText: PLANTED_REF, visible: true }).getByText("3:43 pm").first();
 }
 
 async function plant(page: Page, extra: Deal[] = []): Promise<void> {
-  await page.evaluate((book) => {
+  const book = [nightDeal(), ...extra];
+  /* A ledger fetch that started before this write can land afterwards
+     and save an empty book over it. Putting the book back before the
+     next page's scripts run is what makes the reload actually show it. */
+  await page.addInitScript((rows) => {
     const raw = JSON.parse(localStorage.getItem("cdos_settings") || "{}");
     raw.timeFormat = "12h";
     raw.timezone = "America/Toronto";
     localStorage.setItem("cdos_settings", JSON.stringify(raw));
-    localStorage.setItem("cdos_rows_v1", JSON.stringify(book));
-  }, [nightDeal(), ...extra]);
+    localStorage.setItem("cdos_rows_v1", JSON.stringify(rows));
+  }, book);
+  await page.evaluate((rows) => {
+    const raw = JSON.parse(localStorage.getItem("cdos_settings") || "{}");
+    raw.timeFormat = "12h";
+    raw.timezone = "America/Toronto";
+    localStorage.setItem("cdos_settings", JSON.stringify(raw));
+    localStorage.setItem("cdos_rows_v1", JSON.stringify(rows));
+  }, book);
 }
 
 async function shot(page: Page, name: string, width: number): Promise<void> {
@@ -82,8 +93,8 @@ for (const width of WIDTHS) {
     const clock = plantedTime(win);
     await clock.scrollIntoViewIfNeeded();
     await expect(clock).toBeVisible();
-    await expect(win.getByText("2026-06-18").first()).toBeVisible();
-    const rowH = await clock.evaluate((el) => el.closest("tr")?.getBoundingClientRect().height || 0);
+    await expect(win.getByText("2026-06-18").filter({ visible: true }).first()).toBeVisible();
+    const rowH = await clock.evaluate((el) => (el.closest("tr") || el.closest(".ledger-card"))?.getBoundingClientRect().height || 0);
     expect(rowH).toBeGreaterThanOrEqual(44);
     expect((await readContrast(clock)).ratio).toBeGreaterThanOrEqual(4.5);
     await shot(page, "ledger", width);

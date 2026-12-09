@@ -30355,7 +30355,8 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     useState,
     useMemo,
     useRef,
-    useEffect
+    useEffect,
+    useSyncExternalStore
   } = React;
   const {
     CD,
@@ -34752,6 +34753,13 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     beneficiaries
   }) {
     const can = k => me.role === 'Owner' ? true : !!perms.Teller[k];
+    /* One list in the document. A hidden copy of the same date made
+       getByText land on the invisible one. */
+    const phoneList = useSyncExternalStore(onChange => {
+      const query = window.matchMedia('(max-width: 430px)');
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    }, () => window.matchMedia('(max-width: 430px)').matches, () => false);
     /* The desk's own trading day and its own reporting line, both from the
        server. `deskFacts` changes when either arrives, which is what makes
        the flags below re-derive against the real threshold rather than
@@ -35667,7 +35675,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }
     }, "fees")))), /*#__PURE__*/React.createElement("div", {
       className: "ledger-book px-4 pb-6"
-    }, /*#__PURE__*/React.createElement("div", {
+    }, phoneList && /*#__PURE__*/React.createElement("div", {
       className: "ledger-cards"
     }, filtered.map(x => {
       const isVoid = x.status === 'void';
@@ -35692,7 +35700,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }, x.outAmt === '' ? fmtHome(null) : num(x.outAmt) + ' ' + x.outCcy));
     }), filtered.length === 0 && /*#__PURE__*/React.createElement("div", {
       className: "ledger-card-empty"
-    }, "No records match")), /*#__PURE__*/React.createElement("div", {
+    }, "No records match")), !phoneList && /*#__PURE__*/React.createElement("div", {
       className: "ledger-table overflow-hidden",
       style: {
         border: `1px solid ${CD.line}`,
@@ -54200,13 +54208,15 @@ ${(filing.map || []).map(blockHTML).join('')}
         setSendError(err && err.message || "The text was not copied. Try again.");
       }
     };
+    /* The client file is 11000 so it can close over a deal. This sheet
+       opens from that file, so it paints above the file. */
     const shell = (testid, title, body) => /*#__PURE__*/React.createElement(Portal, null, /*#__PURE__*/React.createElement("div", {
       "data-testid": "id-check-flow",
       tabIndex: -1,
       className: "fixed inset-0 flex items-center justify-center overflow-auto p-3 md:p-6",
       style: {
         background: "var(--cd-scrim)",
-        zIndex: 9400
+        zIndex: 12000
       }
     }, /*#__PURE__*/React.createElement("div", {
       className: "id-check-sheet w-full",
@@ -54928,7 +54938,7 @@ ${(filing.map || []).map(blockHTML).join('')}
       className: "fixed inset-0 overflow-auto",
       style: {
         background: "rgba(0,0,0,.45)",
-        zIndex: 9600
+        zIndex: 12100
       },
       onClick: onClose
     }, /*#__PURE__*/React.createElement("div", {

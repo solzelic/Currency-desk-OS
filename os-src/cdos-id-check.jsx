@@ -526,9 +526,11 @@
         setSendError((err && err.message) || "The text was not copied. Try again.");
       }
     };
+    /* The client file is 11000 so it can close over a deal. This sheet
+       opens from that file, so it paints above the file. */
     const shell = (testid, title, body) => (
       <Portal>
-        <div data-testid="id-check-flow" tabIndex={-1} className="fixed inset-0 flex items-center justify-center overflow-auto p-3 md:p-6" style={{ background: "var(--cd-scrim)", zIndex: 9400 }}>
+        <div data-testid="id-check-flow" tabIndex={-1} className="fixed inset-0 flex items-center justify-center overflow-auto p-3 md:p-6" style={{ background: "var(--cd-scrim)", zIndex: 12000 }}>
           <div className="id-check-sheet w-full" style={{ maxWidth: 560, background: CD.paper, border: `1px solid ${CD.line}`, borderRadius: 16, boxShadow: "0 30px 70px -20px var(--cd-scrim)", fontFamily: '"Archivo", system-ui, sans-serif', color: CD.ink }}>
             <div className="flex items-center justify-between gap-3 px-5 py-4" style={{ borderBottom: `1px solid ${CD.line}` }}>
               <div className="id-check-kicker text-[10px] uppercase tracking-widest" style={{ color: CD.faint, fontFamily: '"Space Mono", monospace' }}>{title}</div>
@@ -733,7 +735,7 @@
       setBusy(false);
     };
     return (<Portal>
-      <div className="fixed inset-0 overflow-auto" style={{ background: "rgba(0,0,0,.45)", zIndex: 9600 }} onClick={onClose}>
+      <div className="fixed inset-0 overflow-auto" style={{ background: "rgba(0,0,0,.45)", zIndex: 12100 }} onClick={onClose}>
         <div data-testid="id-check-reveal" className="mx-auto my-8 p-4" style={{ ...card, maxWidth: 480, background: CD.paper }} onClick={(e) => e.stopPropagation()}>
           <div className="text-sm font-semibold mb-2" style={{ color: CD.ink }}>Show the document number</div>
           <div className="text-[12.5px] mb-2" style={{ color: CD.mute }}>Each time someone shows the full number, it is written to the audit. The number itself is never written there.</div>

@@ -8,7 +8,7 @@
    log, which is what makes the book examiner-ready.
    ============================================================ */
 (function () {
-  const { useState, useMemo, useRef, useEffect } = React;
+  const { useState, useMemo, useRef, useEffect, useSyncExternalStore } = React;
   const {
     CD, Ic, TYPES, CCY, crossRate, perCadLive, fmt, num, mkRef, nowTime, newTx,
     computeFlags, dDiff, makeSearch, SEARCH_EXAMPLES, priceDeal, spreadOf, dealMargin, CommitBtn,
@@ -1505,6 +1505,17 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
   ===================================================================== */
   function Ledger({ rows, setRows, clients, setClients, settings, me, perms, log, setReceipt, client, setClient, newSignal, onNewConsumed, openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal, focusSignal, rateVersion, dayClosed, onOpenDayClose, cheques, setCheques, chequeSchedule, onOpenCheques, onOpenCompliance, registerNav, winId, onFileLCTR, serverBacked, onTillChanged, subs, beneficiaries }) {
     const can = (k) => me.role === 'Owner' ? true : !!perms.Teller[k];
+    /* One list in the document. A hidden copy of the same date made
+       getByText land on the invisible one. */
+    const phoneList = useSyncExternalStore(
+      (onChange) => {
+        const query = window.matchMedia('(max-width: 430px)');
+        query.addEventListener('change', onChange);
+        return () => query.removeEventListener('change', onChange);
+      },
+      () => window.matchMedia('(max-width: 430px)').matches,
+      () => false
+    );
     /* The desk's own trading day and its own reporting line, both from the
        server. `deskFacts` changes when either arrives, which is what makes
        the flags below re-derive against the real threshold rather than
@@ -1886,7 +1897,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       {/* table on a desk, cards on a phone. The wide columns used to
           push the page sideways. */}
       <div className="ledger-book px-4 pb-6">
-      <div className="ledger-cards">
+      {phoneList && <div className="ledger-cards">
         {filtered.map(x => { const isVoid = x.status === 'void'; const when = whenOf(x, settings); return (
           <button key={x.id} type="button" className="ledger-card" onClick={() => setDetailId(x.id)}>
             <span className="ledger-card-ref">{x.ref}</span>
@@ -1898,8 +1909,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
           </button>
         ); })}
         {filtered.length === 0 && <div className="ledger-card-empty">No records match</div>}
-      </div>
-      <div className="ledger-table overflow-hidden" style={{ border: `1px solid ${CD.line}`, borderRadius: 10 }}>
+      </div>}
+      {!phoneList && <div className="ledger-table overflow-hidden" style={{ border: `1px solid ${CD.line}`, borderRadius: 10 }}>
         <table className="w-full border-collapse text-sm" style={{ background: CD.panel }}>
           <thead><tr style={{ background: 'var(--cd-chip)', color: CD.mute }} className="text-left text-[11px] uppercase tracking-wide">{COLS.map(([h, key], i) => (
             <th key={i} onClick={() => key && toggleSort(key)} className="px-3 py-2.5 font-medium select-none" style={{ borderBottom: `1px solid ${CD.line}`, cursor: key ? 'pointer' : 'default', whiteSpace: 'nowrap' }}>
@@ -1934,7 +1945,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
                 {search.active && <button onClick={() => setQ('')} className="mt-1 text-[12px] font-semibold px-3 py-1.5" style={{ background: CD.ink, color: 'var(--cd-on-ink)', borderRadius: 7 }}>Clear search</button>}
               </div>
             </td></tr>}
-          </tbody></table></div>
+          </tbody></table></div>}
         <p className="mt-3 text-[11px] flex items-center gap-1.5" style={{ color: CD.faint }}><Ic n="shield" s={12} /> Records are permanent. A posted transaction can't be edited or deleted, only voided with a reason. Every action is written to the audit trail.</p>
       </div>
       </>)}

@@ -38,7 +38,7 @@ describe("login page render", () => {
     const css = readFileSync(new URL("../../os-src/york-os.css", import.meta.url), "utf8");
     expect(css).toContain(".cd-tx-overlay.is-quoting .cd-tx-actions");
     expect(css).toContain("client-file-overlay");
-    expect(shell).toContain("await fetch('/api/auth/logout'");
+    expect(shell).toContain("fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true })");
     expect(shell).toContain("Lock desk");
     expect(shell).toContain("Close out the day");
     expect(css).toContain(".ledger-cards");
