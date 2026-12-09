@@ -35683,13 +35683,13 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         className: "ledger-card-when"
       }, when.day, " ", when.time), /*#__PURE__*/React.createElement("span", {
         className: "ledger-card-who"
-      }, x.customer || '—'), /*#__PURE__*/React.createElement("span", {
+      }, x.customer || fmtHome(null)), /*#__PURE__*/React.createElement("span", {
         className: "ledger-card-type"
       }, x.type, isVoid ? ' · Void' : ''), /*#__PURE__*/React.createElement("span", {
         className: "ledger-card-amt"
       }, num(x.inAmt), " ", x.inCcy), /*#__PURE__*/React.createElement("span", {
         className: "ledger-card-out"
-      }, x.outAmt === '' ? '—' : num(x.outAmt) + ' ' + x.outCcy));
+      }, x.outAmt === '' ? fmtHome(null) : num(x.outAmt) + ' ' + x.outCcy));
     }), filtered.length === 0 && /*#__PURE__*/React.createElement("div", {
       className: "ledger-card-empty"
     }, "No records match")), /*#__PURE__*/React.createElement("div", {
