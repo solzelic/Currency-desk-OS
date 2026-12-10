@@ -12,7 +12,7 @@
    The seam database outlives a run, so every test hands the list back
    to the pack first and last.
    ============================================================ */
-import { test, expect, hasLedger, signInAtDesk, rendered } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, rendered, openSettings } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
@@ -40,7 +40,7 @@ const putList = (page: Page, accepted: string[] | null) =>
 /* Scoped to Settings' own rail, the same way the other settings seams
    do it: a top-bar app can share a name with a rail item. */
 async function openAcceptedIds(page: Page) {
-  await page.getByText(/^Settings$/i).first().click();
+  await openSettings(page);
   await page.locator('div[style*="width: 212px"]').getByText(/Accepted IDs/).first().click();
   await rendered(page, /The ID types your staff can record/i);
   await page.getByTestId("accepted-ids").waitFor({ state: "visible", timeout: 30_000 });

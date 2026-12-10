@@ -5,7 +5,7 @@
    The screen has to show the refusal and read the book again,
    and the deal has to still be in the drawer.
    ============================================================ */
-import { test, expect, hasLedger, signInAtDesk, ledger } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, ledger, openCashDrawer } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
@@ -90,8 +90,8 @@ async function openTill(page: Page) {
   await ensureDrawer(page);
   /* The menu's active-app label is the first "Cash Drawer" in the
      document, and on a phone that label is hidden with the menu.
-     Wider than 430px the dock tab is the way in, and the window
-     title has to be on screen. On a phone the bottom bar replaces
+     Wider than 430px the tools bar's Cash drawer is the way in, and
+     the window title has to be on screen. On a phone the bottom bar replaces
      the dock and the window title bar is hidden, so the Till tab
      is what has to be selected. isVisible answers this instant. A
      hidden bar is false, not an error, so there is nothing to catch. */
@@ -101,9 +101,7 @@ async function openTill(page: Page) {
     await phoneTab.click();
     await expect(phoneTab).toHaveClass(/is-on/);
   } else {
-    const tab = page.locator('#appbar [data-app="till"]');
-    await tab.scrollIntoViewIfNeeded();
-    await tab.click();
+    await openCashDrawer(page);
     await expect(title).toBeVisible();
   }
   await settleCashDrawerChrome(page);
@@ -209,7 +207,7 @@ test("a refresh in the middle of a count still closes against the mark it starte
   /* The till is already open. While the session is still loading the
      screen briefly offers "Open the till", and clicking that races
      the session arriving. Wait until the open session is back. */
-  await page.getByText(/Cash Drawer/i).first().click();
+  await openCashDrawer(page);
   await expect(page.getByText(/Session #\d+ open/)).toBeVisible({ timeout: 20_000 });
   await settleCashDrawerChrome(page);
   await closeTheDay(page);

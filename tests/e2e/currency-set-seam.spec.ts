@@ -14,7 +14,7 @@
    at the route with a four-way enum. Two copies of one rule, kept in
    step by hand, and neither of them anything a shop could change.
    ============================================================ */
-import { test, expect, hasLedger, signInAtDesk, rendered } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, rendered, openSettings as openSettingsFromDesk } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
@@ -41,7 +41,7 @@ const book = (page: Page) => ({
    Settings, which looks exactly like the panel having vanished. Scoped to
    the rail, the same way desk-thresholds-seam.spec.ts does it. */
 async function openSettings(page: Page) {
-  await page.getByText(/^Settings$/i).first().click();
+  await openSettingsFromDesk(page);
   await page
     .locator('div[style*="width: 212px"]')
     .getByText(/Compliance & jurisdiction/i)

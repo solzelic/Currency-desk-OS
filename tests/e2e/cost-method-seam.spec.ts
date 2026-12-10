@@ -13,7 +13,7 @@
    would show "unavailable" on any desk with two tills while nothing at all
    was wrong. A green unit test cannot see that; this can.
    ============================================================ */
-import { test, expect, hasLedger, signInAtDesk, rendered } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, rendered, openSettings } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 test.skip(!hasLedger, "needs SEAM_DATABASE_URL — the embedded database has no ledger");
@@ -39,7 +39,7 @@ const followThePack = (page: import("@playwright/test").Page) =>
   );
 
 async function openCostingSetting(page: import("@playwright/test").Page) {
-  await page.getByText(/^Settings$/i).first().click();
+  await openSettings(page);
   /* Scoped to Settings' own nav rail. "Cash on hand · Vault" is also the
      name of an app in the top bar, and clicking that one opens the Vault
      over the top of Settings — which looks like the setting has vanished. */
