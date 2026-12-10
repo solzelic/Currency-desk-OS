@@ -554,7 +554,7 @@
     );
     /* Opened as a pop-up over the desk (deskPop), leaving a started deal
        does not lose it: the desk is told to put it on hold, and it keeps
-       this form, as it stands, out of sight until it is picked up. Nothing
+       this form mounted, drawing nothing, until it is picked up. Nothing
        is posted and no cash moves. An empty deal just closes. The Ledger's
        own New transaction passes no onHold and closes as it always has. */
     const holdNow = () => onHold({ customer: String(customer || query || '').trim(), type, amount: String(inAmt || '').trim(), from: inCcy, to: outCcy });
@@ -1165,8 +1165,12 @@
       : (serverQuote ? { biz: (settings && (settings.operatingName || settings.bizName)) || 'CurrencyDesk', title: 'Your quote', tag: serverQuote.buyOrSellSide === 'we_buy' ? `We buy ${serverQuote.from}` : serverQuote.buyOrSellSide === 'we_sell' ? `We sell ${serverQuote.to}` : `${serverQuote.from} → ${serverQuote.to}`, giveLbl: 'You give', give: `${unitText(serverQuote.inputAmount, serverQuote.from)} ${serverQuote.from}`, rateLine: `1 ${serverQuote.from} = ${(window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : { text: serverQuote.customerRate, rounded: false }).text} ${serverQuote.to}`, rateNote: (window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : { rounded: false }).rounded ? RATE_NOTE : '', getLbl: 'You receive', get: `${unitText(serverQuote.outputAmount, serverQuote.to)} ${serverQuote.to}`, foot: feeN > 0 ? `Includes ${fmt(feeN, home)} service fee` : 'Rate as quoted now' } : null);
 
     /* ---------------- render ---------------- */
+    /* A deal on hold draws nothing. The form's state is this component's,
+       not the page's, so it is all still here when the deal is picked up;
+       and with nothing drawn there is never a second form on the page. */
+    if (parked) return null;
     return ReactDOM.createPortal((
-      <div className={'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (deskPop ? ' desk-pop' : '')} data-deal-pop={deskPop ? (parked ? 'held' : 'open') : undefined} style={{ background: 'var(--cd-scrim)', zIndex: (addFlow || quickChk || recordId) ? 8000 : 9200, display: parked ? 'none' : undefined }} onMouseDown={(addFlow || quickChk || recordId) ? undefined : requestClose}>
+      <div className={'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (deskPop ? ' desk-pop' : '')} data-deal-pop={deskPop ? 'open' : undefined} style={{ background: 'var(--cd-scrim)', zIndex: (addFlow || quickChk || recordId) ? 8000 : 9200 }} onMouseDown={(addFlow || quickChk || recordId) ? undefined : requestClose}>
         <div ref={sheetRef} onMouseDown={e => e.stopPropagation()} className="cd-tx w-full flex flex-col" style={{ maxWidth: 940, maxHeight: 'calc(100vh - 32px)', background: CD.paper, border: `1px solid ${CD.ink}`, borderRadius: 16, boxShadow: '0 24px 70px var(--cd-scrim)', overflow: 'hidden' }}>
           {/* header */}
           <div className="cd-tx-head flex-none flex items-center justify-between px-5 py-3.5" style={{ borderBottom: `1px solid ${CD.line}`, background: 'var(--cd-panel)' }}>

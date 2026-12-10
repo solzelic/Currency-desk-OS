@@ -72,7 +72,8 @@ test("leaving a started deal puts it on hold, and Pick up brings it back as it w
   /* A click outside the form leaves it. The deal is not lost. */
   await pop.click({ position: { x: 6, y: 6 } });
   await expect(pop).toHaveCount(0);
-  await expect(page.locator('[data-deal-pop="held"]')).toHaveCount(1);
+  /* On hold, the form draws nothing: there is no second form on the page. */
+  await expect(page.locator(".cd-tx")).toHaveCount(0);
   const tools = await toolsBar(page);
   const held = tools.getByRole("button", { name: "1 deal on hold" });
   await expect(held).toBeVisible();
@@ -95,7 +96,7 @@ test("leaving a started deal puts it on hold, and Pick up brings it back as it w
   await expect(pop).toBeVisible();
   await expect(pop.locator(".cd-tx-customer input")).toHaveValue("R. Mensah");
   await expect(pop.locator(".cd-money input").first()).toHaveValue(/2,?740/);
-  await expect(page.locator('[data-deal-pop="held"]')).toHaveCount(0);
+  await expect(page.locator("[data-desk-tools]")).toBeHidden();
 
   /* Cancel in the form drops the deal for good. */
   await pop.locator(".cd-tx-cancel").click();
@@ -130,6 +131,6 @@ test("the folded bar counts held deals, a held deal can be dropped, and signing 
   await expect(ask).toContainText("One deal is on hold");
   await ask.getByRole("button", { name: "Stay" }).click();
   await expect(ask).toHaveCount(0);
-  await expect(page.locator('[data-deal-pop="held"]')).toHaveCount(1);
+  await expect((await toolsBar(page)).getByRole("button", { name: "1 deal on hold" })).toBeVisible();
   expect((await page.request.get("/api/auth/me")).status()).toBe(200);
 });

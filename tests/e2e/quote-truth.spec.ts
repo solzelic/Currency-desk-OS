@@ -326,7 +326,7 @@ test("a deal from the pop-up over the desk, put on hold and picked up, posts the
     /* Leave it. It goes on hold and the book does not change. */
     await page.keyboard.press("Escape");
     await expect(pop).toHaveCount(0);
-    await expect(page.locator('[data-deal-pop="held"]')).toHaveCount(1);
+    await expect(page.locator(".cd-tx")).toHaveCount(0);
     expect(await count()).toBe(before);
 
     if ((await tools.getAttribute("data-desk-tools")) === "folded") await tools.getByRole("button", { name: "Open the tools bar" }).click();

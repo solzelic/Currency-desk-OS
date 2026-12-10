@@ -37839,7 +37839,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     const dealDirty = !!(String(customer || '').trim() || String(query || '').trim() || String(inAmt || '').trim() || type !== 'Currency Exchange' || inCcy !== home || outCcy !== 'USD' || override || tq || String(purpose || '').trim() || String(memo || '').trim() || String(cap.source || '').trim() || cap.thirdParty || String(benName || '').trim() || String(recvRef || '').trim() || String(chequeNumber || '').trim() || String(maker || '').trim() || String(draweeBank || '').trim() || chequeImage || endorsed || String(payee || '').trim() || String(biller || '').trim() || String(account || '').trim() || feeTyped && String(fee || '') !== feeDefault || marginAck || String(marginReason || '').trim() || String(identityNumber || '').trim() || reportSuspicion || usdLargeNotes != null || String(usdSerials || '').trim());
     /* Opened as a pop-up over the desk (deskPop), leaving a started deal
        does not lose it: the desk is told to put it on hold, and it keeps
-       this form, as it stands, out of sight until it is picked up. Nothing
+       this form mounted, drawing nothing, until it is picked up. Nothing
        is posted and no cash moves. An empty deal just closes. The Ledger's
        own New transaction passes no onHold and closes as it always has. */
     const holdNow = () => onHold({
@@ -38887,13 +38887,16 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     } : null;
 
     /* ---------------- render ---------------- */
+    /* A deal on hold draws nothing. The form's state is this component's,
+       not the page's, so it is all still here when the deal is picked up;
+       and with nothing drawn there is never a second form on the page. */
+    if (parked) return null;
     return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
       className: 'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (deskPop ? ' desk-pop' : ''),
-      "data-deal-pop": deskPop ? parked ? 'held' : 'open' : undefined,
+      "data-deal-pop": deskPop ? 'open' : undefined,
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: addFlow || quickChk || recordId ? 8000 : 9200,
-        display: parked ? 'none' : undefined
+        zIndex: addFlow || quickChk || recordId ? 8000 : 9200
       },
       onMouseDown: addFlow || quickChk || recordId ? undefined : requestClose
     }, /*#__PURE__*/React.createElement("div", {
