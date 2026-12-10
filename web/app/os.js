@@ -79419,8 +79419,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
      it has Clients. It counts deals and does not add them up: a total
      across currencies is the ledger's to give, not this box's.
      "Needs attention" is the list Home and the bell show, nothing new.
-     Not here yet, each from the design file: totals by teller and by
-     kind, and recent customers before anything is typed. */
+     Before anything is typed it lists the customers of the newest deals.
+     Not here yet, from the design file: totals by teller and by kind. */
   function DeskSearch({
     rows,
     flags,
@@ -79467,6 +79467,25 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const deals = seeDeals && words.length ? live.filter(r => search.match(r, (flags || {})[r.id] || {})).sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))) : [];
       const custs = seeClients && words.length ? Object.keys(clients || {}).filter(n => has(n)) : [];
       const out = [];
+      /* Before anything is typed: the customers of the newest deals, so the
+         person who was just here is one key away. Only customers on file,
+         and only for someone who has both the Ledger and Clients. */
+      if (!words.length && seeDeals && seeClients && (scope === 'all' || scope === 'customer')) {
+        const seen = [];
+        live.slice().sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))).forEach(r => {
+          if (r.customer && (clients || {})[r.customer] && !seen.includes(r.customer) && seen.length < 5) seen.push(r.customer);
+        });
+        seen.forEach((n, i) => {
+          const c = live.filter(r => r.customer === n).length;
+          out.push({
+            k: 'customer',
+            name: n,
+            title: n,
+            sub: c === 1 ? '1 deal' : c + ' deals',
+            group: i ? '' : 'Recent customers'
+          });
+        });
+      }
       if (deals.length && want('deal')) out.push({
         k: 'sum',
         title: deals.length === 1 ? '1 deal matches' : deals.length + ' deals match',

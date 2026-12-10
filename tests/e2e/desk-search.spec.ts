@@ -2,6 +2,22 @@
 import { test, expect, hasLedger, signInAtDesk, landOnDesktop } from "./fixtures";
 import type { Page } from "@playwright/test";
 
+/* Two tests put a customer or a deal into this browser's copy of the
+   desk. They take it out again, so the shop the next spec signs in to is
+   the shop it expects. */
+async function takeOut(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const clients = JSON.parse(localStorage.getItem("cdos_clients_v1") || "{}");
+    delete clients["R. Mensah"];
+    delete clients["L. Wei"];
+    localStorage.setItem("cdos_clients_v1", JSON.stringify(clients));
+    const rows = JSON.parse(localStorage.getItem("cdos_rows_v1") || "[]");
+    localStorage.setItem("cdos_rows_v1", JSON.stringify(rows.filter((r: { id?: string }) => !String((r && r.id) || "").startsWith("t-recent-"))));
+  });
+  await page.reload();
+  await landOnDesktop(page);
+}
+
 async function ready(page: Page, who = "j.masri") {
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAtDesk(page, who);
@@ -72,6 +88,7 @@ test("a customer found in Search can start a deal: the pop-up opens with their n
   });
   await page.reload();
   await landOnDesktop(page);
+  try {
   await page.keyboard.press("Control+k");
   const box = page.getByRole("dialog", { name: "Search this desk" });
   await expect(box).toBeVisible();
@@ -86,6 +103,9 @@ test("a customer found in Search can start a deal: the pop-up opens with their n
   await page.keyboard.press("Escape");
   await expect(pop).toHaveCount(0);
   await expect(page.locator("[data-desk-tools]").getByRole("button", { name: "1 deal on hold" })).toBeVisible();
+  } finally {
+    await takeOut(page);
+  }
 });
 
 test("the Needs attention chip lists what Home lists, and opens it", async ({ page }) => {
@@ -111,5 +131,40 @@ test("the Needs attention chip lists what Home lists, and opens it", async ({ pa
     await expect(page.locator(".win.show.active .win-title")).toContainText(/rate/i);
   } finally {
     await setLock(false);
+  }
+});
+
+test("before anything is typed, Search lists the customers of the newest deals", async ({ page }) => {
+  test.skip(hasLedger, "with a real book the deals come from the ledger, not from this browser");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await page.evaluate(() => {
+    const clients = JSON.parse(localStorage.getItem("cdos_clients_v1") || "{}");
+    clients["R. Mensah"] = { kind: "individual" };
+    clients["L. Wei"] = { kind: "individual" };
+    localStorage.setItem("cdos_clients_v1", JSON.stringify(clients));
+    const rows = JSON.parse(localStorage.getItem("cdos_rows_v1") || "[]");
+    rows.push(
+      { id: "t-recent-1", ref: "T-1", date: "2026-12-08", time: "10:00", customer: "R. Mensah", type: "Currency Exchange", inAmt: 1000, inCcy: "CAD", status: "posted" },
+      { id: "t-recent-2", ref: "T-2", date: "2026-12-09", time: "11:00", customer: "L. Wei", type: "Currency Exchange", inAmt: 500, inCcy: "CAD", status: "posted" },
+      { id: "t-recent-3", ref: "T-3", date: "2026-12-09", time: "12:00", customer: "Not On File", type: "Currency Exchange", inAmt: 50, inCcy: "CAD", status: "posted" },
+    );
+    localStorage.setItem("cdos_rows_v1", JSON.stringify(rows));
+  });
+  await page.reload();
+  await landOnDesktop(page);
+  try {
+  await page.keyboard.press("Control+k");
+  const box = page.getByRole("dialog", { name: "Search this desk" });
+  await expect(box.getByText("Recent customers", { exact: true })).toBeVisible();
+  const names = await box.locator(".ls .r .tx b").allInnerTexts();
+  /* Newest first, and only customers who are on file. */
+  expect(names.slice(0, 2)).toEqual(["L. Wei", "R. Mensah"]);
+  expect(names).not.toContain("Not On File");
+  /* Typing takes over from the recent list. */
+  await box.locator("input").fill("mensah");
+  await expect(box.getByText("Recent customers", { exact: true })).toHaveCount(0);
+  } finally {
+    await takeOut(page);
   }
 });
