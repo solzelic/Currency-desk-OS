@@ -867,6 +867,16 @@
   }
   window.CDOS = Object.assign(window.CDOS || {}, { buildHomeCards });
 
+  /* One person's desk layout, read from their profile in the shop's
+     settings, with the defaults the desk has always had. Anything not
+     one of the known choices falls back to its default. */
+  function deskLayoutOf(settings, name) {
+    const d = (((settings || {}).staff || {})[name] || {}).desk || {};
+    const one = (v, list) => list.includes(v) ? v : list[0];
+    return { dock: one(d.dock, ['top', 'left', 'bottom']), tick: one(d.tick, ['half', 'off', 'full']), text: one(d.text, ['m', 'l', 'xl']), fold: d.fold !== false, chip: d.chip !== false };
+  }
+  window.CDOS.deskLayoutOf = deskLayoutOf;
+
   function DeskHome({ who, role, place, now, tz, cards, onOpen, isSkipped, onSkip, onRestore, onSettled }) {
     const [page, setPage] = useState(0);
     const dayKey = window.CDOS.deskDay(now, tz);
@@ -2161,13 +2171,31 @@
        opens it back up with the desk menu (Home, the App Store, More
        room). Closing the menu folds it again. */
     const [deskMenu, setDeskMenu] = useState(false);
+    const [deskDrop, setDeskDrop] = useState(null);
+    useEffect(() => { if (!deskMenu) setDeskDrop(null); }, [deskMenu]);
     const [brandFolded, setBrandFolded] = useState(false);
     const brandRef = useRef(null);
+    /* Desk layout: where the dock sits, how long the rate ticker runs, how
+       big the words are, whether the logo folds and whether the till shows
+       beside the clock. Kept for each person in their own profile inside
+       the shop's settings (settings.staff[name].desk), so it follows them
+       to any till and two people on one computer each get their own. More
+       room is not kept: it lasts until the desk is left. */
+    const lay = window.CDOS.deskLayoutOf(settings, me.name);
+    const setLay = (k, v) => setSettings(s0 => { const st = s0.staff || {}; const mine = st[me.name] || {}; return { ...s0, staff: { ...st, [me.name]: { ...mine, desk: { ...(mine.desk || {}), [k]: v } } } }; });
     useEffect(() => {
-      if (stage !== 'desktop' || deskMenu) { setBrandFolded(false); return; }
+      if (stage !== 'desktop' || deskMenu || !lay.fold) { setBrandFolded(false); return; }
       const t = setTimeout(() => setBrandFolded(true), 4200);
       return () => clearTimeout(t);
-    }, [stage, deskMenu]);
+    }, [stage, deskMenu, lay.fold]);
+    /* A dock down the left hangs beside the desktop, so it needs to know
+       where the desktop starts; and every open window follows the desk
+       when the desk changes shape. */
+    useEffect(() => {
+      const os = document.getElementById('os'), d = document.getElementById('desktop');
+      if (os && d) os.style.setProperty('--desk-top', d.offsetTop + 'px');
+    });
+    useEffect(() => { const t = setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, 60); return () => clearTimeout(t); }, [lay.dock, lay.tick, lay.text, chromeCollapsed]);
     useEffect(() => {
       if (!deskMenu) return;
       const h = (e) => { if (brandRef.current && !brandRef.current.contains(e.target)) setDeskMenu(false); };
@@ -3179,7 +3207,7 @@
         case 'vault': return <Vault rows={rows} me={me} log={log} baseline={baseline} receipts={receipts} setReceipts={setReceipts} settings={settings} setSettings={setSettings} branches={branches} station={station} onMoveCash={setMoveCash} onOpenBranches={() => openApp('branches')} moves={branchMoves} onOrderReceived={creditVault} onIssueTill={issueToTill} serverBacked={!!srvUser} vaultTracked={vaultTracked} onOpenVaultPosition={openVaultPosition} cashVersion={cashVersion} />;
         case 'branches': return <Branches me={me} log={log} branches={branches} setBranches={setBranches} moves={branchMoves} setMoves={setBranchMoves} station={station} setStation={setStation} gate={tillGate} settings={settings} setSettings={setSettings} onOpenTill={() => openApp('till')} onMove={srvUser ? doOsMove : null} />;
         case 'audit': return <Audit audit={audit} settings={settings} serverBacked={!!srvUser} />;
-        case 'settings': return <SettingsView {...{ perms, setPerms, settings, setSettings, me, serverRole: srvUser && srvUser.role, serverStaffId: srvUser && srvUser.staffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump: settingsJump, rows, setRows, clients, setClients, onOpenLedger: () => openApp('ledger'), askPin, reqPin, station, onSignOut: logout }} />;
+        case 'settings': return <SettingsView {...{ perms, setPerms, settings, setSettings, me, moreRoom: chromeCollapsed, setMoreRoom: setChromeCollapsed, serverRole: srvUser && srvUser.role, serverStaffId: srvUser && srvUser.staffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump: settingsJump, rows, setRows, clients, setClients, onOpenLedger: () => openApp('ledger'), askPin, reqPin, station, onSignOut: logout }} />;
         case 'calc': return <Calc settings={settings} />;
         case 'loan': return <LoanCalc />;
         case 'assistant': return <Assistant rows={rows} clients={clients} alerts={alerts} me={me} />;
@@ -3243,7 +3271,8 @@
       </div>
     );
 
-    return (<div id="os" inert={stage === 'signup-welcome' ? '' : undefined} data-signup-welcome={stage === 'signup-welcome' ? 'true' : undefined}>
+    return (<div id="os" className={[lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' ')}
+      style={{ '--ts': lay.text === 'xl' ? 1.18 : lay.text === 'l' ? 1.09 : 1 }} inert={stage === 'signup-welcome' ? '' : undefined} data-signup-welcome={stage === 'signup-welcome' ? 'true' : undefined}>
       {/* B · desk lock — session stays live behind a PIN. Portalled to body
           so the fixed overlay escapes the desktop's stacking context. */}
       {/* Switch person opens the hand-over on top and leaves the lock
@@ -3293,10 +3322,25 @@
                   <Ic n={storeOn ? 'check' : 'storefront'} s={16} /> <span className="mb-menu-lbl">{storeOn ? 'Done arranging' : 'App Store'}</span><small>{storeOn ? 'close' : 'add & remove'}</small>
                 </button>
                 <div className="mb-menu-div"></div>
+                {[['dock', 'Dock', { top: 'Top', left: 'Left', bottom: 'Bottom' }, 'grid4'], ['tick', 'Rate ticker', { off: 'Off', half: 'Half', full: 'Full length' }, 'swap'], ['text', 'Text size', { m: 'Standard', l: 'Large', xl: 'Larger' }, 'scroll']].map(([k, label, opts, icon]) => (
+                  <React.Fragment key={k}>
+                    <button type="button" role="menuitem" className={'mb-menu-row dm-dd' + (deskDrop === k ? ' open' : '')} aria-expanded={deskDrop === k} onClick={() => setDeskDrop(d => d === k ? null : k)}>
+                      <Ic n={icon} s={16} /> <span className="mb-menu-lbl">{label}</span><small>{opts[lay[k]]}</small><span className="dm-chv" aria-hidden="true"><Ic n="chev" s={11} /></span>
+                    </button>
+                    {deskDrop === k && <div className={'dm-seg' + (k === 'dock' ? ' pics' : '')} role="group" aria-label={label}>
+                      {Object.keys(opts).map(v => (
+                        <button type="button" key={v} aria-pressed={lay[k] === v} className={lay[k] === v ? 'on' : ''} onClick={() => { if (chromeCollapsed && !(k === 'tick' && v === 'off')) setChromeCollapsed(false); setLay(k, v); }}>
+                          {k === 'dock' && <span className={'dm-mini ' + v} aria-hidden="true"></span>}{opts[v]}
+                        </button>
+                      ))}
+                    </div>}
+                  </React.Fragment>
+                ))}
                 <button type="button" role="menuitemcheckbox" aria-checked={chromeCollapsed} className="mb-menu-row" onClick={() => setChromeCollapsed(c => !c)}>
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg>
                   <span className="mb-menu-lbl">More room</span><small>{chromeCollapsed ? 'on \u00b7 bars hidden' : 'off'}</small>
                 </button>
+                <div className="dm-note">Kept for each person. The same choices sit in Settings.</div>
               </div>
             );
           })()}
@@ -3398,6 +3442,14 @@
                 The hidden sizer is the widest reading for this mode, so
                 the box does not change through the morning and a 24-hour
                 desk stays the width of 23:59. */}
+            {(() => {
+              /* With the ticker at full length, or with More room on, the second
+                 bar no longer says which till this is, so the till goes up beside
+                 the clock. The stylesheet shows it only then. */
+              const ab = branches.find(b => b.id === station.branchId);
+              const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+              return at ? <React.Fragment><span className="mb-till" data-till-chip title={(ab.name || '') + ' \u00b7 ' + at.name}><i className="d"></i>{at.name.replace(/\s+\u2014.*/, '')}</span><span className="mb-till-div" aria-hidden="true"></span></React.Fragment> : null;
+            })()}
             <span className="mb-clock"><Ic n="clock" s={12} /> <b><span className="mb-clock-face">{window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto')}</span><span className="mb-clock-sizer" aria-hidden="true">{(settings.timeFormat || '12h') === '24h' ? '23:59' : '12:45 pm'}</span></b></span>
             <span className="mb-op-div"></span>
             {profileButton('desk')}
