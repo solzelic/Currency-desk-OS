@@ -285,7 +285,7 @@ test("a held text rate is the rate that posts", async ({ page }) => {
   await page.getByRole("button", { name: /Text quote/i }).click();
   await page.locator("input[placeholder='TQ-1044']").fill("TQ-2741");
   await page.getByRole("button", { name: /Fill it in/i }).click();
-  await expect(page.locator(".cd-tx-rate")).toHaveValue("0.7");
+  await expect(page.locator(".cd-tx-rate")).toHaveValue("0.7000");
   await expect(page.locator(".cd-tx-receive")).not.toHaveText(/722/);
   await page.locator(".cd-tx-purpose").fill("Personal travel");
   await page.locator(".cd-tx-source").fill("Employment income");

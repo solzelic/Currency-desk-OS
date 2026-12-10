@@ -10,13 +10,13 @@ function src(path: string) {
 }
 
 describe("phone polish display", () => {
-  it("shows the board rate once and keeps the server rate until a hand edit", () => {
+  it("shows the board rate once, at four figures, and posts the full rate", () => {
     const tx = src("../../os-src/cdos-txmodal.jsx");
     expect(src("../../os-src/board-rate-face.js")).toContain("Math.max(4, 3 - exp)");
-    expect(tx).toContain("heldRateText || serverRateText || 'Rate unavailable'");
+    expect(tx).toContain("publishedRate ? boardFace(publishedRate) : 'Rate unavailable'");
+    expect(tx).toContain("const sentRate = typedRate || heldRateText");
     expect(tx).not.toContain("cd-tx-rate-face");
     expect(tx).not.toContain("smallRateLabel");
-    expect(tx).toContain("const sentRate = typedRate || heldRateText");
     expect(src("../../os-src/cdos-base.jsx")).not.toContain("'IDR'");
   });
 

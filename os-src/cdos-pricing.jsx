@@ -211,11 +211,13 @@
 
           {/* per-currency matrix */}
           <fieldset aria-label="Spread by currency" disabled={!canPrice} style={FS}>
-          <div style={{ ...card, padding: 0, marginBottom: 12, overflow: 'hidden' }}>
+          <div style={{ ...card, padding: 0, marginBottom: 12 }}>
             <div className="flex items-center justify-between" style={{ padding: '14px 16px 10px' }}>
               <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}><Ic n="bars" s={13} c={CD.mute} /> Spread by currency</span>
               <span className="text-[11px]" style={{ color: pinnedCount ? CD.amber : CD.mute }}>{[customCount ? `${customCount} custom spread` : 'spreads on default', pinnedCount ? `${pinnedCount} spot pinned` : ''].filter(Boolean).join(' · ')}</span>
             </div>
+            <p className="price-spread-cue">Swipe sideways for more columns</p>
+            <div className="price-spread">
             <table className="w-full" style={{ borderCollapse: 'collapse' }}>
               <thead><tr style={{ background: 'var(--cd-chip)', color: CD.mute }} className="text-[10px] uppercase tracking-wide text-left">
                 <th style={{ padding: '8px 16px' }}>Currency</th>
@@ -265,6 +267,7 @@
                   <td style={{ padding: '8px 16px', textAlign: 'right', fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', color: CD.ink, fontWeight: 600 }}>{(home === 'CAD' ? '$' : '') + perUnit.toFixed(3)}</td>
                 </tr>); })}</tbody>
             </table>
+            </div>
             <div className="price-legend flex items-center gap-4 text-[11px]" style={{ padding: '10px 16px', borderTop: `1px solid ${CD.lineSoft}`, color: CD.faint }}>
               <span className="flex items-center gap-1.5"><span style={{ width: 8, height: 8, borderRadius: 2, background: CD.flag }}></span> We buy — {home} we pay per unit acquired</span>
               <span className="flex items-center gap-1.5"><span style={{ width: 8, height: 8, borderRadius: 2, background: CD.green }}></span> We sell — {home} we charge per unit released</span>

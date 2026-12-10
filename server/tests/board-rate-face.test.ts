@@ -1,6 +1,6 @@
-/* The board field has to keep a small rate readable. IDR at
-   0.0000857 was rounding to 0.0001, and an edit then started from
-   that wrong face. A normal US dollar rate stays at four decimals. */
+/* The board field shows at least four significant figures. IDR at
+   0.0000857 reads 0.00008570. A normal US dollar rate stays at four
+   decimals. The full rate is what posts. */
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 

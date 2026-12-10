@@ -36194,11 +36194,10 @@ tr.void td{opacity:.5;text-decoration:line-through;}
 })();
 
 /* ---- os-src/board-rate-face.js ---- */
-/* A read-only label for a published rate. Four decimal places is
+/* The face shown in the board-rate field. Four decimal places is
    enough for a normal rate such as 0.7208. A smaller rate, such as
    IDR at 0.0000857, needs more places so four significant figures
-   survive. The editable field keeps the full rate. The stored rate
-   is not changed. */
+   survive (0.00008570). What posts is still the full rate. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module && module.exports) module.exports = api;
@@ -37595,9 +37594,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     });
     const openBorder = (k, filled) => (!phoneSheet || touched[k]) && !filled ? CD.flag : CD.line;
     const rateShown = (from, to, amount, payout) => dealRateLine(from, to, amount, payout);
-    /* The field holds the full server or held rate, once. A second,
-       rounded label sat above it and, on a phone, pushed the field
-       under the quote bar. */
+    /* The field shows the rate once, at four significant figures.
+       The number that posts is still the full server or held rate. */
     const selectedChip = useRef(null);
     useEffect(() => {
       if (!phoneSheet || !selectedChip.current) return;
@@ -37873,6 +37871,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     const shownOut = isExchange ? liveQuote && liveQuote.outputAmount != null ? liveQuote.outputAmount : null : out.amt;
     const dealSide = isExchange ? liveQuote && liveQuote.buyOrSellSide === 'we_buy' ? 'buy' : liveQuote && liveQuote.buyOrSellSide === 'we_sell' ? 'sell' : inCcy === home ? 'sell' : outCcy === home ? 'buy' : 'cross' : pricing.side;
     const serverRateText = liveQuote && liveQuote.customerRate != null ? String(liveQuote.customerRate) : '';
+    const publishedRate = heldRateText || serverRateText;
+    const boardFace = text => {
+      const fn = window.CDOS && window.CDOS.boardRateFace;
+      return text && typeof fn === 'function' ? fn(text) : text || '';
+    };
     const liveFace = typedRate ? {
       text: typedRate,
       rounded: false
@@ -39049,11 +39052,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line
       }
     }, /*#__PURE__*/React.createElement("input", {
-      value: override ? manualRate : heldRateText || serverRateText || 'Rate unavailable',
+      value: override ? manualRate : publishedRate ? boardFace(publishedRate) : 'Rate unavailable',
       onChange: e => {
         const next = e.target.value;
         const published = heldRateText || serverRateText;
-        if (!override && next === published) return;
+        const face = published ? boardFace(published) : '';
+        if (!override && (next === published || next === face)) return;
         setLock(null);
         setOverride(true);
         setManualRate(next);
@@ -60598,8 +60602,7 @@ ${snap}`;
       style: {
         ...card,
         padding: 0,
-        marginBottom: 12,
-        overflow: 'hidden'
+        marginBottom: 12
       }
     }, /*#__PURE__*/React.createElement("div", {
       className: "flex items-center justify-between",
@@ -60621,7 +60624,11 @@ ${snap}`;
       style: {
         color: pinnedCount ? CD.amber : CD.mute
       }
-    }, [customCount ? `${customCount} custom spread` : 'spreads on default', pinnedCount ? `${pinnedCount} spot pinned` : ''].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement("table", {
+    }, [customCount ? `${customCount} custom spread` : 'spreads on default', pinnedCount ? `${pinnedCount} spot pinned` : ''].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement("p", {
+      className: "price-spread-cue"
+    }, "Swipe sideways for more columns"), /*#__PURE__*/React.createElement("div", {
+      className: "price-spread"
+    }, /*#__PURE__*/React.createElement("table", {
       className: "w-full",
       style: {
         borderCollapse: 'collapse'
@@ -60816,7 +60823,7 @@ ${snap}`;
           fontWeight: 600
         }
       }, (home === 'CAD' ? '$' : '') + perUnit.toFixed(3)));
-    }))), /*#__PURE__*/React.createElement("div", {
+    })))), /*#__PURE__*/React.createElement("div", {
       className: "price-legend flex items-center gap-4 text-[11px]",
       style: {
         padding: '10px 16px',

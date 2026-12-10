@@ -297,12 +297,12 @@ test("a teller can fill new transaction on a phone", async ({ page }) => {
     await expect(page.locator(".cd-tx-ticket")).toContainText("1 CAD = 0.722104 USD");
     await expect(page.locator(".cd-tx")).toContainText("Rate rounded. The amounts are exact.");
     const board = await page.locator(".cd-tx-rate").inputValue();
-    expect(board, `board rate at ${width}`).toBe("0.722103704355");
+    expect(board, `board rate at ${width}`).toBe("0.7221");
     const amount = page.locator(".cd-money input").first();
     await amount.fill("100");
     await amount.blur();
-    await expect(page.locator(".cd-tx-ticket"), "ticket shows six places, and the board keeps the full rate").toContainText("1 CAD = 0.722104 USD");
-    await expect(page.locator(".cd-tx-ticket")).not.toContainText(board);
+    await expect(page.locator(".cd-tx-ticket"), "ticket shows six places, and the board field shows four figures").toContainText("1 CAD = 0.722104 USD");
+    await expect(page.locator(".cd-tx-ticket")).not.toContainText("0.722103704355");
     await amount.fill("3000");
     await amount.blur();
     await expect(page.locator(".cd-tx-receive")).toHaveText("2,166.31");
