@@ -3769,3 +3769,63 @@ html[data-cdtheme="dark"] .fbar .peek { background: #eceae3; }
    Settings and the rates lock are in the session menu and their own apps.
    The phone has no tools bar, so it keeps these four where they were. */
 @media (min-width: 431px) { .mb-ops .mb-op-tool { display: none; } }
+
+/* ---- Desk home: what the desk shows when no window is open. Built to
+   the Home part of the design file. The greeting is the one place the
+   design sets in a serif, Instrument Serif, which the shell now loads
+   beside Archivo and Space Mono. ---- */
+.dhome { position: absolute; inset: 0; overflow: auto; display: flex; justify-content: center; padding: 30px 24px 96px; }
+.dhome-in { width: 100%; max-width: 760px; margin: auto 0; }
+.dhome-hdr { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; row-gap: 6px; }
+.dhome-date { font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--faint); }
+.dhome-greet { margin-left: auto; display: inline-flex; align-items: baseline; gap: 10px; }
+.dhome-greet b { font-family: 'Instrument Serif', 'Iowan Old Style', Georgia, serif; font-weight: 400; font-size: 22px; line-height: 1; letter-spacing: -0.01em; color: var(--ink); }
+.dhome-greet i { font-style: normal; font-family: var(--f-mono); font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+.dhome-scope { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.dhome-scope-l { display: inline-flex; align-items: center; gap: 7px; font-family: var(--f-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #9a6b1f; }
+.dhome-scope-l .d { width: 6px; height: 6px; border-radius: 50%; background: #9a6b1f; }
+.dhome-rule { flex: 1; height: 1px; background: var(--hair); }
+.dhome-range { font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.06em; color: var(--faint); }
+.dhome-pg { display: inline-flex; gap: 4px; }
+.dhome-pg button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 8px; border: 1px solid var(--hair); background: rgba(255,255,255,0.72); color: var(--ink); cursor: pointer; }
+.dhome-pg button:disabled { opacity: 0.4; cursor: default; }
+.dhome-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@keyframes cdDeal { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+.dhome-card {
+  display: flex; flex-direction: column; box-sizing: border-box; height: 228px; min-width: 0;
+  background: rgba(255,255,255,0.72); backdrop-filter: saturate(160%) blur(16px); -webkit-backdrop-filter: saturate(160%) blur(16px);
+  border: 1px solid var(--hair); border-radius: 16px; padding: 18px 20px; box-shadow: 0 16px 40px -22px rgba(23,20,15,0.4);
+  transition: box-shadow .3s cubic-bezier(.22,1,.36,1), border-color .3s ease, background-color .3s ease;
+  animation: cdDeal 0.5s cubic-bezier(0.22,1,0.36,1) both;
+}
+.dhome-card:hover { box-shadow: 0 22px 46px -22px rgba(23,20,15,0.48); border-color: rgba(23,20,15,0.18); background-color: rgba(255,255,255,0.86); }
+.dhome-card-top { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.dhome-ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; flex: none; background: #17140F; }
+.dhome-ico.alert { background: #c0392b; }
+.dhome-ico.due { background: #9a6b1f; }
+.dhome-tag { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; font-family: var(--f-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); }
+.dhome-tag.alert { color: #c0392b; }
+.dhome-tag.due { color: #9a6b1f; }
+.dhome-card h3 { font-family: var(--f-display); font-size: 16.5px; font-weight: 700; line-height: 1.28; letter-spacing: -0.012em; margin: 15px 0 0; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dhome-card p { font-family: var(--f-display); font-size: 13px; color: var(--mute); line-height: 1.5; margin: 6px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dhome-card-foot { display: flex; align-items: center; gap: 12px; margin-top: auto; padding-top: 14px; }
+.dhome-btn { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 10px; font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; cursor: pointer; background: #fff; color: #17140F; border: 1px solid var(--hair); transition: transform .15s cubic-bezier(.22,1,.36,1); }
+.dhome-btn.dark { background: #17140F; color: #fff; border-color: #17140F; }
+.dhome-btn:active { transform: scale(0.97); }
+.dhome-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--hair); border-radius: 16px; padding: 34px 20px; text-align: center; }
+.dhome-empty b { font-family: 'Instrument Serif', 'Iowan Old Style', Georgia, serif; font-weight: 400; font-size: 26px; line-height: 1; color: var(--ink); }
+.dhome-empty span { font-size: 13px; color: var(--mute); }
+html[data-cdtheme="dark"] .dhome-card { background: rgba(38,37,33,0.7); box-shadow: 0 16px 40px -22px rgba(0,0,0,0.8); }
+html[data-cdtheme="dark"] .dhome-card:hover { background-color: rgba(48,47,42,0.86); border-color: rgba(255,255,255,0.2); }
+html[data-cdtheme="dark"] .dhome-pg button { background: rgba(255,255,255,0.06); }
+html[data-cdtheme="dark"] .dhome-btn { background: rgba(255,255,255,0.08); color: #eceae3; }
+html[data-cdtheme="dark"] .dhome-btn.dark { background: #eceae3; color: #17140F; border-color: #eceae3; }
+html[data-cdtheme="dark"] .dhome-ico { background: #3a3832; }
+html[data-cdtheme="dark"] .dhome-ico.alert { background: #c0392b; }
+html[data-cdtheme="dark"] .dhome-ico.due { background: #9a6b1f; }
+html[data-cdtheme="dark"] .dhome-scope-l { color: #d9a92c; }
+html[data-cdtheme="dark"] .dhome-scope-l .d { background: #d9a92c; }
+html[data-cdtheme="dark"] .dhome-tag.due { color: #d9a92c; }
+@media (max-width: 720px) { .dhome-cards { grid-template-columns: minmax(0, 1fr); gap: 12px; } .dhome-card { height: auto; min-height: 184px; } }
+@media (max-width: 430px) { .dhome { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dhome-card { animation: none; } }

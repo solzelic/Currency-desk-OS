@@ -79207,6 +79207,130 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), " Back to sign-in")));
   }
 
+  /* ====================== DESK HOME (what the desk shows when no window is open) ======================
+     Built to the Home part of the design file: the date, a greeting, and
+     "Everything on the desk": one card for each thing that needs someone.
+     Every card comes from something the desk already knows (reports to
+     file, rule gaps, structuring watch, ID gaps, a closed day, locked
+     rates). Nothing here is a sample. A card only shows when this person
+     can open the app it leads to: what you see follows your role.
+     Not here yet, each from the design file: the in-card steps, Skip for
+     today, done cards, and the opening animation (CD-92). */
+  function DeskHome({
+    who,
+    role,
+    place,
+    now,
+    tz,
+    cards,
+    onOpen
+  }) {
+    const [page, setPage] = useState(0);
+    const per = 4;
+    const pages = Math.max(1, Math.ceil(cards.length / per));
+    const at = Math.min(page, pages - 1);
+    const shown = cards.slice(at * per, at * per + per);
+    let hour = 12;
+    try {
+      hour = Number(new Intl.DateTimeFormat('en-CA', {
+        hour: 'numeric',
+        hourCycle: 'h23',
+        timeZone: tz
+      }).format(now));
+    } catch (e) {}
+    const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+    let dateLine = '';
+    try {
+      dateLine = now.toLocaleDateString(undefined, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: tz
+      });
+    } catch (e) {}
+    /* "J. Masri" has no first name to greet by, so the whole name is said. */
+    const first = String(who || '').split(/\s+/)[0] || '';
+    const greet = first.replace(/\./g, '').length > 1 ? first : who || '';
+    const scope = (role === 'Owner' ? 'Everything on the desk' : 'What a ' + String(role || 'teller').toLowerCase() + ' handles') + (place ? ' \u00b7 ' + place : '');
+    const arrow = d => /*#__PURE__*/React.createElement("svg", {
+      viewBox: "0 0 24 24",
+      width: "14",
+      height: "14",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2.4",
+      strokeLinecap: "round",
+      strokeLinejoin: "round"
+    }, /*#__PURE__*/React.createElement("path", {
+      d: d
+    }));
+    return /*#__PURE__*/React.createElement("div", {
+      className: "dhome",
+      "data-desk-home": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dhome-in"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dhome-hdr"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dhome-date"
+    }, dateLine), /*#__PURE__*/React.createElement("span", {
+      className: "dhome-greet"
+    }, /*#__PURE__*/React.createElement("b", null, 'Good ' + part + (greet ? ', ' + greet : '')), /*#__PURE__*/React.createElement("i", null, role))), /*#__PURE__*/React.createElement("div", {
+      className: "dhome-scope"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dhome-scope-l"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "d"
+    }), scope), /*#__PURE__*/React.createElement("span", {
+      className: "dhome-rule"
+    }), cards.length > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "dhome-range"
+    }, (shown.length > 1 ? at * per + 1 + ' to ' + (at * per + shown.length) : String(at * per + 1)) + ' of ' + cards.length), pages > 1 && /*#__PURE__*/React.createElement("span", {
+      className: "dhome-pg"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "aria-label": "Earlier cards",
+      disabled: at === 0,
+      onClick: () => setPage(at - 1)
+    }, arrow('M15 6l-6 6 6 6')), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "aria-label": "More cards",
+      disabled: at >= pages - 1,
+      onClick: () => setPage(at + 1)
+    }, arrow('M9 6l6 6-6 6')))), /*#__PURE__*/React.createElement("div", {
+      className: "dhome-cards"
+    }, shown.map((c, i) => /*#__PURE__*/React.createElement("div", {
+      className: "dhome-card",
+      key: c.id,
+      "data-home-card": c.id,
+      style: {
+        animationDelay: 0.05 * i + 's'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dhome-card-top"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: 'dhome-ico ' + c.tone
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: c.icon,
+      s: 21,
+      c: "#fff"
+    })), /*#__PURE__*/React.createElement("span", {
+      className: 'dhome-tag ' + c.tone
+    }, c.tag)), /*#__PURE__*/React.createElement("h3", {
+      title: c.title
+    }, c.title), /*#__PURE__*/React.createElement("p", {
+      title: c.body
+    }, c.body), /*#__PURE__*/React.createElement("div", {
+      className: "dhome-card-foot"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'dhome-btn' + (c.tone === 'alert' ? ' dark' : ''),
+      onClick: () => onOpen(c.app)
+    }, c.cta, arrow('M5 12h14M13 6l6 6-6 6'))))), cards.length === 0 && /*#__PURE__*/React.createElement("div", {
+      className: "dhome-empty"
+    }, /*#__PURE__*/React.createElement("b", null, "Nothing needs you right now."), /*#__PURE__*/React.createElement("span", null, "The desk is running. Anything held or due lands here.")))));
+  }
+
   /* ====================== DESK TOOLS (the floating bar) ======================
      Built to the main screen in the design file: a bar at the bottom of the
      desk that folds to a dot. A deal starts here, with the money tools
@@ -82819,6 +82943,73 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       return out.filter(permsOk);
     })();
     orderedRef.current = orderedApps;
+    /* Home's cards, from what the desk already counts. Alerts first. A
+       card is left out when this person's dock or plan has no such app. */
+    const homeCards = (() => {
+      const n = (k, one, many) => k === 1 ? one : k + ' ' + many;
+      const out = [];
+      if (alerts.rpt > 0) out.push({
+        id: 'rpt',
+        tone: 'alert',
+        icon: 'shield',
+        app: 'compliance',
+        tag: 'Compliance \u00b7 to file',
+        cta: 'Review and file',
+        title: n(alerts.rpt, 'A report is waiting to be filed', 'reports are waiting to be filed'),
+        body: 'Reportable deals that have not been filed yet. Compliance lists each one with what it needs.'
+      });
+      if (jViol.length > 0) out.push({
+        id: 'rules',
+        tone: 'alert',
+        icon: 'alert',
+        app: 'compliance',
+        tag: jViol[0].authority + ' \u00b7 rules',
+        cta: 'See what is missing',
+        title: n(jViol.length, jViol[0].label, 'rule settings need attention'),
+        body: jViol.length === 1 && jViol[0].detail ? jViol[0].detail : 'The desk is set up in a way the rules do not allow. Compliance shows each one and where to fix it.'
+      });
+      if (alerts.str > 0) out.push({
+        id: 'str',
+        tone: 'due',
+        icon: 'alert',
+        app: 'compliance',
+        tag: 'Compliance \u00b7 structuring',
+        cta: 'Review',
+        title: n(alerts.str, 'A customer is on structuring watch', 'customers are on structuring watch'),
+        body: 'Deals that add up toward a reporting line. Review them and record what you decide.'
+      });
+      if (alerts.id > 0) out.push({
+        id: 'id',
+        tone: 'due',
+        icon: 'id',
+        app: 'clients',
+        tag: 'Clients \u00b7 KYC',
+        cta: 'Open clients',
+        title: n(alerts.id, 'A customer needs ID on file', 'customers need ID on file'),
+        body: 'Their deals are large enough to need identification, and none is on file yet.'
+      });
+      if (day.closed) out.push({
+        id: 'day',
+        tone: 'info',
+        icon: 'tilldrawer',
+        app: 'till',
+        tag: 'Cash drawer',
+        cta: 'Open cash drawer',
+        title: 'The day is closed',
+        body: 'Nothing can be posted until the day is reopened in the Cash Drawer.'
+      });
+      if (locked) out.push({
+        id: 'rates',
+        tone: 'info',
+        icon: 'lock',
+        app: 'rates',
+        tag: 'Rates \u00b7 locked',
+        cta: 'Open rates',
+        title: 'Rates are locked for this branch',
+        body: 'Nobody can change the board until they are unlocked.'
+      });
+      return out.filter(c => orderedApps.includes(c.app) && planAllows(c.app));
+    })();
     // the dock only ever shows installed apps; removed ones live in the store now
     const visibleApps = orderedApps.filter(id => (!hiddenApps.includes(id) || removingApps.includes(id)) && planAllows(id));
 
@@ -83846,7 +84037,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "desk-watermark"
     }, /*#__PURE__*/React.createElement("div", {
       className: "big"
-    }, "CD\xB7OS"), "the operating system for exchange houses"), wins.map(w => w.min ? null : /*#__PURE__*/React.createElement(Win, {
+    }, "CD\xB7OS"), "the operating system for exchange houses"), stage !== 'signup-welcome' && !wins.some(w => !w.min) && /*#__PURE__*/React.createElement(DeskHome, {
+      who: me.name,
+      role: me.role,
+      now: clock,
+      tz: settings.timezone || 'America/Toronto',
+      place: (branches.find(b => b.id === station.branchId) || {}).name || '',
+      cards: homeCards,
+      onOpen: openApp
+    }), wins.map(w => w.min ? null : /*#__PURE__*/React.createElement(Win, {
       key: w.id,
       win: w,
       meta: metaFor(w),
