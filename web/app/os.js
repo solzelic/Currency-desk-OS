@@ -79285,16 +79285,19 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         flex: 'none'
       }
     }), /*#__PURE__*/React.createElement("span", {
+      "data-station-place": true,
       style: {
         fontSize: 12,
-        fontWeight: 600,
-        color: 'inherit',
+        fontWeight: at ? 500 : 600,
+        color: at ? CD.mute : 'inherit',
         whiteSpace: 'nowrap'
       }
     }, ab ? ab.name : 'Station'), at && /*#__PURE__*/React.createElement("span", {
+      "data-station-till": true,
       style: {
-        fontSize: 11,
-        color: CD.faint,
+        fontSize: 12,
+        fontWeight: 700,
+        color: 'inherit',
         whiteSpace: 'nowrap'
       }
     }, "\xB7 ", at.name.replace(/\s+—.*/, '')), canSwitch && /*#__PURE__*/React.createElement("span", {
@@ -83557,16 +83560,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       alt: "logo",
       style: {
         maxWidth: 40,
-        maxHeight: 26,
+        maxHeight: 34,
         objectFit: 'contain'
       }
-    }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Ic, {
+    }) : /*#__PURE__*/React.createElement(Ic, {
       n: "building",
-      s: 17,
-      c: CD.faint
-    }), /*#__PURE__*/React.createElement("span", {
-      className: "tenant-logo-hint"
-    }, "Your logo"))), /*#__PURE__*/React.createElement("div", {
+      s: 23,
+      c: CD.mute
+    })), /*#__PURE__*/React.createElement("div", {
       className: "tenant-meta"
     }, /*#__PURE__*/React.createElement("span", {
       className: "tenant-name"
