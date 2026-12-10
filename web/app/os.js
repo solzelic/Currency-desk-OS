@@ -39467,13 +39467,24 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         resetPricing();
       }
     }), /*#__PURE__*/React.createElement("input", {
-      value: inAmt,
-      onChange: e => setInAmt(e.target.value),
+      value: (() => {
+        const t = String(inAmt || '');
+        const m = /^(\d+)(\.\d*)?$/.exec(t);
+        return m ? m[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (m[2] || '') : t;
+      })(),
+      onChange: e => {
+        /* v2.8: commas go in as you type; what is kept is the
+           plain figure. One ticket stops at nine digits. */
+        const raw = e.target.value.replace(/,/g, '');
+        if (raw !== '' && !/^\d{0,9}(\.\d{0,8})?$/.test(raw)) return;
+        setInAmt(raw);
+      },
       inputMode: "decimal",
       autoFocus: true,
       placeholder: "0.00",
       "aria-label": "Customer pays in",
-      className: "gg-amt"
+      className: "gg-amt",
+      "data-len": String(inAmt || '').length > 9 ? 'long' : String(inAmt || '').length > 6 ? 'mid' : ''
     }))), /*#__PURE__*/React.createElement("div", {
       className: "gg-mid cd-tx-rate-line"
     }, /*#__PURE__*/React.createElement("span", {

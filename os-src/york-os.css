@@ -4394,3 +4394,5 @@ html[data-cdtheme="dark"] .cd-fly { background: rgba(38,37,33,0.97); border-colo
 .desk-pop .cd-v28-till .tr .short { color: var(--cd-flag); font-weight: 700; }
 .desk-pop .cd-v28-till .tw { margin-top: 6px; font-size: 11.5px; color: var(--cd-mute); }
 .desk-pop .cd-v28-till .tw.short { color: var(--cd-flag); }
+.desk-pop .cd-v28-gg input.gg-amt[data-len="mid"] { font-size: 44px; }
+.desk-pop .cd-v28-gg input.gg-amt[data-len="long"] { font-size: 34px; }

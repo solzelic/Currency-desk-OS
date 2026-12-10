@@ -1327,7 +1327,13 @@
                       <span className="sr-only">Customer pays in</span>
                       <div data-req-field="amt" className={'cd-money gg-money' + (missField === 'amt' ? ' cd-tx-missing' : '')}>
                         <CcyPicker pill value={inCcy} onChange={(v) => { setInCcy(v); resetPricing(); }} />
-                        <input value={inAmt} onChange={e => setInAmt(e.target.value)} inputMode="decimal" autoFocus placeholder="0.00" aria-label="Customer pays in" className="gg-amt" />
+                        <input value={(() => { const t = String(inAmt || ''); const m = /^(\d+)(\.\d*)?$/.exec(t); return m ? m[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (m[2] || '') : t; })()} onChange={e => {
+                          /* v2.8: commas go in as you type; what is kept is the
+                             plain figure. One ticket stops at nine digits. */
+                          const raw = e.target.value.replace(/,/g, '');
+                          if (raw !== '' && !/^\d{0,9}(\.\d{0,8})?$/.test(raw)) return;
+                          setInAmt(raw);
+                        }} inputMode="decimal" autoFocus placeholder="0.00" aria-label="Customer pays in" className="gg-amt" data-len={String(inAmt || '').length > 9 ? 'long' : String(inAmt || '').length > 6 ? 'mid' : ''} />
                       </div>
                     </div>
                     <div className="gg-mid cd-tx-rate-line">
