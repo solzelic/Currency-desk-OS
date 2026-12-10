@@ -5,7 +5,7 @@
    snapshot is only there so the board can publish. */
 import { createRequire } from "node:module";
 import path from "node:path";
-import { seamTest as test, expect, hasLedger, landOnDesktop, codeFor, logSize } from "./fixtures";
+import { seamTest as test, expect, hasLedger, landOnDesktop, codeFor, logSize, openSettings } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 test.skip(!hasLedger, "needs SEAM_DATABASE_URL — the embedded database has no ledger");
@@ -84,7 +84,7 @@ test("a Serbia desk identifies at 5,000 EUR and shows the airside switch", async
       return t && t.idThreshold && t.idThreshold.effective;
     }), { timeout: 20_000 }).toBe("500000.00");
 
-    await page.getByText(/^Settings$/i).first().click();
+    await openSettings(page);
     await page.locator('div[style*="width: 212px"]').getByText(/Compliance & jurisdiction/i).first().click();
     const airside = page.getByTestId("serbia-airside");
     await expect(airside).toBeVisible();

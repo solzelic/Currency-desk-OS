@@ -2,7 +2,7 @@
    "No till": the person is not posted to a till. Someone who is
    posted still shows that till's name. */
 import type { Page } from "@playwright/test";
-import { test, expect, signInAtDesk } from "./fixtures";
+import { test, expect, signInAtDesk, openSettings } from "./fixtures";
 
 async function dismissTour(page: Page): Promise<void> {
   const skip = page.locator(".cdos-tour-skip");
@@ -22,7 +22,7 @@ async function openEmployees(page: Page): Promise<void> {
     if (!(await sheet.isVisible())) await page.locator('#phonebar [data-phone-app="more"]').click();
     await page.locator('#phone-more [data-phone-app="settings"]').click();
   } else {
-    await page.locator('[data-app="settings"]').click();
+    await openSettings(page);
   }
   await dismissTour(page);
   const employees = page.getByRole("button", { name: "Employees" });

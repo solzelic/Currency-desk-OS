@@ -4245,3 +4245,11 @@ html[data-cdtheme="dark"] .fbar .fb svg [stroke="#17140F"] { stroke: currentColo
 /* Home: a skipped card slides out to the right before it leaves. */
 @keyframes cdSkipOut { to { opacity: 0; transform: translate3d(64px, 0, 0) scale(0.97); } }
 .dhome-card.out { animation: cdSkipOut 0.3s cubic-bezier(.6,0,.2,1) forwards !important; pointer-events: none; }
+
+/* The dock holds the apps you live in. Built to the app bar in the design
+   file: on a desktop the Cash drawer and the assistant are on the tools
+   bar and Settings is in the power menu, so the dock does not repeat
+   them. A phone has its own bar and is unchanged. */
+@media (min-width: 431px) {
+  #appbar .app-btn[data-app="till"], #appbar .app-btn[data-app="assistant"], #appbar .app-btn[data-app="settings"] { display: none; }
+}

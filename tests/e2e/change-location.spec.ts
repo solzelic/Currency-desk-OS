@@ -1,13 +1,13 @@
 /* There is no location switch on the desk. Settings says where this
    session is signed in, and changing location is a sign-out that says
    so first. */
-import { test, expect, signInAtDesk } from "./fixtures";
+import { test, expect, signInAtDesk, openSettings } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 async function openMyAccount(page: Page) {
   const skip = page.locator(".cdos-tour-skip");
   if (await skip.isVisible({ timeout: 2_000 }).catch(() => false)) await skip.click();
-  await page.locator('[data-app="settings"]').click();
+  await openSettings(page);
   if (await skip.isVisible({ timeout: 2_000 }).catch(() => false)) await skip.click();
   await page.getByRole("button", { name: /My account/ }).click();
   const row = page.locator("[data-signed-in-at]");

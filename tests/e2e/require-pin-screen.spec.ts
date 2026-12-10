@@ -3,7 +3,7 @@
    call is not made by opening the other person's row. A non-owner
    does not get the PIN switches, and a refused save shows the
    server's sentence. */
-import { test, expect, signInAtDesk, landOnDesktop } from "./fixtures";
+import { test, expect, signInAtDesk, landOnDesktop, openSettings } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 async function account(page: Page) {
@@ -24,7 +24,7 @@ async function openEmployees(page: Page): Promise<void> {
     if (!(await sheet.isVisible())) await page.locator('#phonebar [data-phone-app="more"]').click();
     await page.locator('#phone-more [data-phone-app="settings"]').click();
   } else {
-    await page.locator('[data-app="settings"]').click();
+    await openSettings(page);
   }
   await dismissTour(page);
   const employees = page.getByRole("button", { name: "Employees" });
