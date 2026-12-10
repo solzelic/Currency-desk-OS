@@ -149,7 +149,7 @@
      Native <select> can't show a short code in the trigger but a code+name in
      the list, and renders flag emoji unreliably. This portals a styled menu so
      it never clips inside the scrolling form, and follows the rate-board order. */
-  function CcyPicker({ value, onChange, disabled }) {
+  function CcyPicker({ value, onChange, disabled, pill }) {
     const [open, setOpen] = useState(false);
     const [rect, setRect] = useState(null);
     const btnRef = useRef(null);
@@ -164,7 +164,9 @@
     const list = boardOrderedCCY();
     const toggle = () => { if (!open && btnRef.current) setRect(btnRef.current.getBoundingClientRect()); setOpen(o => !o); };
     return (<>
-      <button ref={btnRef} type="button" onClick={toggle} className="px-3 flex items-center gap-1.5 font-semibold text-sm flex-none" style={{ borderRight: `1px solid ${CD.line}`, background: 'var(--cd-chip)', color: CD.ink, minWidth: 64 }}>{value}<Ic n="chev" s={12} c={CD.mute} /></button>
+      {pill
+        ? <button ref={btnRef} type="button" onClick={toggle} className="cd-v28-ccy">{(() => { const F = window.CDOS.ratesUi && window.CDOS.ratesUi.Flag; return F ? <span aria-hidden="true" className="cd-v28-flag"><F code={value} size={22} /></span> : null; })()}{value}<span aria-hidden="true" className="cd-v28-chev"><Ic n="chev" s={11} c={CD.mute} /></span></button>
+        : <button ref={btnRef} type="button" onClick={toggle} className="px-3 flex items-center gap-1.5 font-semibold text-sm flex-none" style={{ borderRight: `1px solid ${CD.line}`, background: 'var(--cd-chip)', color: CD.ink, minWidth: 64 }}>{value}<Ic n="chev" s={12} c={CD.mute} /></button>}
       {open && rect && ReactDOM.createPortal(
         <div style={{ position: 'fixed', left: rect.left, top: rect.bottom + 4, width: 224, maxHeight: 288, overflowY: 'auto', background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 11, boxShadow: '0 16px 38px var(--cd-shade)', zIndex: 99998 }}>
           {list.map(c => { const on = c === value; return (
@@ -560,6 +562,7 @@
        this form mounted, drawing nothing, until it is picked up. Nothing
        is posted and no cash moves. An empty deal just closes. The Ledger's
        own New transaction passes no onHold and closes as it always has. */
+    const [kindOpen, setKindOpen] = useState(false);
     const holdNow = () => onHold({ customer: String(customer || query || '').trim(), type, amount: String(inAmt || '').trim(), from: inCcy, to: outCcy });
     const requestClose = () => {
       if (phoneSheet && dealDirty) { setDiscardAsk(true); return; }
@@ -577,6 +580,15 @@
           const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
           if (!typing) { e.preventDefault(); holdNow(); return; }
         }
+        /* v2.8 over the desk: F flips the deal, T opens the kind. Never
+           while a field has the cursor. */
+        if (deskPop && !e.metaKey && !e.ctrlKey && !e.altKey && !present && !addFlow && !quickChk && !recordId && !discardAsk) {
+          const t2 = e.target;
+          const typing2 = t2 && (t2.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t2.tagName || ''));
+          if (!typing2 && (e.key === 'f' || e.key === 'F') && type === 'Currency Exchange') { e.preventDefault(); setInCcy(outCcy); setOutCcy(inCcy); setLock(null); setOverride(false); setManualRate(''); return; }
+          if (!typing2 && (e.key === 't' || e.key === 'T')) { e.preventDefault(); setKindOpen(o => !o); return; }
+          if (e.key === 'Escape' && kindOpen) { e.preventDefault(); setKindOpen(false); return; }
+        }
         if (e.key !== 'Escape' || present || addFlow || quickChk || recordId) return;
         if (discardAsk) { setDiscardAsk(false); return; }
         if (phoneSheet && dealDirty) { setDiscardAsk(true); return; }
@@ -585,7 +597,7 @@
       };
       document.addEventListener('keydown', h);
       return () => document.removeEventListener('keydown', h);
-    }, [onClose, onHold, parked, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty, customer, query, type, inAmt, inCcy, outCcy]);
+    }, [onClose, onHold, parked, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty, customer, query, type, inAmt, inCcy, outCcy, kindOpen, deskPop]);
     /* The soft keyboard shrinks the visual viewport and leaves the layout
        viewport tall, so a footer pinned to the layout bottom sits under
        the keys. The sheet tracks the visual viewport, and the footer sits
@@ -1185,8 +1197,23 @@
         <div ref={sheetRef} onMouseDown={e => e.stopPropagation()} className="cd-tx w-full flex flex-col" style={{ maxWidth: 940, maxHeight: 'calc(100vh - 32px)', background: CD.paper, border: `1px solid ${CD.ink}`, borderRadius: 16, boxShadow: '0 24px 70px var(--cd-scrim)', overflow: 'hidden' }}>
           {/* header */}
           <div className="cd-tx-head flex-none flex items-center justify-between px-5 py-3.5" style={{ borderBottom: `1px solid ${CD.line}`, background: 'var(--cd-panel)' }}>
-            <div className="flex items-center gap-2.5"><span className="grid place-items-center" style={{ width: 32, height: 32, background: CD.ink, borderRadius: 9 }}><Ic n={meta.icon} s={17} c="var(--cd-on-ink)" /></span><div><div className="font-semibold leading-tight" style={{ color: CD.ink }}>New transaction</div><div className="cd-tx-quiet text-[11px]" style={{ color: CD.mute }}>{meta.short} · {me.name} · {phoneDay(TODAY)}</div></div></div>
+            {deskPop
+              ? <div className="cd-v28-headl" data-v28-head>
+                  {/* v2.8: the title in the serif, then the kind as one chip
+                      (T), the rest of the six kinds behind it. */}
+                  <h2 className="cd-v28-title">New transaction</h2>
+                  <div className="cd-v28-kindwrap">
+                    <button type="button" data-v28-kind aria-haspopup="menu" aria-expanded={kindOpen} onClick={() => setKindOpen(o => !o)} className="cd-v28-kind"><Ic n={meta.icon} s={15} c={CD.ink} /> {meta.short} <span aria-hidden="true" className="cd-v28-chev"><Ic n="chev" s={11} c={CD.mute} /></span></button>
+                    {kindOpen && <div className="cd-v28-kinds" role="menu" data-v28-kinds>
+                      {TYPE_LIST.map(t => { const m2 = TYPE_META[t]; const on = type === t; return (
+                        <button key={t} type="button" role="menuitem" className={on ? 'on' : ''} onClick={() => { setType(t); setKindOpen(false); }}><Ic n={m2.icon} s={15} c={on ? CD.green : CD.mute} /><span><b>{m2.short}</b><i>{m2.blurb}</i></span>{on && <Ic n="check" s={13} c={CD.green} />}</button>); })}
+                    </div>}
+                  </div>
+                  <span className="cd-tx-quiet cd-v28-who">{me.name} · {phoneDay(TODAY)}</span>
+                </div>
+              : <div className="flex items-center gap-2.5"><span className="grid place-items-center" style={{ width: 32, height: 32, background: CD.ink, borderRadius: 9 }}><Ic n={meta.icon} s={17} c="var(--cd-on-ink)" /></span><div><div className="font-semibold leading-tight" style={{ color: CD.ink }}>New transaction</div><div className="cd-tx-quiet text-[11px]" style={{ color: CD.mute }}>{meta.short} · {me.name} · {phoneDay(TODAY)}</div></div></div>}
             <div className="flex items-center gap-1.5">
+              {deskPop && <span className="cd-v28-keys" aria-hidden="true">H holds · T changes the kind{isExchange ? ' · F flips' : ''}</span>}
               {/* Hold, over the desk only: the deal goes to On hold on the
                   tools bar. Nothing started, nothing to hold. */}
               {deskPop && onHold && <button type="button" data-deal-hold onClick={() => dealDirty && holdNow()} disabled={!dealDirty} title={dealDirty ? 'Put this deal on hold (H)' : 'Nothing to hold yet'} className="cd-tx-hold flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-semibold" style={{ borderRadius: 8, border: `1px solid ${CD.line}`, background: 'transparent', color: dealDirty ? CD.ink : CD.faint, cursor: dealDirty ? 'pointer' : 'default' }}><Ic n="clock" s={13} c={dealDirty ? CD.ink : CD.faint} /> Hold <kbd style={{ fontFamily: 'Space Mono, monospace', fontSize: 10, color: CD.faint }}>H</kbd></button>}
@@ -1199,7 +1226,7 @@
               On a phone the scroll owns the bar, and the bar moves off
               with the fields instead of staying pinned. */}
           <div className="cd-tx-scroll">
-          <div className="cd-tx-types-bar flex-none px-5 pt-3.5 pb-3" style={{ borderBottom: `1px solid ${CD.line}`, background: 'var(--cd-panel)' }}>
+          {!deskPop && <div className="cd-tx-types-bar flex-none px-5 pt-3.5 pb-3" style={{ borderBottom: `1px solid ${CD.line}`, background: 'var(--cd-panel)' }}>
             <div className="cd-tx-types grid gap-1.5" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
               {TYPE_LIST.map(t => { const on = type === t; const m = TYPE_META[t]; return (
                 <button key={t} ref={on ? selectedChip : null} onClick={() => setType(t)} className={"flex flex-col items-center gap-1.5 py-2.5 px-1" + (on ? " is-on" : "")} style={{ border: `1px solid ${on ? CD.ink : CD.line}`, background: on ? CD.ink : 'var(--cd-panel)', color: on ? 'var(--cd-on-ink)' : CD.mute, borderRadius: 10, transition: 'all .12s' }}>
@@ -1208,7 +1235,7 @@
                 </button>); })}
             </div>
             <div className="cd-tx-blurb text-[12px] mt-2.5 flex items-center gap-1.5" style={{ color: CD.mute }}><Ic n={meta.icon} s={13} c={CD.mute} /> {meta.blurb}</div>
-          </div>
+          </div>}
 
           {/* body: form | rail.
               The cd-tx-* classes are how a phone stacks this. Under 600px,
@@ -1218,7 +1245,8 @@
             {/* LEFT — the form */}
             <div className="cd-tx-form flex-1 min-w-0 overflow-auto px-5 py-4 space-y-4" style={{ borderRight: `1px solid ${CD.line}` }}>
               {/* customer (sender/purchaser/payer) */}
-              <div data-req-field="cust" className={missField === 'cust' ? 'cd-tx-missing' : undefined}>
+              <div data-req-field="cust" className={(missField === 'cust' ? 'cd-tx-missing' : '') + (deskPop ? ' cd-v28-cust' : '') || undefined}>
+              {deskPop && <span className="v28-step" aria-hidden="true">1</span>}
               <CustomerPicker label={custLabel} hint={idRequired ? 'ID required' : 'optional'} value={customer} query={query} setQuery={(v) => { setQuery(v); setCustomer(v); }} onPick={onPick} names={names} clients={clients} onAddNew={onAddNew} onClear={onClear} idRequired={idRequired} />
               </div>
               {window.CDOS.deskPack && window.CDOS.deskPack() && window.CDOS.deskPack().packId === 'pack-rs-v1' && type === 'Currency Exchange' && (
@@ -1278,7 +1306,37 @@
 
               {/* ---------------- EXCHANGE ---------------- */}
               {isExchange && (
-                <div className="p-3.5" style={{ background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12 }}>
+                <div className={'p-3.5' + (deskPop ? ' cd-v28-card' : '')} style={{ background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12 }}>
+                  {deskPop ? <>
+                  {/* v2.8: the customer gives on the left, gets on the right,
+                      the rate between them on a line with the green dot that
+                      flips the deal (F). The amount they give is the one
+                      typed; the other is the server's quote. */}
+                  <div className="cd-v28-gg" data-v28-exchange>
+                    <div className="gg-side">
+                      <div className="gg-k"><span className="v28-step">2</span>Customer gives</div>
+                      <span className="sr-only">Customer pays in</span>
+                      <div data-req-field="amt" className={'cd-money gg-money' + (missField === 'amt' ? ' cd-tx-missing' : '')}>
+                        <CcyPicker pill value={inCcy} onChange={(v) => { setInCcy(v); resetPricing(); }} />
+                        <input value={inAmt} onChange={e => setInAmt(e.target.value)} inputMode="decimal" autoFocus placeholder="0.00" aria-label="Customer pays in" className="gg-amt" />
+                      </div>
+                    </div>
+                    <div className="gg-mid cd-tx-rate-line">
+                      <span className="cd-tx-rate-shown gg-rate">{exchangeRateLine || (quotePending ? 'Pending' : '')}</span>
+                      <div className="gg-track"><span></span><button type="button" onClick={swap} title="Flip the deal (F)" aria-label="Swap" className="cd-tx-swap gg-dot"></button><span></span></div>
+                      <span data-side={dealSide || ''} className="cd-tx-side gg-sidelbl">{(override ? 'Hand rate' : lockLive ? 'Held rate' : 'Shop rate') + ' · ' + (dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross')}</span>
+                      <SheetRateNote on={liveFace.rounded} hold={quotePending} />
+                    </div>
+                    <div className="gg-side right">
+                      <div className="gg-k">Customer gets</div>
+                      <div className="cd-money gg-money">
+                        <CcyPicker pill value={outCcy} onChange={(v) => { setOutCcy(v); resetPricing(); }} />
+                        <div className={'gg-amt cd-tx-receive' + (shownOut ? '' : ' none')}>{shownOut ? unitText(shownOut, outCcy) : (quotePending ? 'Pending' : 'Not set')}</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="gg-hint">Type what they give. The other side is quoted.</div>
+                  </> : <>
                   <Lbl>Customer pays in</Lbl>
                   <div data-req-field="amt" className={missField === 'amt' ? 'cd-tx-missing' : undefined}>
                   <Money value={inAmt} onChange={setInAmt} ccy={inCcy} onCcy={(v) => { setInCcy(v); resetPricing(); }} big autoFocus />
@@ -1293,6 +1351,7 @@
                   </div>
                   <Lbl>Customer receives</Lbl>
                   <Money value={shownOut ? unitText(shownOut, outCcy) : 'Not set'} ccy={outCcy} onCcy={(v) => { setOutCcy(v); resetPricing(); }} readOnly accent={CD.green} mark="cd-tx-receive" big />
+                  </>}
                   <div className="grid grid-cols-2 gap-2 mt-3">
                     <div className="cd-tx-rate-field"><Lbl hint={override ? 'hand-priced' : lockLive ? 'held' : 'as published · tap to edit'}>Board rate</Lbl><div className="flex items-center" style={{ ...inSty, borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line }}><input value={override ? manualRate : (heldRateText || serverRateText || 'Rate unavailable')} onFocus={() => { if (!override && !lockLive) { setManualRate(serverRateText); setOverride(true); } }} onChange={e => { setLock(null); setOverride(true); setManualRate(e.target.value); }} inputMode="decimal" title="Type to hand-price this deal" className="cd-tx-rate w-full text-sm px-2.5 py-2 outline-none text-right bg-transparent" style={{ fontVariantNumeric: 'tabular-nums', color: CD.ink, cursor: 'text' }} />{lockLive && !override && <span className="px-1.5 flex-none flex items-center gap-1 text-[10px]" style={{ color: CD.amber, fontFamily: 'Space Mono, monospace' }}><Ic n="lock" s={11} c={CD.amber} />{lockClock}</span>}</div></div>
                     <div><Lbl>Fee ({home})</Lbl><input value={fee} onChange={e => { setFeeTyped(true); setFee(e.target.value); }} inputMode="decimal" placeholder="0.00" className="cd-tx-fee w-full text-sm px-2.5 py-2 outline-none text-right" style={{ ...inSty, fontVariantNumeric: 'tabular-nums' }} /></div>
@@ -1301,7 +1360,7 @@
                     {tq
                       ? <span className="flex items-center gap-1.5 text-[11px]" style={{ color: '#8A4B2F', fontFamily: 'Space Mono, monospace' }}><Ic n="smartphone" s={12} c="#8A4B2F" />Priced by {tq.ref}</span>
                       : (!phoneSheet || smsOn) && <button onClick={() => { setTqOpen(o => !o); setTqErr(''); }} title="The customer got a quote by text — enter their ref and it fills this deal in" className="cd-tx-hit tg-send flex items-center gap-2 text-[12.5px] px-3.5 py-2 font-semibold" style={{ border: '1px solid #8A4B2F', background: tqOpen ? '#F2E6DD' : '#8A4B2F', color: tqOpen ? '#8A4B2F' : '#fff', borderRadius: 8 }}><Ic n="smartphone" s={14} c={tqOpen ? '#8A4B2F' : '#fff'} /> Text quote</button>}
-                    <button onClick={() => { if (override) { setOverride(false); setManualRate(''); } else { setManualRate(serverRateText); setOverride(true); setLock(null); } }} title={override ? 'Back to the desk rate' : 'Hand-price this deal'} className="cd-tx-hit flex items-center gap-1.5 text-[11px] px-2.5 py-1.5 font-medium" style={{ border: `1px solid ${override ? CD.ink : CD.line}`, background: override ? CD.ink : 'transparent', color: override ? 'var(--cd-on-ink)' : CD.ink, borderRadius: 7 }}><Ic n="pencil" s={11} c={override ? 'var(--cd-on-ink)' : CD.ink} /> {override ? 'Hand-priced' : 'Override'}</button>
+                    <button onClick={() => { if (override) { setOverride(false); setManualRate(''); } else { setManualRate(serverRateText); setOverride(true); setLock(null); } }} title={override ? 'Back to the desk rate' : 'Hand-price this deal'} className="cd-tx-hit flex items-center gap-1.5 text-[11px] px-2.5 py-1.5 font-medium" style={{ border: `1px solid ${override ? CD.ink : CD.line}`, background: override ? CD.ink : 'transparent', color: override ? 'var(--cd-on-ink)' : CD.ink, borderRadius: 7 }}><Ic n="pencil" s={11} c={override ? 'var(--cd-on-ink)' : CD.ink} /> {override ? 'Hand-priced' : (deskPop ? 'Change the rate' : 'Override')}</button>
                   </div>
                 </div>
               )}
@@ -1463,6 +1522,27 @@
             {/* RIGHT — ticket + checklist */}
             <div className="cd-tx-rail flex-none flex flex-col" style={{ width: 320, background: 'var(--cd-chip)' }}>
               <div className="cd-tx-rail-scroll flex-1 overflow-auto p-4 space-y-3">
+                {/* v2.8: what this amount needs, from the rules in force: the
+                    ID line and the report line, and where this deal sits. */}
+                {deskPop && isExchange && (() => {
+                  const fmtLine = (v) => v == null ? null : fmt(v, home).replace(/\.00$/, '');
+                  const marks = [{ k: 'under', at: idFloor, label: idFloor != null ? 'Under ' + fmtLine(idFloor) : 'Any amount' }];
+                  if (idFloor != null) marks.push({ k: 'id', at: idFloor, label: 'From ' + fmtLine(idFloor) });
+                  if (TH != null) marks.push({ k: 'report', at: TH, label: 'From ' + fmtLine(TH) });
+                  const v = unpriced ? 0 : (inCadEquiv || 0);
+                  const stage = TH != null && single ? 'report' : (idFloor != null && v >= idFloor ? 'id' : 'under');
+                  const said = paused ? 'The rules are not set, so the desk cannot say yet.'
+                    : stage === 'report' ? 'ID, and a ' + (regime.largeCode || 'report') + ' is due.'
+                    : stage === 'id' ? 'A name and their ID.'
+                    : 'A name. No ID needed.';
+                  const packName = packNow && (packNow.name || packNow.jurisdiction);
+                  return (<div className="cd-v28-needs" data-v28-needs data-stage={stage}>
+                    <div className="nh"><span>What this amount needs</span>{packName && <b>{packName} rules</b>}</div>
+                    <div className="nbar" style={{ gridTemplateColumns: 'repeat(' + marks.length + ', 1fr)' }}>{marks.map(m => <span key={m.k} className={m.k === stage ? 'on' : (marks.findIndex(x => x.k === m.k) < marks.findIndex(x => x.k === stage) ? 'past' : '')}></span>)}</div>
+                    <div className="nlab" style={{ gridTemplateColumns: 'repeat(' + marks.length + ', 1fr)' }}>{marks.map(m => <span key={m.k} className={m.k === stage ? 'on' : ''}>{m.label}</span>)}</div>
+                    <div className="nsay">{said}</div>
+                  </div>);
+                })()}
                 {/* deal ticket */}
                 <div className="cd-tx-ticket" style={{ background: CD.ink, borderRadius: 12, padding: 16, color: 'var(--cd-on-ink)' }}>
                   <div className="flex items-center justify-between" style={{ borderBottom: '1px solid var(--cd-on-ink-faint)', paddingBottom: 10 }}>
@@ -1543,6 +1623,17 @@
             </div>
           </div>
           </div>
+          {/* v2.8: the strip at the foot. What this ticket is, which way it
+              goes, who is on it, when, and whose rules. No receipt number
+              until the ledger gives one. */}
+          {deskPop && <div className="cd-v28-strip" data-v28-strip>
+            <span className="d"></span><b>{serverQuote ? 'Frozen quote' : 'Draft'}</b>
+            {isExchange && dealSide && <span>{dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross ' + inCcy + ' to ' + outCcy}</span>}
+            {!isExchange && <span>{meta.short}</span>}
+            <span>{me.name}</span>
+            <span>{phoneDay(TODAY)} · {window.CDOS.deskTime ? window.CDOS.deskTime(new Date(nowMs), settings && settings.timeFormat, (settings && settings.timezone) || 'America/Toronto') : ''}</span>
+            {(packNow && (packNow.name || packNow.jurisdiction)) && <span className="r">{packNow.name || packNow.jurisdiction} rules</span>}
+          </div>}
           {discardAsk && (
             <div className="cd-tx-discard" onMouseDown={e => { e.stopPropagation(); setDiscardAsk(false); }}>
               <div role="dialog" aria-label="Discard this deal?" onMouseDown={e => e.stopPropagation()} className="cd-tx-discard-sheet">
