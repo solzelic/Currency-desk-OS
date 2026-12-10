@@ -102,3 +102,38 @@ describe("Lock rates", () => {
     await as("r.haddad", "PUT", "/api/rates/lock", { locked: false });
   });
 });
+
+describe("Lock rates for a while", () => {
+  it("a lock with minutes ends by itself: the board reads unlocked, publishing and the market move it again", async () => {
+    await as("r.haddad", "PUT", "/api/rates/lock", { locked: false });
+    const res = await as("r.haddad", "PUT", "/api/rates/lock", { locked: true, minutes: 60 });
+    expect(res.statusCode, res.body).toBe(200);
+    const until = res.json().locked.until as number;
+    expect(until - Date.now()).toBeGreaterThan(59 * 60000);
+    expect(until - Date.now()).toBeLessThanOrEqual(60 * 60000);
+    expect((await as("m.costa", "GET", "/api/rates")).json().locked).toMatchObject({ by: "r.haddad", until });
+    expect((await as("r.haddad", "POST", "/api/rates/publish", BODY)).statusCode).toBe(409);
+    /* The hour passes. Nothing has to run: the time alone ends it. */
+    await handle.db.update(schema.branches).set({ ratesLockedUntil: new Date(Date.now() - 1000) }).where(eq(schema.branches.id, DEMO.branchId));
+    expect((await as("m.costa", "GET", "/api/rates")).json().locked).toBeNull();
+    expect((await as("r.haddad", "POST", "/api/rates/publish", BODY)).statusCode).toBe(200);
+    await handle.db.update(schema.branches).set({ autoPublishRates: true }).where(eq(schema.branches.id, DEMO.branchId));
+    expect(await publishFromMarket(handle.db, PULL, DEMO.branchId)).not.toBeNull();
+    await handle.db.update(schema.branches).set({ autoPublishRates: false }).where(eq(schema.branches.id, DEMO.branchId));
+  });
+
+  it("a lock with no minutes still holds until someone unlocks it, and minutes come only with a lock", async () => {
+    expect((await as("r.haddad", "PUT", "/api/rates/lock", { locked: true })).json().locked.until).toBeUndefined();
+    expect((await as("r.haddad", "PUT", "/api/rates/lock", { locked: false, minutes: 60 })).statusCode).toBe(400);
+    expect((await as("r.haddad", "PUT", "/api/rates/lock", { locked: true, minutes: 2 })).statusCode).toBe(400);
+    expect((await as("r.haddad", "PUT", "/api/rates/lock", { locked: true, minutes: 9999 })).statusCode).toBe(400);
+    expect((await as("m.costa", "PUT", "/api/rates/lock", { locked: true, minutes: 60 })).statusCode).toBe(403);
+    /* Giving an open-ended lock an end keeps who locked it and writes the minutes to the audit log. */
+    const res = await as("r.haddad", "PUT", "/api/rates/lock", { locked: true, minutes: 30 });
+    expect(res.json().locked).toMatchObject({ by: "r.haddad" });
+    const audit = await handle.db.select().from(schema.auditEvents)
+      .where(and(eq(schema.auditEvents.action, "rates.lock"), eq(schema.auditEvents.tenantId, DEMO.tenantId)));
+    expect(audit.map((a) => a.detail)).toContainEqual({ old: true, new: true, minutes: 30 });
+    await as("r.haddad", "PUT", "/api/rates/lock", { locked: false });
+  });
+});

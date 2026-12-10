@@ -4253,3 +4253,12 @@ html[data-cdtheme="dark"] .fbar .fb svg [stroke="#17140F"] { stroke: currentColo
 @media (min-width: 431px) {
   #appbar .app-btn[data-app="till"], #appbar .app-btn[data-app="assistant"], #appbar .app-btn[data-app="settings"] { display: none; }
 }
+
+/* Rates menu: what the ticker shows, and where the rates come from. */
+.dm-lab { padding: 4px 10px 2px; font-family: var(--f-mono); font-size: calc(9px * var(--ts, 1)); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.rate-menu .rm-seg { padding: 0 6px 4px; }
+.dm-seg button:disabled { opacity: 0.45; cursor: default; }
+.rm-prov { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: baseline; padding: 6px 10px 8px; }
+.rm-prov span { font-family: var(--f-mono); font-size: calc(9px * var(--ts, 1)); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.rm-prov b { font-family: var(--f-display); font-size: calc(13px * var(--ts, 1)); font-weight: 600; text-align: right; color: var(--ink); }
+.rm-prov i { grid-column: 1 / -1; font-style: normal; font-family: var(--f-display); font-size: calc(11.5px * var(--ts, 1)); color: var(--mute); text-align: right; }
