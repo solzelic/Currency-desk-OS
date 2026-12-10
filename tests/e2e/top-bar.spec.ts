@@ -74,3 +74,48 @@ test("a cashier's who menu has no Add someone", async ({ page }) => {
   await expect(page.locator(".acct-menu").first()).toBeVisible();
   await expect(page.locator("[data-who-add]")).toHaveCount(0);
 });
+
+test("the owner's shop name opens Locations: a pin and a row per branch, here in green, and going elsewhere asks before signing out", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await page.locator("#tenantbar .tenant-name").click();
+  const pop = page.locator("[data-locations]");
+  await expect(pop).toBeVisible();
+  const pins = pop.locator("[data-loc-pin]");
+  const rows = pop.locator("[data-loc-row]");
+  expect(await pins.count()).toBeGreaterThanOrEqual(1);
+  expect(await rows.count()).toBe(await pins.count());
+  await expect(pop.locator(".loc-pin.here")).toHaveCount(1);
+  await expect(pop.locator(".loc-row.on small")).toHaveText("here");
+  await expect(pop.getByText("Not to scale")).toBeVisible();
+  const box = (await pop.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(801);
+
+  /* Here: the tills at this branch. */
+  await pop.locator(".loc-row.on").click();
+  await expect(pop).toHaveCount(0);
+  await expect(page.locator("[data-till-list]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(640, 500);
+
+  const others = await rows.count();
+  if (others > 1) {
+    await page.locator("#tenantbar .tenant-logo").click();
+    await pop.locator(".loc-row:not(.on)").first().click();
+    const ask = page.locator('[data-change-location="ask"]');
+    await expect(ask).toBeVisible();
+    await expect(ask).toContainText("You will be signed out");
+    await page.keyboard.press("Escape");
+    await expect(ask).toHaveCount(0);
+    expect((await page.request.get("/api/auth/me")).status()).toBe(200);
+  }
+});
+
+test("for everyone else the shop name opens the tills at this branch", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "r.haddad");
+  await page.locator("#tenantbar .tenant-name").click();
+  await expect(page.locator("[data-locations]")).toHaveCount(0);
+  await expect(page.locator("[data-till-list]")).toBeVisible();
+});

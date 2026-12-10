@@ -2688,5 +2688,5 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       </div>, document.body);
   }
 
-  window.CDOS = Object.assign(window.CDOS || {}, { SettingsView });
+  window.CDOS = Object.assign(window.CDOS || {}, { SettingsView, ChangeLocationAsk });
 })();
