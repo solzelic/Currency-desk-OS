@@ -1309,8 +1309,9 @@
      a desk with no ledger sees — there, those tills are the only book there
      is — but nothing in either mode claims an operator the server has not
      named. See tillOccupant in cdos-backend.js. */
-  function StationSwitcher({ branches, station, setStation, log, lockTill, me, gate, ledgerScope, onSelectLedgerTill, onHandover, onOpenDrawer }) {
+  function StationSwitcher({ branches, station, setStation, log, lockTill, me, gate, ledgerScope, onSelectLedgerTill, onHandover, onOpenDrawer, chip, openRef }) {
     const [open, setOpen] = useState(false);
+    if (openRef) openRef.current = () => setOpen(true);
     const [pending, setPending] = useState(null);   // option key awaiting confirmation
     const [err, setErr] = useState('');
     const ref = useRef(null);
@@ -1353,16 +1354,7 @@
       });
     };
     const pendingOption = pending ? options.find(o => o.key === pending) : null;
-    return (<div ref={ref} style={{ position: 'relative' }}>
-      <button onClick={() => canSwitch && setOpen(o => !o)} title={canSwitch ? 'Switch till at this location' : (lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: open ? 'var(--cd-hover)' : 'transparent', border: 0, padding: '2px 6px', margin: '0 -6px', borderRadius: 7, cursor: canSwitch ? 'pointer' : 'default', color: 'inherit' }}>
-        <span style={{ width: 6, height: 6, borderRadius: 999, background: ab && ab.status === 'open' ? CD.green : CD.faint, flex: 'none' }}></span>
-        {/* The place is said quietly and the till in bold: the till is what a
-            teller changes, and the place only changes by signing out. */}
-        <span data-station-place style={{ fontSize: 12, fontWeight: at ? 500 : 600, color: at ? CD.mute : 'inherit', whiteSpace: 'nowrap' }}>{ab ? ab.name : 'Station'}</span>
-        {at && <span data-station-till style={{ fontSize: 12, fontWeight: 700, color: 'inherit', whiteSpace: 'nowrap' }}>· {at.name.replace(/\s+—.*/, '')}</span>}
-        {canSwitch && <span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}><Ic n="chev" s={11} c={CD.faint} /></span>}
-      </button>
-      {open && canSwitch && (<div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 7, width: 250, background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12, boxShadow: '0 16px 44px var(--cd-shade)', zIndex: 9999, overflow: 'hidden' }}>
+    const listOf = (pos) => (<div data-till-list style={{ position: 'absolute', top: '100%', left: 0, ...pos, marginTop: 7, width: 250, background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12, boxShadow: '0 16px 44px var(--cd-shade)', zIndex: 9999, overflow: 'hidden' }}>
         <div style={{ padding: '9px 12px', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: CD.faint, fontFamily: 'Space Mono, monospace', borderBottom: `1px solid ${CD.lineSoft}` }}>{(onLedger && ledgerScope.active && ledgerScope.active.branchName) || (ab ? ab.name : '')} · switch till</div>
         {options.map(o => (
           <button key={o.key} onClick={() => pick(o.key)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: o.on ? CD.brassSoft : 'transparent', border: 0, cursor: 'pointer', textAlign: 'left' }}>
@@ -1379,9 +1371,90 @@
           {onOpenDrawer && <button type="button" data-till-open onClick={() => { setOpen(false); onOpenDrawer(); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'transparent', border: 0, cursor: 'pointer', textAlign: 'left', fontSize: 12, color: CD.ink }}><Ic n="plus" s={13} c={CD.mute} /> Open a till<span style={{ marginLeft: 'auto', color: CD.faint, fontSize: 10.5 }}>Cash drawer</span></button>}
         </div> : null}
         <div style={{ padding: '8px 12px', borderTop: `1px solid ${CD.lineSoft}`, fontSize: 10.5, color: CD.faint, display: 'flex', alignItems: 'center', gap: 6 }}><Ic n="logout" s={11} c={CD.faint} /> To change store, sign out &amp; back in.</div>
-      </div>)}
+      </div>);
+    const confirmOf = () => (window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, { branch: { name: (onLedger && ledgerScope.active && ledgerScope.active.branchName) || (ab && ab.name) }, till: { name: pendingOption.name, operator: pendingOption.occupant }, me, onClose: () => setPending(null), onConfirm: confirmPick }));
+    /* `chip`: the same switcher as the till in the top bar, beside the bell,
+       shown when the second bar no longer says which till this is (the
+       ticker at full length, or More room). Same list, same rules; only the
+       trigger and the side the list opens from change. */
+    if (chip) {
+      if (!at) return null;
+      return (<div ref={ref} className="mb-till" data-till-chip style={{ position: 'relative', padding: 0 }}>
+        <button type="button" onClick={() => canSwitch && setOpen(o => !o)} aria-haspopup={canSwitch ? 'menu' : undefined} aria-expanded={canSwitch ? open : undefined} title={canSwitch ? 'Switch till' : (lockTill ? 'Your assigned till — ask a manager to move you' : (ab ? ab.name : 'Your station'))} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 30, padding: '0 6px', border: 0, borderRadius: 8, background: open ? 'var(--hair)' : 'transparent', font: 'inherit', color: 'inherit', cursor: canSwitch ? 'pointer' : 'default' }}>
+          <i className="d"></i>{at.name.replace(/\s+—.*/, '')}
+          {canSwitch && <span style={{ display: 'inline-flex', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)' }}><Ic n="chev" s={10} c={CD.faint} /></span>}
+        </button>
+        {open && canSwitch && listOf({ right: 0, left: 'auto' })}
+        {pendingOption && confirmOf()}
+      </div>);
+    }
+    return (<div ref={ref} style={{ position: 'relative' }}>
+      <button onClick={() => canSwitch && setOpen(o => !o)} title={canSwitch ? 'Switch till at this location' : (lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: open ? 'var(--cd-hover)' : 'transparent', border: 0, padding: '2px 6px', margin: '0 -6px', borderRadius: 7, cursor: canSwitch ? 'pointer' : 'default', color: 'inherit' }}>
+        <span style={{ width: 6, height: 6, borderRadius: 999, background: ab && ab.status === 'open' ? CD.green : CD.faint, flex: 'none' }}></span>
+        {/* The place is said quietly and the till in bold: the till is what a
+            teller changes, and the place only changes by signing out. */}
+        <span data-station-place style={{ fontSize: 12, fontWeight: at ? 500 : 600, color: at ? CD.mute : 'inherit', whiteSpace: 'nowrap' }}>{ab ? ab.name : 'Station'}</span>
+        {at && <span data-station-till style={{ fontSize: 12, fontWeight: 700, color: 'inherit', whiteSpace: 'nowrap' }}>· {at.name.replace(/\s+—.*/, '')}</span>}
+        {canSwitch && <span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}><Ic n="chev" s={11} c={CD.faint} /></span>}
+      </button>
+      {open && canSwitch && listOf({})}
       {err && <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 7, width: 250, background: CD.flagSoft, color: CD.flag, border: `1px solid ${CD.flag}`, borderRadius: 10, padding: '8px 10px', fontSize: 11, zIndex: 9999 }} onClick={() => setErr('')}>{err}</div>}
-      {pendingOption && window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, { branch: { name: (onLedger && ledgerScope.active && ledgerScope.active.branchName) || (ab && ab.name) }, till: { name: pendingOption.name, operator: pendingOption.occupant }, me, onClose: () => setPending(null), onConfirm: confirmPick })}
+      {pendingOption && confirmOf()}
+    </div>);
+  }
+
+
+  /* ====================== LOCATIONS (the owner) ======================
+     The design file's "places": for the owner the logo and the shop name
+     open Locations, a small map with a pin per branch (green and pulsing
+     where you are) and a row per branch with its address, the tills open
+     and who is on. Everyone else gets Tills at this branch from the same
+     click. Going to another branch is what the app already does for a
+     change of location: one location per sign-in, so it asks, then signs
+     you out to choose it when you sign back in.
+     No branch record carries a map position, so the map is a plan of the
+     network, not a street map: pins keep their order and spacing, and the
+     map says it is not to scale. */
+  const LOC_SPOTS = [[62, 62], [46, 24], [20, 56], [82, 30], [34, 82], [78, 80], [14, 22], [56, 44]];
+  function LocationsPop({ branches, station, onClose, onGo, onTills }) {
+    const ref = useRef(null);
+    useEffect(() => {
+      const away = (e) => { if (ref.current && !ref.current.contains(e.target) && !(e.target.closest && e.target.closest('.tenant-brand'))) onClose(); };
+      const esc = (e) => { if (e.key === 'Escape') onClose(); };
+      document.addEventListener('mousedown', away); document.addEventListener('keydown', esc);
+      return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+    }, []);
+    const list = branches || [];
+    const openTills = (b) => (b.tills || []).filter(t => t.status !== 'closed');
+    const whoOn = (b) => openTills(b).map(t => t.operator || t.teller).filter(Boolean);
+    const place = (b) => String(b.city || '').replace(/^[^—]*—\s*/, '') || b.code || '';
+    const lineOf = (b) => {
+      if (b.status === 'closed') return 'Closed';
+      const n = openTills(b).length, w = whoOn(b);
+      return n + (n === 1 ? ' till open' : ' tills open') + (w.length ? ' · ' + (w.length > 2 ? w.length + ' on' : w.join(', ')) : '');
+    };
+    const here = list.find(b => b.id === station.branchId);
+    return (<div ref={ref} className="loc-pop" data-locations role="dialog" aria-label="Locations">
+      <div className="loc-th"><b>Locations</b><small>{list.filter(b => b.status !== 'closed').length} open</small></div>
+      <div className="loc-map" data-loc-map>
+        <svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 44 C 18 40, 30 50, 52 46 S 86 38, 100 42" className="loc-water" />
+          <path d="M0 18 L100 22 M0 34 L100 30 M24 0 L28 60 M58 0 L54 60 M80 0 L84 60" className="loc-road" />
+          <path d="M8 0 L44 60 M100 8 L64 60" className="loc-road thin" />
+        </svg>
+        {list.map((b, i) => { const [x, y] = LOC_SPOTS[i % LOC_SPOTS.length]; const on = b.id === station.branchId; return (
+          <button key={b.id} type="button" className={'loc-pin' + (on ? ' here' : '') + (b.status === 'closed' ? ' shut' : '')} data-loc-pin={b.id} style={{ left: x + '%', top: y + '%' }} title={b.name + (place(b) ? ' · ' + place(b) : '')} onClick={() => (on ? onTills() : onGo(b))}>
+            <span className="pd"><i></i></span><span className="pl">{b.name}</span>
+          </button>); })}
+        <span className="loc-scale">Not to scale</span>
+      </div>
+      {list.map(b => { const on = b.id === station.branchId; return (
+        <button key={b.id} type="button" className={'loc-row' + (on ? ' on' : '')} data-loc-row={b.id} onClick={() => (on ? onTills() : onGo(b))}>
+          <span className={'lav' + (on ? '' : ' off')}>{(b.code || b.name || '?').slice(0, 1).toUpperCase()}</span>
+          <span className="ltwo"><span>{b.name}</span><i>{[place(b), lineOf(b)].filter(Boolean).join(' · ')}</i></span>
+          <small>{on ? 'here' : (b.status === 'closed' ? 'closed' : 'go')}</small>
+        </button>); })}
+      <div className="loc-note">Signed in at {here ? here.name : 'this location'}. Going to another location signs you out; you choose it when you sign back in.</div>
     </div>);
   }
 
@@ -2613,6 +2686,16 @@
        skips this step, because the person who locked it is not there. */
     const [peopleOk, setPeopleOk] = useState(false);
     useEffect(() => { if (!acctMenu) setPeopleOk(false); }, [acctMenu, me.name]);
+    /* Locations (the owner) or Tills at this branch (everyone else), from
+       the logo and the shop name in the tenant bar. */
+    const [placesOpen, setPlacesOpen] = useState(false);
+    const [placeAsk, setPlaceAsk] = useState(null);
+    const tillsOpenRef = useRef(null);
+    const openPlaces = () => {
+      if (stage === 'signup-welcome') return;
+      if (me.role === 'Owner') { setPlacesOpen(o => !o); return; }
+      tillsOpenRef.current && tillsOpenRef.current();
+    };
     const proveMe = (then) => askPin({ title: 'Confirm it’s you', sub: 'Step 1 of 2 · your PIN', name: me.name, onOk: then });
     const switchTo = (s) => {
       setAcctMenu(false);
@@ -3897,9 +3980,8 @@
               /* With the ticker at full length, or with More room on, the second
                  bar no longer says which till this is, so the till goes up beside
                  the clock. The stylesheet shows it only then. */
-              const ab = branches.find(b => b.id === station.branchId);
-              const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
-              return at ? <React.Fragment><span className="mb-till" data-till-chip title={(ab.name || '') + ' \u00b7 ' + at.name}><i className="d"></i>{at.name.replace(/\s+\u2014.*/, '')}</span><span className="mb-till-div" aria-hidden="true"></span></React.Fragment> : null;
+              if (stage === 'signup-welcome') return null;
+              return <React.Fragment><StationSwitcher chip branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} /><span className="mb-till-div" aria-hidden="true"></span></React.Fragment>;
             })()}
             <span className="mb-clock"><Ic n="clock" s={12} /> <b><span className="mb-clock-face">{window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto')}</span><span className="mb-clock-sizer" aria-hidden="true">{(settings.timeFormat || '12h') === '24h' ? '23:59' : '12:45 pm'}</span></b></span>
             <span className="mb-op-div"></span>
@@ -3945,14 +4027,18 @@
 
       {/* TENANT BAR — the exchange house using the software */}
       <div id="tenantbar" className={chromeCollapsed ? 'collapsed' : ''}>
-        <div className="tenant-brand">
-          <div className="tenant-logo" title="Business logo — set in Settings → Business profile">
+        <div className="tenant-brand" style={{ position: 'relative' }}>
+          {/* The logo and the shop name: Locations for the owner, Tills at
+              this branch for everyone else (the design file's "places"). */}
+          <div className="tenant-logo" role="button" tabIndex={0} data-open-places onClick={openPlaces} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlaces(); } }} title={me.role === 'Owner' ? 'Locations' : 'Tills at this branch'} style={{ cursor: stage === 'signup-welcome' ? 'default' : 'pointer' }}>
             {settings.logo ? <img src={settings.logo} alt="logo" style={{ maxWidth: 40, maxHeight: 34, objectFit: 'contain' }} /> : <Ic n="building" s={23} c={CD.mute} />}
           </div>
           <div className="tenant-meta">
-            <span className="tenant-name">{settings.operatingName || settings.bizName || 'Exchange house'}</span>
-            {stage === 'signup-welcome' ? <span>Open · setting up</span> : <StationSwitcher branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} />}
+            <span className="tenant-name" role="button" tabIndex={0} data-open-places onClick={openPlaces} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlaces(); } }} title={me.role === 'Owner' ? 'Locations' : 'Tills at this branch'} style={{ cursor: stage === 'signup-welcome' ? 'default' : 'pointer' }}>{settings.operatingName || settings.bizName || 'Exchange house'}</span>
+            {stage === 'signup-welcome' ? <span>Open · setting up</span> : <StationSwitcher branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} openRef={tillsOpenRef} />}
           </div>
+          {placesOpen && <LocationsPop branches={branches} station={station} onClose={() => setPlacesOpen(false)} onTills={() => { setPlacesOpen(false); setTimeout(() => tillsOpenRef.current && tillsOpenRef.current(), 0); }} onGo={(b) => { setPlacesOpen(false); setPlaceAsk(b); }} />}
+          {placeAsk && window.CDOS.ChangeLocationAsk && React.createElement(window.CDOS.ChangeLocationAsk, { here: (() => { const hb = branches.find(b => b.id === station.branchId); return hb ? hb.name : 'this location'; })(), onCancel: () => setPlaceAsk(null), onSignOut: () => { log && log('Change of location asked', placeAsk.name); setPlaceAsk(null); logout(); } })}
         </div>
         <div className="tenant-right">
           {stage !== 'signup-welcome' && <Ticker locked={locked} cfg={tickerCfg} book={lockedBook} canLock={canLock} onSetLock={setRatesLock} lockUntil={lockUntil}
