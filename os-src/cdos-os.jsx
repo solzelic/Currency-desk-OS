@@ -900,6 +900,16 @@
     const dayKey = window.CDOS.deskDay(now, tz);
     const live = cards.filter(c => !isSkipped(c));
     const skipped = cards.length - live.length;
+    /* A skipped card slides out to the right, toward the bell, before it
+       leaves the list. */
+    const [leaving, setLeaving] = useState([]);
+    const skipOut = (ids) => {
+      let reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (reduce) { onSkip(ids, 0); return; }
+      setLeaving(ids);
+      setTimeout(() => { setLeaving([]); onSkip(ids, 0); }, 300);
+    };
     const skippable = live.filter(c => !c.keep);
     const per = 4;
     const pages = Math.max(1, Math.ceil(live.length / per));
@@ -964,13 +974,13 @@
           </div>
           <div className="dhome-cards">
             {shown.map((c, i) => (
-              <div className="dhome-card" key={c.id} data-home-card={c.id} style={{ animationDelay: ((first ? 2.6 : 0) + (first ? 0.08 : 0.05) * i) + 's' }}>
+              <div className={'dhome-card' + (leaving.includes(c.id) ? ' out' : '')} key={c.id} data-home-card={c.id} style={{ animationDelay: ((first ? 2.6 : 0) + (first ? 0.08 : 0.05) * i) + 's' }}>
                 <div className="dhome-card-top"><span className={'dhome-ico ' + c.tone}><Ic n={c.icon} s={21} c="#fff" /></span><span className={'dhome-tag ' + c.tone}>{c.tag}</span></div>
                 <h3 title={c.title}>{c.title}</h3>
                 <p title={c.body}>{c.body}</p>
                 <div className="dhome-card-foot">
                   <button type="button" className={'dhome-btn' + (c.tone === 'alert' ? ' dark' : '')} onClick={() => onOpen(c)}>{c.cta}{arrow('M5 12h14M13 6l6 6-6 6')}</button>
-                  {!c.keep && <button type="button" className="dhome-skip" onClick={() => onSkip([c.id], 0)}>Skip for today</button>}
+                  {!c.keep && <button type="button" className="dhome-skip" onClick={() => skipOut([c.id])}>Skip for today</button>}
                 </div>
               </div>
             ))}
@@ -979,7 +989,7 @@
           {(skipped > 0 || skippable.length > 1) && <div className="dhome-foot">
             {skipped > 0 && <span className="dhome-skipped">{skipped === 1 ? '1 skipped for today' : skipped + ' skipped for today'}<button type="button" onClick={onRestore}>Undo</button></span>}
             <span style={{ flex: 1 }}></span>
-            {skippable.length > 1 && <button type="button" className="dhome-all" onClick={() => onSkip(skippable.map(c => c.id), 0)}>Skip all for today</button>}
+            {skippable.length > 1 && <button type="button" className="dhome-all" onClick={() => skipOut(skippable.map(c => c.id))}>Skip all for today</button>}
           </div>}
         </div>
       </div>

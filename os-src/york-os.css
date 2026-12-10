@@ -4241,3 +4241,7 @@ html[data-cdtheme="dark"] .fbar .fb svg [stroke="#17140F"] { stroke: currentColo
    and up when open. */
 .dm-dd .dm-chv svg { transform: rotate(90deg); }
 .dm-dd.open .dm-chv svg { transform: rotate(-90deg); }
+
+/* Home: a skipped card slides out to the right before it leaves. */
+@keyframes cdSkipOut { to { opacity: 0; transform: translate3d(64px, 0, 0) scale(0.97); } }
+.dhome-card.out { animation: cdSkipOut 0.3s cubic-bezier(.6,0,.2,1) forwards !important; pointer-events: none; }

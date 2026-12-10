@@ -79953,6 +79953,24 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const dayKey = window.CDOS.deskDay(now, tz);
     const live = cards.filter(c => !isSkipped(c));
     const skipped = cards.length - live.length;
+    /* A skipped card slides out to the right, toward the bell, before it
+       leaves the list. */
+    const [leaving, setLeaving] = useState([]);
+    const skipOut = ids => {
+      let reduce = false;
+      try {
+        reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch (e) {}
+      if (reduce) {
+        onSkip(ids, 0);
+        return;
+      }
+      setLeaving(ids);
+      setTimeout(() => {
+        setLeaving([]);
+        onSkip(ids, 0);
+      }, 300);
+    };
     const skippable = live.filter(c => !c.keep);
     const per = 4;
     const pages = Math.max(1, Math.ceil(live.length / per));
@@ -80070,7 +80088,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, arrow('M9 6l6 6-6 6')))), /*#__PURE__*/React.createElement("div", {
       className: "dhome-cards"
     }, shown.map((c, i) => /*#__PURE__*/React.createElement("div", {
-      className: "dhome-card",
+      className: 'dhome-card' + (leaving.includes(c.id) ? ' out' : ''),
       key: c.id,
       "data-home-card": c.id,
       style: {
@@ -80099,7 +80117,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, c.cta, arrow('M5 12h14M13 6l6 6-6 6')), !c.keep && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "dhome-skip",
-      onClick: () => onSkip([c.id], 0)
+      onClick: () => skipOut([c.id])
     }, "Skip for today")))), live.length === 0 && /*#__PURE__*/React.createElement("div", {
       className: "dhome-empty"
     }, /*#__PURE__*/React.createElement("b", null, skipped ? 'Nothing else needs you today.' : 'Nothing needs you right now.'), /*#__PURE__*/React.createElement("span", null, "The desk is running. Anything held or due lands here."))), (skipped > 0 || skippable.length > 1) && /*#__PURE__*/React.createElement("div", {
@@ -80116,7 +80134,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), skippable.length > 1 && /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "dhome-all",
-      onClick: () => onSkip(skippable.map(c => c.id), 0)
+      onClick: () => skipOut(skippable.map(c => c.id))
     }, "Skip all for today"))));
   }
 
