@@ -434,3 +434,30 @@ export async function codeFor(email: string, since = 0): Promise<string> {
 export function logSize(): number {
   try { return readFileSync(SERVER_LOG, "utf8").length; } catch { return 0; }
 }
+
+/* On a desktop the Cash drawer and Settings are no longer on the dock:
+   the drawer is on the tools bar and Settings is in the power menu. A
+   phone, where the dock was never drawn, has its own ways in and a spec
+   for a phone uses those. These open each the way a person at the desk
+   does. */
+export async function openCashDrawer(page: Page): Promise<void> {
+  const dock = page.locator('#appbar [data-app="till"]');
+  if (await dock.isVisible()) {
+    await dock.click();
+    return;
+  }
+  const tools = page.locator("[data-desk-tools]");
+  if ((await tools.getAttribute("data-desk-tools")) === "folded") await tools.getByRole("button", { name: "Open the tools bar" }).click();
+  await page.locator('[data-desk-tools="open"]').getByRole("button", { name: "Cash drawer", exact: true }).click();
+  await page.locator("[data-till-menu]").getByRole("menuitem", { name: "Open Cash drawer" }).click();
+}
+
+export async function openSettings(page: Page): Promise<void> {
+  const dock = page.locator('#appbar [data-app="settings"]');
+  if (await dock.isVisible()) {
+    await dock.click();
+    return;
+  }
+  await page.locator(".mb-op-power").click();
+  await page.locator(".mb-menu").getByText("Settings", { exact: true }).click();
+}

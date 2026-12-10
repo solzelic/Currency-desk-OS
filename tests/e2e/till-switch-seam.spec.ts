@@ -32,7 +32,7 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { test, expect, hasLedger, signInAtDesk } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, openCashDrawer as openDrawerFromDesk } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
@@ -138,7 +138,7 @@ async function openingBalances(page: Page, workspaceId: string, balances: Record
 }
 
 async function openCashDrawer(page: Page) {
-  await page.getByText(/Cash Drawer/i).first().click();
+  await openDrawerFromDesk(page);
   await expect(page.getByText(/ledger till/i).first()).toBeVisible({ timeout: 45_000 });
 }
 

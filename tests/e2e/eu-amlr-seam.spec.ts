@@ -3,7 +3,7 @@
    opt-in is the only way an older EU desk reaches that pack. */
 import path from "node:path";
 import { createRequire } from "node:module";
-import { test, expect, hasLedger, landOnDesktop, rendered, codeFor, logSize } from "./fixtures";
+import { test, expect, hasLedger, landOnDesktop, rendered, codeFor, logSize, openSettings } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
@@ -35,7 +35,7 @@ test.afterAll(async () => {
 });
 
 async function openCompliance(page: Page) {
-  await page.getByText(/^Settings$/i).first().click();
+  await openSettings(page);
   await page
     .locator('div[style*="width: 212px"]')
     .getByText(/Compliance & jurisdiction/i)

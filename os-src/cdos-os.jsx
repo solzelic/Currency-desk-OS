@@ -718,13 +718,14 @@
      person, and only when their dock has the Ledger; customers only when
      it has Clients. It counts deals and does not add them up: a total
      across currencies is the ledger's to give, not this box's.
-     Not here yet, each from the design file: "Needs attention", totals by
-     teller and by kind, and recent customers before anything is typed. */
-  function DeskSearch({ rows, flags, clients, apps, seeDeals, seeClients, actions, onApp, onClient, onClientDeals, onDeals, onClose }) {
+     "Needs attention" is the list Home and the bell show, nothing new.
+     Before anything is typed it lists the customers of the newest deals.
+     Not here yet, from the design file: totals by teller and by kind. */
+  function DeskSearch({ rows, flags, clients, apps, seeDeals, seeClients, actions, onApp, onClient, onClientDeals, onNewDealFor, onDeals, onClose, attention, onAttention }) {
     const [q, setQ] = useState('');
     const [scope, setScope] = useState('all');
     const [sel, setSel] = useState(0);
-    const SCOPES = [['all', 'All'], ['customer', 'Customers'], ['deal', 'Deals']];
+    const SCOPES = [['all', 'All'], ['customer', 'Customers'], ['deal', 'Deals'], ['need', 'Needs attention']];
     /* The examples are the Ledger search's own, so every one of them reads. */
     const TRY = (window.CDOS.SEARCH_EXAMPLES || []).slice(0, 5).map(x => x[0]);
     const inits = (nm) => String(nm || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase();
@@ -739,13 +740,26 @@
       const deals = seeDeals && words.length ? live.filter(r => search.match(r, (flags || {})[r.id] || {})).sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))) : [];
       const custs = seeClients && words.length ? Object.keys(clients || {}).filter(n => has(n)) : [];
       const out = [];
+      /* Before anything is typed: the customers of the newest deals, so the
+         person who was just here is one key away. Only customers on file,
+         and only for someone who has both the Ledger and Clients. */
+      if (!words.length && seeDeals && seeClients && (scope === 'all' || scope === 'customer')) {
+        const seen = [];
+        live.slice().sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))).forEach(r => { if (r.customer && (clients || {})[r.customer] && !seen.includes(r.customer) && seen.length < 5) seen.push(r.customer); });
+        seen.forEach((n, i) => { const c = live.filter(r => r.customer === n).length; out.push({ k: 'customer', name: n, title: n, sub: c === 1 ? '1 deal' : c + ' deals', group: i ? '' : 'Recent customers' }); });
+      }
       if (deals.length && want('deal')) out.push({ k: 'sum', title: deals.length === 1 ? '1 deal matches' : deals.length + ' deals match', sub: 'See them in the Ledger', group: 'Summary' });
       if (want('customer')) custs.slice(0, 5).forEach((n, i) => { const c = live.filter(r => r.customer === n).length; out.push({ k: 'customer', name: n, title: n, sub: seeDeals ? (c === 1 ? '1 deal' : c + ' deals') : 'Customer', group: i ? '' : 'Customers' }); });
       if (want('deal')) deals.slice(0, 8).forEach((d, i) => out.push({ k: 'deal', d, title: (d.type || 'Deal') + ', ' + amt(d.inAmt, d.inCcy), sub: (d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), right: d.ref || '', group: i ? '' : 'Deals \u00b7 ' + deals.length, more: i === 7 && deals.length > 8 ? deals.length - 8 : 0 }));
+      /* What needs attention is the same list Home and the bell show: one
+         row for each record that needs someone. On its own chip it lists
+         them all before anything is typed. */
+      const needs = (attention || []).filter(c => (scope === 'need' && !words.length) || (words.length && has(c.title + ' ' + c.tag + ' ' + c.body)));
+      if (scope === 'need' || (scope === 'all' && words.length)) needs.slice(0, 8).forEach((c, i) => out.push({ k: 'need', c, icon: c.icon, title: c.title, sub: c.tag, group: i ? '' : 'Needs attention \u00b7 ' + needs.length }));
       if (scope === 'all' && words.length) apps.filter(a => has(a.title + ' app')).slice(0, 6).forEach((a, i) => out.push({ k: 'app', id: a.id, icon: a.icon, title: a.title, sub: 'App', group: i ? '' : 'Apps' }));
       if (scope === 'all') actions.filter(a => has(a.title + ' ' + a.sub + ' action')).forEach((a, i) => out.push({ k: 'action', title: a.title, sub: a.sub, run: a.run, group: i ? '' : 'Actions' }));
-      return { list: out, chips: words.length ? search.chips : [], deals, empty: !words.length };
-    }, [q, scope, rows, clients, seeDeals, seeClients]);
+      return { list: out, chips: words.length ? search.chips : [], deals, empty: !words.length && scope !== 'need' };
+    }, [q, scope, rows, clients, seeDeals, seeClients, attention]);
     const list = found.list;
     const at = Math.min(sel, Math.max(0, list.length - 1));
     const cur = list[at];
@@ -756,6 +770,7 @@
       else if (r.k === 'deal') onClientDeals(r.d.customer);
       else if (r.k === 'sum') onDeals(q);
       else if (r.k === 'app') onApp(r.id);
+      else if (r.k === 'need') onAttention(r.c);
       else if (r.run) r.run();
     };
     const key = (e) => {
@@ -771,7 +786,7 @@
       if (cur.k === 'customer') { const ds = rows.filter(r => seeDeals && r.status !== 'void' && r.customer === cur.name).slice(-4).reverse(); return (<>
         <div className="pv-s"><div className="head"><span className="av">{inits(cur.name)}</span><div><b>{cur.name}</b><i>{cur.sub}</i></div></div>
           {ds.length > 0 && <div className="k">Deals</div>}{ds.map(d => <div key={d.id}>{row(day(d.date) + ' \u00b7 ' + (d.type || 'Deal'), amt(d.inAmt, d.inCcy))}</div>)}</div>
-        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Clients</button>{seeDeals && <button type="button" onClick={() => { onClose(); onClientDeals(cur.name); }}>All their deals</button>}</div></>); }
+        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Clients</button>{seeDeals && onNewDealFor && <button type="button" onClick={() => { onClose(); onNewDealFor(cur.name); }}>New deal</button>}{seeDeals && <button type="button" onClick={() => { onClose(); onClientDeals(cur.name); }}>All their deals</button>}</div></>); }
       if (cur.k === 'deal') { const d = cur.d; return (<>
         <div className="pv-s"><div className="big">{amt(d.inAmt, d.inCcy)}</div><div className="bsub">{d.type || 'Deal'}</div><div className="k">Details</div>
           {row('Customer', d.customer || 'Walk-in')}{row('When', day(d.date) + (d.time ? ' \u00b7 ' + d.time : ''))}{d.outAmt != null && row('Paid out', amt(d.outAmt, d.outCcy))}{d.ref && row('Reference', d.ref)}</div>
@@ -780,6 +795,9 @@
         <div className="pv-s"><div className="big">{found.deals.length}</div><div className="bsub">{found.deals.length === 1 ? 'deal matches' : 'deals match'}{found.chips.length ? ' \u00b7 ' + found.chips.join(' \u00b7 ') : ''}</div>
           <div className="k">Newest</div>{found.deals.slice(0, 4).map(d => <div key={d.id}>{row((d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), amt(d.inAmt, d.inCcy))}</div>)}</div>
         <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Ledger</button></div></>);
+      if (cur.k === 'need') return (<>
+        <div className="pv-s"><div className="big sm">{cur.c.title}</div><div className="bsub">{cur.c.tag}</div><p className="pv-body">{cur.c.body}</p></div>
+        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>{cur.c.cta}</button></div></>);
       return (<>
         <div className="pv-s">{cur.k === 'app' && <div className="appbig"><Ic n={cur.icon} s={32} /></div>}<div className="big sm">{cur.title}</div><div className="bsub">{cur.k === 'app' ? 'App on this desk' : cur.sub}</div></div>
         <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>{cur.k === 'app' ? 'Open' : 'Go'}</button></div></>);
@@ -795,11 +813,11 @@
             <div className="ls">{list.length ? list.map((r, i) => (<div key={i}>
               {r.group && <div className="g">{r.group}</div>}
               <button type="button" className={'r' + (r.k === 'sum' ? ' sumr' : '') + (i === at ? ' on' : '')} onMouseEnter={() => setSel(i)} onClick={() => run(r)}>
-                {r.k === 'customer' ? <span className="av">{inits(r.name)}</span> : <span className="ic"><Ic n={r.k === 'app' ? r.icon : r.k === 'deal' ? 'swap' : r.k === 'sum' ? 'search' : 'chev'} s={16} /></span>}
+                {r.k === 'customer' ? <span className="av">{inits(r.name)}</span> : <span className="ic"><Ic n={r.k === 'app' || r.k === 'need' ? r.icon : r.k === 'deal' ? 'swap' : r.k === 'sum' ? 'search' : 'chev'} s={16} /></span>}
                 <span className="tx"><b>{r.title}</b><i>{r.sub}</i></span>{r.right && <span className="amt">{r.right}</span>}
               </button>
               {r.more > 0 && <div className="more">and {r.more} more. Narrow it with a date, an amount or a name.</div>}
-            </div>)) : <div className="none">{found.empty ? 'Type a name, an amount, a date or an app.' : 'Nothing on this desk matches that. Try a name, an amount like \u201cfee > 50\u201d, or a day like \u201ctoday\u201d.'}</div>}</div>
+            </div>)) : <div className="none">{scope === 'need' && !q.trim() ? 'Nothing needs you right now.' : found.empty ? 'Type a name, an amount, a date or an app.' : 'Nothing on this desk matches that. Try a name, an amount like \u201cfee > 50\u201d, or a day like \u201ctoday\u201d.'}</div>}</div>
             <div className="pv">{preview()}</div>
           </div>
           <div className="ft"><span><kbd>{'\u2191'}</kbd><kbd>{'\u2193'}</kbd>move</span><span><kbd>tab</kbd>narrow</span><span><kbd>{'\u21b5'}</kbd>open</span></div>
@@ -882,6 +900,16 @@
     const dayKey = window.CDOS.deskDay(now, tz);
     const live = cards.filter(c => !isSkipped(c));
     const skipped = cards.length - live.length;
+    /* A skipped card slides out to the right, toward the bell, before it
+       leaves the list. */
+    const [leaving, setLeaving] = useState([]);
+    const skipOut = (ids) => {
+      let reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (reduce) { onSkip(ids, 0); return; }
+      setLeaving(ids);
+      setTimeout(() => { setLeaving([]); onSkip(ids, 0); }, 300);
+    };
     const skippable = live.filter(c => !c.keep);
     const per = 4;
     const pages = Math.max(1, Math.ceil(live.length / per));
@@ -946,13 +974,13 @@
           </div>
           <div className="dhome-cards">
             {shown.map((c, i) => (
-              <div className="dhome-card" key={c.id} data-home-card={c.id} style={{ animationDelay: ((first ? 2.6 : 0) + (first ? 0.08 : 0.05) * i) + 's' }}>
+              <div className={'dhome-card' + (leaving.includes(c.id) ? ' out' : '')} key={c.id} data-home-card={c.id} style={{ animationDelay: ((first ? 2.6 : 0) + (first ? 0.08 : 0.05) * i) + 's' }}>
                 <div className="dhome-card-top"><span className={'dhome-ico ' + c.tone}><Ic n={c.icon} s={21} c="#fff" /></span><span className={'dhome-tag ' + c.tone}>{c.tag}</span></div>
                 <h3 title={c.title}>{c.title}</h3>
                 <p title={c.body}>{c.body}</p>
                 <div className="dhome-card-foot">
                   <button type="button" className={'dhome-btn' + (c.tone === 'alert' ? ' dark' : '')} onClick={() => onOpen(c)}>{c.cta}{arrow('M5 12h14M13 6l6 6-6 6')}</button>
-                  {!c.keep && <button type="button" className="dhome-skip" onClick={() => onSkip([c.id], 0)}>Skip for today</button>}
+                  {!c.keep && <button type="button" className="dhome-skip" onClick={() => skipOut([c.id])}>Skip for today</button>}
                 </div>
               </div>
             ))}
@@ -961,7 +989,7 @@
           {(skipped > 0 || skippable.length > 1) && <div className="dhome-foot">
             {skipped > 0 && <span className="dhome-skipped">{skipped === 1 ? '1 skipped for today' : skipped + ' skipped for today'}<button type="button" onClick={onRestore}>Undo</button></span>}
             <span style={{ flex: 1 }}></span>
-            {skippable.length > 1 && <button type="button" className="dhome-all" onClick={() => onSkip(skippable.map(c => c.id), 0)}>Skip all for today</button>}
+            {skippable.length > 1 && <button type="button" className="dhome-all" onClick={() => skipOut(skippable.map(c => c.id))}>Skip all for today</button>}
           </div>}
         </div>
       </div>
@@ -1042,7 +1070,30 @@
      shop's state and handed to every other computer, and one teller
      folding the bar is not the shop's business.
      Not here yet: deals on hold (CD-317) and search. */
-  function DeskTools({ dayClosed, can, onNewDeal, onContact, onOpen, onSearch }) {
+  function DeskTools({ dayClosed, can, onNewDeal, onContact, onOpen, onSearch, held, onPickUp, onDrop, till }) {
+    /* Cash drawer opens a short menu above the bar, as the design file
+       draws it: the till this desk is on, the things a person does with a
+       drawer, and Open Cash drawer last. Every row is something the desk
+       already does; the menu only gets there faster. */
+    const [tillOpen, setTillOpen] = useState(false);
+    const heldN = (held || []).length;
+    const [heldOpen, setHeldOpen] = useState(false);
+    useEffect(() => { if (!heldN) setHeldOpen(false); }, [heldN]);
+    /* The list closes on Escape or a click anywhere else, like a menu. */
+    useEffect(() => {
+      if (!heldOpen) return undefined;
+      const k = (e) => { if (e.key === 'Escape') setHeldOpen(false); };
+      const h = (e) => { if (barRef.current && !barRef.current.contains(e.target)) setHeldOpen(false); };
+      document.addEventListener('keydown', k); document.addEventListener('mousedown', h);
+      return () => { document.removeEventListener('keydown', k); document.removeEventListener('mousedown', h); };
+    }, [heldOpen]);
+    useEffect(() => {
+      if (!tillOpen) return undefined;
+      const k = (e) => { if (e.key === 'Escape') setTillOpen(false); };
+      const h = (e) => { if (barRef.current && !barRef.current.contains(e.target)) setTillOpen(false); };
+      document.addEventListener('keydown', k); document.addEventListener('mousedown', h);
+      return () => { document.removeEventListener('keydown', k); document.removeEventListener('mousedown', h); };
+    }, [tillOpen]);
     const [folded, setFolded] = useState(() => { try { return sessionStorage.getItem('cdos_tools_folded') === '1'; } catch (e) { return false; } });
     const fold = (on) => { setFolded(on); try { if (on) sessionStorage.setItem('cdos_tools_folded', '1'); else sessionStorage.removeItem('cdos_tools_folded'); } catch (e) {} };
     /* Left alone for twelve seconds, the open bar folds itself so it never
@@ -1074,13 +1125,14 @@
     const upright = dock === 'left' || dock === 'right';
     const lift = drag ? { transition: 'none', animation: 'none', transform: upright ? 'translate(' + drag.dx + 'px, calc(-50% + ' + drag.dy + 'px))' : 'translate(calc(-50% + ' + drag.dx + 'px), ' + drag.dy + 'px)' } : undefined;
     useEffect(() => {
-      if (folded) return undefined;
+      /* An open list or menu keeps the bar open. */
+      if (folded || heldOpen || tillOpen) return undefined;
       let t = setTimeout(() => setFolded(true), 12000);
       const again = () => { clearTimeout(t); t = setTimeout(() => setFolded(true), 12000); };
       const el = barRef.current;
       if (el) { el.addEventListener('pointermove', again); el.addEventListener('pointerdown', again); el.addEventListener('focusin', again); }
       return () => { clearTimeout(t); if (el) { el.removeEventListener('pointermove', again); el.removeEventListener('pointerdown', again); el.removeEventListener('focusin', again); } };
-    }, [folded]);
+    }, [folded, heldOpen, tillOpen]);
     /* The name a screen reader and a test use stays the same; only the
        hover text changes when the day is closed. */
     const tool = (label, icon, onClick, cls, hover) => (
@@ -1088,7 +1140,7 @@
     );
     if (folded) return (
       <div className={'fbar folded' + (upright ? ' v' : '')} data-desk-tools="folded" data-dock={dock}>
-        <button type="button" className="peek" title="Tools" aria-label="Open the tools bar" onClick={() => fold(false)}><span className="dotc"></span></button>
+        <button type="button" className="peek" title={heldN ? (heldN === 1 ? 'Tools · 1 deal on hold' : 'Tools · ' + heldN + ' deals on hold') : 'Tools'} aria-label="Open the tools bar" onClick={() => fold(false)}><span className="dotc"></span>{heldN > 0 && <span className="peek-n" data-held-count>{heldN}</span>}</button>
       </div>
     );
     return (
@@ -1099,9 +1151,30 @@
         <div className="money">
           {tool('New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''), dayClosed ? 'Day is closed. Reopen to post' : '')}
           {tool('Add a verified contact', 'id', onContact)}
+          {heldN > 0 && <button type="button" className={'fb fbhold' + (heldOpen ? ' on' : '')} aria-expanded={heldOpen} aria-label={heldN === 1 ? '1 deal on hold' : heldN + ' deals on hold'} title="Deals on hold" onClick={() => setHeldOpen(o => !o)}><span className="lb"><b>{heldN}</b>&nbsp;on hold</span></button>}
         </div>
+        {heldOpen && heldN > 0 && <div className="fb-held" role="dialog" aria-label="Deals on hold" data-held-list>
+          <div className="fb-held-hd"><b>On hold</b><span>{heldN === 1 ? '1 deal' : heldN + ' deals'}</span></div>
+          <div className="fb-held-list">
+            {held.map(h => (
+              <div key={h.id} className="fb-held-row" data-held-row>
+                <span className="hav">{h.customer ? String(h.customer).split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase() : '··'}</span>
+                <span className="hm"><b>{h.customer || 'No customer yet'}</b><small>{h.label}</small></span>
+                <button type="button" className="hgo" onClick={() => { setHeldOpen(false); onPickUp(h.id); }}>Pick up</button>
+                <button type="button" className="hx" aria-label={'Drop the deal for ' + (h.customer || 'no customer yet')} title="Drop this deal" onClick={() => onDrop(h.id)}><Ic n="x" s={13} /></button>
+              </div>
+            ))}
+          </div>
+          <div className="fb-held-note">Nothing moves in the till until a deal is posted. Kept on this computer until you sign out.</div>
+        </div>}
         <span className="fsep big"></span>
-        {can('till') && tool('Cash drawer', 'tilldrawer', () => onOpen('till'))}
+        {can('till') && <button type="button" className={'fb' + (tillOpen ? ' on' : '')} title="Cash drawer" aria-label="Cash drawer" aria-haspopup="true" aria-expanded={tillOpen} onClick={() => { setHeldOpen(false); if (till && till.rows.length) setTillOpen(o => !o); else onOpen('till'); }}><Ic n="tilldrawer" s={18} /></button>}
+        {tillOpen && till && <div className="fb-held fb-till" role="menu" aria-label="Cash drawer" data-till-menu>
+          <div className="fb-held-hd"><b>{till.name || 'Cash drawer'}</b>{till.place && <span>{till.place}</span>}</div>
+          {till.rows.map(r => <button type="button" role="menuitem" key={r.label} className="fb-it" onClick={() => { setTillOpen(false); r.run(); }}>{r.label}{r.hint && <small>{r.hint}</small>}</button>)}
+          <div className="fb-sep"></div>
+          <button type="button" role="menuitem" className="fb-it open" onClick={() => { setTillOpen(false); onOpen('till'); }}><Ic n="tilldrawer" s={15} />Open Cash drawer</button>
+        </div>}
         {tool('Calculator', 'calcmono', () => onOpen('calc'))}
         <span className="fsep"></span>
         <button type="button" className="fb fbsearch" title="Search (Ctrl K)" aria-label="Search" onClick={onSearch}><Ic n="search" s={14} /><span className="lb">SEARCH</span></button>
@@ -2209,6 +2282,14 @@
        wordmark shows for a few seconds, folds into the mark, and a click
        opens it back up with the desk menu (Home, the App Store, More
        room). Closing the menu folds it again. */
+    /* New deal is a pop-up over the desk, and a started deal that is left
+       goes on hold: its form stays as it stands, out of sight, until it
+       is picked up. Each entry is one mounted form. Held deals live in
+       this tab only: they are not on the server yet (CD-317), so a reload
+       or a sign-out drops them, and sign-out says so first. */
+    const [dealPops, setDealPops] = useState([]);
+    const [tillTab, setTillTab] = useState(null);   // {tab, n}: the tools bar asks the Cash Drawer for a tab
+    const [dropAsk, setDropAsk] = useState(false);
     const [deskMenu, setDeskMenu] = useState(false);
     const [deskDrop, setDeskDrop] = useState(null);
     useEffect(() => { if (!deskMenu) setDeskDrop(null); }, [deskMenu]);
@@ -2234,7 +2315,13 @@
       const os = document.getElementById('os'), d = document.getElementById('desktop');
       if (os && d) os.style.setProperty('--desk-top', d.offsetTop + 'px');
     });
-    useEffect(() => { const t = setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, 60); return () => clearTimeout(t); }, [lay.dock, lay.tick, lay.text, chromeCollapsed]);
+    const layFirst = useRef(true);
+    useEffect(() => {
+      /* Not on the first paint: nothing has changed shape yet. */
+      if (layFirst.current) { layFirst.current = false; return undefined; }
+      const t = setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, 60);
+      return () => clearTimeout(t);
+    }, [lay.dock, lay.tick, lay.text, chromeCollapsed]);
     useEffect(() => {
       if (!deskMenu) return;
       const h = (e) => { if (brandRef.current && !brandRef.current.contains(e.target)) setDeskMenu(false); };
@@ -2823,12 +2910,41 @@
     }, [stage]);
 
     // quick-access operations (top-right cohesive section)
-    const quickNewDeal = () => {
+    const myHeld = dealPops.filter(p => p.held && p.by === me.name);
+    const dealOpen = dealPops.some(p => !p.held && p.by === me.name);
+    const dealLabel = (h) => {
+      /* The amount as typed, with separators when it is a plain number. No
+         arithmetic is done on it: it is a label. */
+      const typed = String(h.amount || '').replace(/,/g, '');
+      const num = /^(\d+)(\.\d+)?$/.exec(typed);
+      const shown = num ? num[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (num[2] || '') : String(h.amount || '');
+      const exchange = !h.type || h.type === 'Currency Exchange';
+      if (!shown) return exchange ? 'No amount yet' : h.type + ' \u00b7 no amount yet';
+      return h.from + ' ' + shown + (exchange ? (h.to ? ' for ' + h.to : '') : ' \u00b7 ' + h.type);
+    };
+    const holdDeal = (id, sum) => { setDealPops(ps => ps.map(p => p.id === id ? { ...p, held: { ...sum, at: Date.now() } } : p)); log('Deal put on hold', (sum.customer || 'No customer yet') + ' · ' + dealLabel(sum)); };
+    const pickUpDeal = (id) => { const p = dealPops.find(x => x.id === id); if (!p || dealOpen) return; setDealPops(ps => ps.map(x => x.id === id ? { ...x, held: null } : x)); log('Held deal picked up', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held)); };
+    const dropDeal = (id, why) => { const p = dealPops.find(x => x.id === id); setDealPops(ps => ps.filter(x => x.id !== id)); if (p && p.held && why) log('Held deal dropped', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held)); };
+    const refreshLedgerFromServer = async () => {
+      if (!srvUser || !window.CDOS.Backend) return;
+      const serverRows = await window.CDOS.Backend.loadLedger();
+      setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
+      await syncTillFromServer();
+    };
+    const quickNewDeal = (forName) => {
+      /* A button hands its click event here; only a name is a name. */
+      const prefill = typeof forName === 'string' ? forName : '';
       if (day.closed) { openApp('till'); log('New transaction blocked', 'Day is closed — reopen to post'); return; }
-      setLedgerClient(null);
-      openApp('ledger');
-      // timestamped intent so a freshly-mounted Ledger also opens the modal
-      setNewDealSignal({ n: Date.now() });
+      /* A phone keeps the Ledger's own sheet. */
+      if (window.innerWidth <= 430) {
+        setLedgerClient(null);
+        openApp('ledger');
+        // timestamped intent so a freshly-mounted Ledger also opens the modal
+        setNewDealSignal({ n: Date.now() });
+        return;
+      }
+      if (dealOpen || myHeld.length >= 8) return;
+      setDealPops(ps => ps.concat({ id: 'deal' + Date.now(), held: null, by: me.name, prefill }));
     };
     /* Lock rates is the branch's, kept by the server (PUT /api/rates/lock,
        Rates v2.5): while it is on nobody publishes the board and the
@@ -3235,14 +3351,14 @@
         case 'rates': return <Rates settings={settings} setSettings={setSettings} me={me} log={log} serverRole={srvUser ? srvUser.role : null} deals={rows} />;
         case 'telegraph': return <Telegraph settings={settings} me={me} log={log} openSettings={() => openSettingsTab('texts')} onStartTx={planAllows('ledger') ? ((tref) => { window.__cdosTqPrefill = tref; openApp('ledger'); setNewDealSignal({ n: Date.now() }); }) : null} />;
         case 'ledger': return id !== 'ledger'
-          ? <Ledger {...{ rows, setRows, clients, setClients, settings, subs, beneficiaries, me, perms, log, setReceipt, client: (ledgerParams[id] || {}).client || null, setClient: () => {}, openLedgerForClient, openLedgerForRefs, openClientProfile, focusSignal: ((ledgerParams[id] || {}).focusRefs) ? { refs: ledgerParams[id].focusRefs, label: ledgerParams[id].focusLabel, n: id } : undefined, rateVersion, dayClosed: day.closed, onOpenDayClose: () => openApp('till'), cheques, setCheques, chequeSchedule, onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); }, onOpenCompliance: () => openApp('compliance'), registerNav: registerWinNav, winId: id, onFileLCTR: openComplianceFiling, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />
-          : <Ledger {...{ rows, setRows, clients, setClients, settings, subs, beneficiaries, me, perms, log, setReceipt, client: ledgerClient, setClient: setLedgerClient, newSignal: newDealSignal, searchSignal: ledgerSearch, onNewConsumed: () => setNewDealSignal(null), openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal: ledgerView, focusSignal: ledgerFocus, rateVersion, dayClosed: day.closed, onOpenDayClose: () => openApp('till'), cheques, setCheques, chequeSchedule, onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); }, onOpenCompliance: () => openApp('compliance'), registerNav: registerWinNav, winId: id, onFileLCTR: openComplianceFiling, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />;
+          ? <Ledger {...{ rows, setRows, clients, setClients, settings, subs, beneficiaries, me, perms, log, setReceipt, client: (ledgerParams[id] || {}).client || null, setClient: () => {}, onNewDeal: quickNewDeal, openLedgerForClient, openLedgerForRefs, openClientProfile, focusSignal: ((ledgerParams[id] || {}).focusRefs) ? { refs: ledgerParams[id].focusRefs, label: ledgerParams[id].focusLabel, n: id } : undefined, rateVersion, dayClosed: day.closed, onOpenDayClose: () => openApp('till'), cheques, setCheques, chequeSchedule, onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); }, onOpenCompliance: () => openApp('compliance'), registerNav: registerWinNav, winId: id, onFileLCTR: openComplianceFiling, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />
+          : <Ledger {...{ rows, setRows, clients, setClients, settings, subs, beneficiaries, me, perms, log, setReceipt, client: ledgerClient, setClient: setLedgerClient, onNewDeal: quickNewDeal, newSignal: newDealSignal, searchSignal: ledgerSearch, onNewConsumed: () => setNewDealSignal(null), openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal: ledgerView, focusSignal: ledgerFocus, rateVersion, dayClosed: day.closed, onOpenDayClose: () => openApp('till'), cheques, setCheques, chequeSchedule, onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); }, onOpenCompliance: () => openApp('compliance'), registerNav: registerWinNav, winId: id, onFileLCTR: openComplianceFiling, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />;
         case 'transfers': return <Transfers {...{ rows, setRows, clients, setClients, settings, me, log, beneficiaries, setBeneficiaries, corridors, setCorridors, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />;
         case 'cheques': return <Cheques {...{ rows, setRows, clients, settings, me, log, cheques, setCheques, schedule: chequeSchedule, setSchedule: setChequeSchedule, captureSignal: chequeCaptureSig, serverBacked: !!srvUser, onTillChanged: syncTillFromServer, onRefreshCheques: refreshCheques }} />;
         case 'compliance': return <Compliance {...{ rows, setRows, clients, setClients, beneficiaries, settings, setSettings, me, serverRole: srvUser && srvUser.role, log, baseline, receipts, day, station, branches, subs, setSubs, onOpenSettings: () => openSettingsTab('compliance'), onOpenTransaction: openTransaction, onOpenClient: openClientProfile, onOpenRefs: openLedgerRefs, onOpenTransfers: () => openApp('transfers'), fileSignal: complianceFiling }} />;
         case 'clients': return <Clients {...{ rows, clients, setClients, settings, me, perms, log, openLedgerForClient, openProfileSignal: clientToOpen, beneficiaries, setBeneficiaries, corridors }} />;
         case 'dashboard': return <Dashboard serverBacked={!!srvUser} cashVersion={cashVersion} rows={rows} clients={clients} settings={settings} me={me} subs={subs} beneficiaries={beneficiaries} onOpenLedger={() => openApp('ledger')} onOpenClient={openClientProfile} openFiltered={openLedgerFiltered} onOpenApp={openApp} />;
-        case 'till': return <TillDrawer rows={rows} log={log} day={day} onCloseDay={closeDay} onOpenNextDay={openNextDay} me={me} myId={srvUser && srvUser.id} canCloseDay={can('canCloseDay')} baseline={baseline} setBaseline={setBaseline} receipts={receipts} stationName={stationName} stationTill={stationTill} branches={branches} station={station} setStation={setStation} onOpenReport={openReport} settings={settings} onMoveCash={setMoveCash} onOpenVault={() => openApp('vault')} moves={branchMoves} serverBacked={!!srvUser} cashVersion={cashVersion} onSessionSync={onTillSession} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} />;
+        case 'till': return <TillDrawer rows={rows} log={log} day={day} onCloseDay={closeDay} onOpenNextDay={openNextDay} me={me} myId={srvUser && srvUser.id} canCloseDay={can('canCloseDay')} baseline={baseline} setBaseline={setBaseline} receipts={receipts} stationName={stationName} stationTill={stationTill} branches={branches} station={station} setStation={setStation} onOpenReport={openReport} settings={settings} onMoveCash={setMoveCash} onOpenVault={() => openApp('vault')} openTab={tillTab} moves={branchMoves} serverBacked={!!srvUser} cashVersion={cashVersion} onSessionSync={onTillSession} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} />;
         case 'vault': return <Vault rows={rows} me={me} log={log} baseline={baseline} receipts={receipts} setReceipts={setReceipts} settings={settings} setSettings={setSettings} branches={branches} station={station} onMoveCash={setMoveCash} onOpenBranches={() => openApp('branches')} moves={branchMoves} onOrderReceived={creditVault} onIssueTill={issueToTill} serverBacked={!!srvUser} vaultTracked={vaultTracked} onOpenVaultPosition={openVaultPosition} cashVersion={cashVersion} />;
         case 'branches': return <Branches me={me} log={log} branches={branches} setBranches={setBranches} moves={branchMoves} setMoves={setBranchMoves} station={station} setStation={setStation} gate={tillGate} settings={settings} setSettings={setSettings} onOpenTill={() => openApp('till')} onMove={srvUser ? doOsMove : null} />;
         case 'audit': return <Audit audit={audit} settings={settings} serverBacked={!!srvUser} />;
@@ -3318,7 +3434,7 @@
       </div>
     );
 
-    return (<div id="os" className={[lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' ')}
+    return (<div id="os" className={[lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', dealOpen ? 'deal-open' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' ')}
       style={{ '--ts': lay.text === 'xl' ? 1.18 : lay.text === 'l' ? 1.09 : 1 }} inert={stage === 'signup-welcome' ? '' : undefined} data-signup-welcome={stage === 'signup-welcome' ? 'true' : undefined}>
       {/* B · desk lock — session stays live behind a PIN. Portalled to body
           so the fixed overlay escapes the desktop's stacking context. */}
@@ -3521,7 +3637,7 @@
                   <button className="mb-menu-row" onClick={() => { setOpMenu(false); setDeskLocked(true); }}><Ic n="lock" s={16} /> <span className="mb-menu-lbl">Lock desk</span></button>
                   <button className="mb-menu-row" onClick={() => { setOpMenu(false); proveMe(() => setHandover(true)); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch operator</span></button>
                   <div className="mb-menu-div"></div>
-                  <button className="mb-menu-row danger" onClick={() => { setOpMenu(false); logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
+                  <button className="mb-menu-row danger" onClick={() => { setOpMenu(false); if (myHeld.length) setDropAsk(true); else logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
                 </div>
               )}
             </div>
@@ -3599,12 +3715,43 @@
           </Win>
         ))}
         {stage !== 'signup-welcome' && <DeskTools dayClosed={!!day.closed} can={(id) => orderedApps.includes(id) && planAllows(id)}
-          onNewDeal={quickNewDeal} onContact={() => setAddContactOpen(true)} onOpen={openApp} onSearch={() => setSearchOpen(true)} />}
+          onNewDeal={quickNewDeal} onContact={() => setAddContactOpen(true)} onOpen={openApp} onSearch={() => setSearchOpen(true)}
+          held={myHeld.map(p => ({ id: p.id, customer: p.held.customer, label: dealLabel(p.held) }))} onPickUp={pickUpDeal} onDrop={(id) => dropDeal(id, true)}
+          till={(() => {
+            const ab = branches.find(b => b.id === station.branchId);
+            const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+            const toTab = (tab) => () => { setTillTab({ tab, n: Date.now() }); openApp('till'); };
+            const rows2 = [{ label: 'Count the drawer', run: toTab('count') }];
+            if (ab && at) rows2.push({ label: 'Move cash from the vault', hint: 'float', run: () => setMoveCash({ kind: 'issue', bId: ab.id, tId: at.id }) });
+            rows2.push({ label: 'Hand over to another teller', hint: 'PIN', run: () => proveMe(() => setHandover(true)) });
+            if (can('canCloseDay')) rows2.push({ label: day.closed ? 'Reopen or review the day' : 'Reconcile and close the day', run: toTab('reconcile') });
+            return { name: at ? at.name.replace(/\s+\u2014.*/, '') : '', place: ab ? ab.name : '', rows: rows2 };
+          })()} />}
+        {/* One mounted form for each deal, open or on hold. The form is the
+            coded New transaction, unchanged in how it prices and posts. */}
+        {stage === 'desktop' && window.CDOS.TxModal && dealPops.map(p => React.createElement(window.CDOS.TxModal, {
+          key: p.id, rows, clients, setClients, setRows, settings, me, log, rateVersion, cheques, setCheques, chequeSchedule,
+          onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); },
+          serverBacked: !!srvUser, onServerPosted: refreshLedgerFromServer,
+          prefillClient: p.prefill || undefined,
+          deskPop: true, parked: !!p.held || p.by !== me.name, onHold: (sum) => holdDeal(p.id, sum),
+          onClose: () => dropDeal(p.id), onDone: (txId) => { dropDeal(p.id); openTransaction(txId); },
+        }))}
+        {dropAsk && <div className="cd-ask-scrim" role="presentation" onMouseDown={() => setDropAsk(false)}>
+          <div role="alertdialog" aria-label="Deals on hold" className="cd-ask" onMouseDown={e => e.stopPropagation()} data-held-ask>
+            <b>{myHeld.length === 1 ? 'One deal is on hold' : myHeld.length + ' deals are on hold'}</b>
+            <p>Deals on hold are kept on this computer until you sign out. Signing out drops them. Nothing was posted and no cash moved.</p>
+            <div className="cd-ask-row">
+              <button type="button" className="cd-ask-no" onClick={() => setDropAsk(false)}>Stay</button>
+              <button type="button" className="cd-ask-yes" onClick={() => { setDropAsk(false); myHeld.forEach(p => dropDeal(p.id, true)); logout(); }}>Drop them and sign out</button>
+            </div>
+          </div>
+        </div>}
         {searchOpen && stage !== 'signup-welcome' && !deskLocked && <DeskSearch rows={rows} flags={flags} clients={clients}
           seeDeals={orderedApps.includes('ledger') && planAllows('ledger')} seeClients={orderedApps.includes('clients') && planAllows('clients')}
           apps={visibleApps.map(id => ({ id, title: (APPMETA[baseApp(id)] || {}).title || id, icon: (APPMETA[baseApp(id)] || {}).icon || 'grid4' }))}
           actions={[{ title: 'New deal', sub: 'Start an exchange or a transfer', run: quickNewDeal }, { title: 'Add a verified contact', sub: 'Put a customer and their ID on file', run: () => setAddContactOpen(true) }, { title: 'Lock the desk', sub: 'Your PIN brings it back', run: () => setDeskLocked(true) }]}
-          onApp={openApp} onClient={openClientProfile} onClientDeals={openLedgerForClient}
+          onApp={openApp} onClient={openClientProfile} onClientDeals={openLedgerForClient} onNewDealFor={quickNewDeal} attention={homeCards} onAttention={openHomeCard}
           onDeals={(words) => { setLedgerClient(null); setLedgerSearch({ q: words, n: Date.now() }); openApp('ledger'); }}
           onClose={() => setSearchOpen(false)} />}
         {phoneMore && (

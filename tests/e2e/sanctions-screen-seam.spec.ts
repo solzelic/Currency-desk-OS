@@ -7,7 +7,7 @@
    no count. It does not post a deal.
    ============================================================ */
 import type { Page } from "@playwright/test";
-import { test, expect, hasLedger, signInAtDesk, landOnDesktop } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, landOnDesktop, openSettings } from "./fixtures";
 import { bannedNameHits } from "../../scripts/check-sanctions-phrases.mjs";
 
 test.skip(!hasLedger, "needs SEAM_DATABASE_URL. The embedded database has no ledger");
@@ -88,7 +88,7 @@ test("a Canada desk says sanctions screening is not connected and shows no count
   expect(wireLines[0]).toBe("0");
   expect(await dashboard.innerText()).not.toMatch(/Brooke Lawson|Lin Wei|TR-260617-019/);
 
-  await page.locator('[data-app="settings"]').click();
+  await openSettings(page);
   await page
     .locator('div[style*="width: 212px"]')
     .getByText(/Compliance & jurisdiction/i)

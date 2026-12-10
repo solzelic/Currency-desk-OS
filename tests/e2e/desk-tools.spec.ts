@@ -99,3 +99,25 @@ test("the phone keeps its own bar", async ({ page }) => {
   await expect(page.locator("[data-desk-tools]")).toBeHidden();
   await expect(page.locator("#phonebar")).toBeVisible();
 });
+
+test("Cash drawer opens a short menu that ends with Open Cash drawer, and a row lands on its tab", async ({ page }) => {
+  const tools = page.locator("[data-desk-tools]");
+  if ((await tools.getAttribute("data-desk-tools")) === "folded") await tools.getByRole("button", { name: "Open the tools bar" }).click();
+  await tools.getByRole("button", { name: "Cash drawer", exact: true }).click();
+  const menu = page.locator("[data-till-menu]");
+  await expect(menu).toBeVisible();
+  for (const name of ["Count the drawer", "Hand over to another teller", "Open Cash drawer"]) await expect(menu.getByRole("menuitem", { name: new RegExp("^" + name) })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await tools.getByRole("button", { name: "Cash drawer", exact: true }).click();
+  await menu.getByRole("menuitem", { name: /(Reconcile and close the day|Reopen or review the day)/ }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator(".win.show.active .fld-tab.on")).toContainText("Reconcile & close");
+
+  /* Count the drawer brings the same window back to its first tab. */
+  if ((await tools.getAttribute("data-desk-tools")) === "folded") await tools.getByRole("button", { name: "Open the tools bar" }).click();
+  await tools.getByRole("button", { name: "Cash drawer", exact: true }).click();
+  await menu.getByRole("menuitem", { name: /^Count the drawer/ }).click();
+  await expect(page.locator(".win.show.active .fld-tab.on")).toContainText("Cash drawer");
+});
