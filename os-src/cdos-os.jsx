@@ -1158,7 +1158,7 @@
      shop's state and handed to every other computer, and one teller
      folding the bar is not the shop's business.
      Not here yet: deals on hold (CD-317) and search. */
-  function DeskTools({ dayClosed, can, onNewDeal, onContact, onOpen, onSearch, held, onPickUp, onDrop, till }) {
+  function DeskTools({ dayClosed, can, onNewDeal, onContact, onOpen, onSearch, held, onPickUp, onDrop, till, heldKeep }) {
     /* Cash drawer opens a short menu above the bar, as the design file
        draws it: the till this desk is on, the things a person does with a
        drawer, and Open Cash drawer last. Every row is something the desk
@@ -1253,7 +1253,7 @@
               </div>
             ))}
           </div>
-          <div className="fb-held-note">Nothing moves in the till until a deal is posted. Kept on this computer until you sign out.</div>
+          <div className="fb-held-note">Nothing moves in the till until a deal is posted. {heldKeep ? 'Each one is kept for ' + (heldKeep % 10080 === 0 ? (heldKeep / 10080 === 1 ? 'a week' : heldKeep / 10080 + ' weeks') : heldKeep % 1440 === 0 ? (heldKeep / 1440 === 1 ? 'a day' : heldKeep / 1440 + ' days') : heldKeep + ' minutes') + ', then it goes.' : 'Kept on this computer until you sign out.'} Picked up, it is priced afresh.</div>
         </div>}
         <span className="fsep big"></span>
         {can('till') && <button type="button" className={'fb' + (tillOpen ? ' on' : '')} title="Cash drawer" aria-label="Cash drawer" aria-haspopup="true" aria-expanded={tillOpen} onClick={() => { setHeldOpen(false); if (till && till.rows.length) setTillOpen(o => !o); else onOpen('till'); }}><Ic n="tilldrawer" s={18} /></button>}
@@ -3061,16 +3061,68 @@
       if (!shown) return exchange ? 'No amount yet' : h.type + ' \u00b7 no amount yet';
       return h.from + ' ' + shown + (exchange ? (h.to ? ' for ' + h.to : '') : ' \u00b7 ' + h.type);
     };
+    /* The server keeps each hold (GET/POST/DELETE /api/held-deals), so a
+       hold survives a reload and ends by itself when the shop's keep time
+       runs out. The open form stays in this tab as well, so picking it up
+       here brings it back exactly as it was; after a reload it comes back
+       with what the server kept (customer, type, currencies, amount) and
+       is priced afresh. */
+    const [heldKeep, setHeldKeep] = useState(null);
+    const heldApi = (method, url, body) => fetch(url, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+      .then(r => r.ok ? r.json().catch(() => ({})) : null).catch(() => null);
+    const dealShape = (sum) => {
+      const deal = { type: sum.type || 'Currency Exchange' };
+      if (/^[A-Z]{3}$/.test(sum.from || '')) deal.from = sum.from;
+      if (/^[A-Z]{3}$/.test(sum.to || '')) deal.to = sum.to;
+      if (/^[0-9][0-9,]*(\.[0-9]+)?$/.test(String(sum.amount || ''))) deal.amount = String(sum.amount);
+      return deal;
+    };
+    useEffect(() => {
+      if (stage !== 'desktop' || !srvUser || window.innerWidth <= 430) return undefined;
+      let stop = false;
+      const pull = async () => {
+        const got = await heldApi('GET', '/api/held-deals');
+        if (stop || !got) return;
+        setHeldKeep(got.keepMinutes || null);
+        const ids = new Set((got.deals || []).map(d => d.id));
+        setDealPops(ps => {
+          /* A hold the server no longer has (its time ran out, or it ended
+             elsewhere) leaves this tab too. */
+          const kept = ps.filter(p => !(p.held && p.serverId && !ids.has(p.serverId)));
+          const have = new Set(kept.map(p => p.serverId).filter(Boolean));
+          const back = (got.deals || []).filter(d => !have.has(d.id)).map(d => ({
+            id: 'deal' + d.id, by: me.name, serverId: d.id, prefill: d.customer || '', prefillDeal: d.deal,
+            held: { customer: d.customer || '', type: d.deal.type, amount: d.deal.amount || '', from: d.deal.from || '', to: d.deal.to || '', at: d.heldAt },
+          }));
+          return kept.concat(back);
+        });
+      };
+      pull();
+      const t = setInterval(pull, 300000);
+      return () => { stop = true; clearInterval(t); };
+    }, [stage, srvUser && srvUser.staffId]);
     const holdDeal = (id, sum) => {
       const form = document.querySelector('.cd-tx-overlay.desk-pop .cd-tx');
       const from = form ? form.getBoundingClientRect() : null;
       setDealPops(ps => ps.map(p => p.id === id ? { ...p, held: { ...sum, at: Date.now() } } : p));
+      if (srvUser) heldApi('POST', '/api/held-deals', { ...(sum.customer ? { customer: String(sum.customer).slice(0, 200) } : {}), deal: dealShape(sum) })
+        .then(r => { if (r && r.deal) setDealPops(ps => ps.map(p => p.id === id ? { ...p, serverId: r.deal.id } : p)); });
       log('Deal put on hold', (sum.customer || 'No customer yet') + ' · ' + dealLabel(sum));
       /* The tools bar comes back once the form is gone; the card flies to it. */
       requestAnimationFrame(() => requestAnimationFrame(() => flyTo(from, document.querySelector('[data-desk-tools] .fbhold') || document.querySelector('[data-desk-tools]'), (sum.customer || 'Deal') + ' \u00b7 on hold')));
     };
-    const pickUpDeal = (id) => { const p = dealPops.find(x => x.id === id); if (!p || dealOpen) return; setDealPops(ps => ps.map(x => x.id === id ? { ...x, held: null } : x)); log('Held deal picked up', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held)); };
-    const dropDeal = (id, why) => { const p = dealPops.find(x => x.id === id); setDealPops(ps => ps.filter(x => x.id !== id)); if (p && p.held && why) log('Held deal dropped', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held)); };
+    const pickUpDeal = (id) => {
+      const p = dealPops.find(x => x.id === id); if (!p || dealOpen) return;
+      if (p.serverId) heldApi('DELETE', '/api/held-deals/' + encodeURIComponent(p.serverId), { reason: 'picked_up' });
+      setDealPops(ps => ps.map(x => x.id === id ? { ...x, held: null, serverId: null } : x));
+      log('Held deal picked up', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
+    };
+    const dropDeal = (id, why) => {
+      const p = dealPops.find(x => x.id === id);
+      if (p && p.held && p.serverId) heldApi('DELETE', '/api/held-deals/' + encodeURIComponent(p.serverId), { reason: 'dropped' });
+      setDealPops(ps => ps.filter(x => x.id !== id));
+      if (p && p.held && why) log('Held deal dropped', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
+    };
     const refreshLedgerFromServer = async () => {
       if (!srvUser || !window.CDOS.Backend) return;
       const serverRows = await window.CDOS.Backend.loadLedger();
@@ -3829,7 +3881,7 @@
                   <button className="mb-menu-row" onClick={() => { setOpMenu(false); setDeskLocked(true); }}><Ic n="lock" s={16} /> <span className="mb-menu-lbl">Lock desk</span></button>
                   <button className="mb-menu-row" onClick={() => { setOpMenu(false); proveMe(() => setHandover(true)); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch operator</span></button>
                   <div className="mb-menu-div"></div>
-                  <button className="mb-menu-row danger" onClick={() => { setOpMenu(false); if (myHeld.length) setDropAsk(true); else logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
+                  <button className="mb-menu-row danger" onClick={() => { setOpMenu(false); if (myHeld.some(p => !p.serverId)) setDropAsk(true); else logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
                 </div>
               )}
             </div>
@@ -3911,7 +3963,7 @@
         ))}
         {stage !== 'signup-welcome' && <DeskTools dayClosed={!!day.closed} can={(id) => orderedApps.includes(id) && planAllows(id)}
           onNewDeal={quickNewDeal} onContact={() => setAddContactOpen(true)} onOpen={openApp} onSearch={() => setSearchOpen(true)}
-          held={myHeld.map(p => ({ id: p.id, customer: p.held.customer, label: dealLabel(p.held) }))} onPickUp={pickUpDeal} onDrop={(id) => dropDeal(id, true)}
+          held={myHeld.map(p => ({ id: p.id, customer: p.held.customer, label: dealLabel(p.held) }))} heldKeep={heldKeep} onPickUp={pickUpDeal} onDrop={(id) => dropDeal(id, true)}
           till={(() => {
             const ab = branches.find(b => b.id === station.branchId);
             const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
@@ -3928,17 +3980,17 @@
           key: p.id, rows, clients, setClients, setRows, settings, me, log, rateVersion, cheques, setCheques, chequeSchedule,
           onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); },
           serverBacked: !!srvUser, onServerPosted: refreshLedgerFromServer,
-          prefillClient: p.prefill || undefined,
+          prefillClient: p.prefill || undefined, prefillDeal: p.prefillDeal || undefined,
           deskPop: true, parked: !!p.held || p.by !== me.name, onHold: (sum) => holdDeal(p.id, sum),
           onClose: () => dropDeal(p.id), onDone: (txId) => { dropDeal(p.id); openTransaction(txId); },
         }))}
         {dropAsk && <div className="cd-ask-scrim" role="presentation" onMouseDown={() => setDropAsk(false)}>
           <div role="alertdialog" aria-label="Deals on hold" className="cd-ask" onMouseDown={e => e.stopPropagation()} data-held-ask>
-            <b>{myHeld.length === 1 ? 'One deal is on hold' : myHeld.length + ' deals are on hold'}</b>
-            <p>Deals on hold are kept on this computer until you sign out. Signing out drops them. Nothing was posted and no cash moved.</p>
+            <b>{(n => n === 1 ? 'One deal on hold was not saved' : n + ' deals on hold were not saved')(myHeld.filter(p => !p.serverId).length)}</b>
+            <p>The desk could not keep {myHeld.filter(p => !p.serverId).length === 1 ? 'it' : 'them'} on the server, so signing out drops {myHeld.filter(p => !p.serverId).length === 1 ? 'it' : 'them'}. Nothing was posted and no cash moved.</p>
             <div className="cd-ask-row">
               <button type="button" className="cd-ask-no" onClick={() => setDropAsk(false)}>Stay</button>
-              <button type="button" className="cd-ask-yes" onClick={() => { setDropAsk(false); myHeld.forEach(p => dropDeal(p.id, true)); logout(); }}>Drop them and sign out</button>
+              <button type="button" className="cd-ask-yes" onClick={() => { setDropAsk(false); myHeld.filter(p => !p.serverId).forEach(p => dropDeal(p.id, true)); logout(); }}>Sign out anyway</button>
             </div>
           </div>
         </div>}

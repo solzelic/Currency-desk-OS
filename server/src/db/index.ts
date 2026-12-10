@@ -461,6 +461,22 @@ ALTER TABLE branches ADD COLUMN IF NOT EXISTS auto_publish_rates boolean NOT NUL
 -- Rates v2.5 Lock rates. Migration 067 on Postgres. Null is unlocked.
 ALTER TABLE branches ADD COLUMN IF NOT EXISTS rates_locked_at timestamptz;
 ALTER TABLE branches ADD COLUMN IF NOT EXISTS rates_locked_until timestamptz;
+CREATE TABLE IF NOT EXISTS held_deals (
+  id text PRIMARY KEY,
+  tenant_id text NOT NULL,
+  legal_entity_id text NOT NULL,
+  branch_id text NOT NULL,
+  held_by text NOT NULL,
+  customer text,
+  deal jsonb NOT NULL DEFAULT '{}'::jsonb,
+  held_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz,
+  released_at timestamptz,
+  released_by text,
+  release_reason text
+);
+CREATE INDEX IF NOT EXISTS held_deals_open_idx ON held_deals (tenant_id, branch_id, held_by) WHERE released_at IS NULL;
+ALTER TABLE legal_entities ADD COLUMN IF NOT EXISTS held_deal_keep_minutes integer;
 ALTER TABLE branches ADD COLUMN IF NOT EXISTS rates_locked_by text;
 CREATE INDEX IF NOT EXISTS branches_entity_idx ON branches(legal_entity_id);
 CREATE TABLE IF NOT EXISTS workspaces (

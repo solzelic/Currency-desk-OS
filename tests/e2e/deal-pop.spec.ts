@@ -1,4 +1,4 @@
-import { test, expect, hasLedger, signInAtDesk } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, landOnDesktop, dropHeldDeals } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 /* New deal is a pop-up over the desk, and a deal that is left goes on
@@ -14,6 +14,8 @@ import type { Page } from "@playwright/test";
    three tests about the desk around the form run on the embedded desk;
    the first test here runs on both. */
 const NEEDS_OPEN_DAY = "the desk around the form runs on the embedded desk; the ledger run is in quote-truth.spec.ts";
+
+test.afterEach(async ({ page }) => { await dropHeldDeals(page); });
 
 async function toolsBar(page: Page) {
   const tools = page.locator("[data-desk-tools]");
@@ -124,7 +126,7 @@ test("leaving a started deal puts it on hold, and Pick up brings it back as it w
   await expect((await toolsBar(page)).getByRole("button", { name: /on hold$/ })).toHaveCount(0);
 });
 
-test("the folded bar counts held deals, a held deal can be dropped, and signing out says they will be dropped", async ({ page }) => {
+test("the folded bar counts held deals, a held deal can be dropped, and a sign-out keeps the rest", async ({ page }) => {
   test.skip(hasLedger, NEEDS_OPEN_DAY);
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAtDesk(page, "j.masri");
@@ -145,15 +147,17 @@ test("the folded bar counts held deals, a held deal can be dropped, and signing 
   await expect(page.locator("[data-held-row]")).toHaveCount(1);
   await page.keyboard.press("Escape");
 
+  /* The server keeps the hold, so signing out does not ask and does not
+     drop it: the same person finds it on the next sign-in. */
+  await expect.poll(() => page.evaluate(() => fetch("/api/held-deals").then((r) => r.json()).then((d) => d.deals.length))).toBe(1);
   await page.locator(".mb-op-power").click();
   await page.locator(".mb-menu").getByText("Sign out", { exact: true }).click();
-  const ask = page.locator("[data-held-ask]");
-  await expect(ask).toBeVisible();
-  await expect(ask).toContainText("One deal is on hold");
-  await ask.getByRole("button", { name: "Stay" }).click();
-  await expect(ask).toHaveCount(0);
+  await expect(page.locator("[data-held-ask]")).toHaveCount(0);
+  await expect.poll(async () => (await page.request.get("/api/auth/me")).status()).toBe(401);
+  await signInAtDesk(page, "j.masri");
   await expect((await toolsBar(page)).getByRole("button", { name: "1 deal on hold" })).toBeVisible();
-  expect((await page.request.get("/api/auth/me")).status()).toBe(200);
+  await (await toolsBar(page)).getByRole("button", { name: "1 deal on hold" }).click();
+  await expect(page.locator("[data-held-list]")).toContainText("L. Wei");
 });
 
 test("a deal going on hold flies to the tools bar, and the copy is gone afterwards", async ({ page }) => {
@@ -170,4 +174,60 @@ test("a deal going on hold flies to the tools bar, and the copy is gone afterwar
   await page.keyboard.press("Escape");
   await expect.poll(() => page.evaluate(() => (window as any).__flies)).toBe(1);
   await expect(page.locator(".cd-fly")).toHaveCount(0, { timeout: 3_000 });
+});
+
+test("a held deal is kept by the server: after a reload it is still on hold, and Pick up brings back what it was", async ({ page }) => {
+  test.skip(hasLedger, NEEDS_OPEN_DAY);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await dropHeldDeals(page);
+  await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
+  const pop = page.locator('[data-deal-pop="open"]');
+  await pop.locator(".cd-tx-customer input").fill("L. Wei");
+  const money = pop.locator(".cd-money input").first();
+  await money.fill("1500");
+  await money.blur();
+  const saved = page.waitForResponse((res) => res.url().endsWith("/api/held-deals") && res.request().method() === "POST");
+  await page.keyboard.press("Escape");
+  expect((await saved).status()).toBe(201);
+
+  await page.reload();
+  await landOnDesktop(page);
+  const tools = await toolsBar(page);
+  await tools.getByRole("button", { name: "1 deal on hold" }).click();
+  const list = page.locator("[data-held-list]");
+  await expect(list).toContainText("L. Wei");
+  await expect(list).toContainText("1,500");
+  await expect(list).toContainText(/kept for a day/i);
+  const ended = page.waitForRequest((req) => req.url().includes("/api/held-deals/") && req.method() === "DELETE");
+  await list.getByRole("button", { name: "Pick up" }).click();
+  expect(JSON.parse((await ended).postData() || "{}")).toEqual({ reason: "picked_up" });
+  await expect(pop).toBeVisible();
+  await expect(pop.locator(".cd-tx-customer input")).toHaveValue("L. Wei");
+  await expect(pop.locator(".cd-money input").first()).toHaveValue(/1,?500/);
+  const left = await page.evaluate(() => fetch("/api/held-deals").then((r) => r.json()));
+  expect(left.deals).toEqual([]);
+  await pop.locator(".cd-tx-cancel").click();
+});
+
+test("the owner sets how long a held deal is kept, in Settings, Deals", async ({ page }) => {
+  test.skip(hasLedger, NEEDS_OPEN_DAY);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await page.locator(".mb-op-power").click();
+  await page.locator(".mb-menu").getByText("Settings", { exact: true }).click();
+  await page.getByRole("button", { name: "Deals", exact: true }).click();
+  const panel = page.locator("[data-deals-settings]");
+  await expect(panel).toBeVisible();
+  const keep = panel.locator("[data-deals-keep]");
+  try {
+    const put = page.waitForResponse((res) => res.url().includes("/api/held-deals/settings"));
+    await keep.selectOption("4320");
+    expect((await put).ok()).toBeTruthy();
+    await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+    expect((await page.evaluate(() => fetch("/api/held-deals").then((r) => r.json()))).keepMinutes).toBe(4320);
+    await expect(panel.getByText(/minutes · Rates & fees/)).toBeVisible();
+  } finally {
+    await page.evaluate(() => fetch("/api/held-deals/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ keepMinutes: 1440 }) }));
+  }
 });

@@ -1,11 +1,12 @@
 /* The tools bar's Search: one box for apps, actions, customers and deals. */
-import { test, expect, hasLedger, signInAtDesk, landOnDesktop } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, landOnDesktop, dropHeldDeals } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 /* Two tests put a customer or a deal into this browser's copy of the
    desk. They take it out again, so the shop the next spec signs in to is
    the shop it expects. */
 async function takeOut(page: Page): Promise<void> {
+  await dropHeldDeals(page);
   await page.evaluate(() => {
     const clients = JSON.parse(localStorage.getItem("cdos_clients_v1") || "{}");
     delete clients["R. Mensah"];
