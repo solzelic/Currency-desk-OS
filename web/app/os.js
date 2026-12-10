@@ -82172,6 +82172,36 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       saveHomeSkips(o);
     };
     const homeBackAt = c => homeSkips[c.id] ? 'Back at ' + window.CDOS.deskTime(new Date(homeSkips[c.id]), settings.timeFormat, settings.timezone || 'America/Toronto') : 'Back tomorrow morning';
+    /* The CurrencyDesk mark is a button, as the design file draws it: the
+       wordmark shows for a few seconds, folds into the mark, and a click
+       opens it back up with the desk menu (Home, the App Store, More
+       room). Closing the menu folds it again. */
+    const [deskMenu, setDeskMenu] = useState(false);
+    const [brandFolded, setBrandFolded] = useState(false);
+    const brandRef = useRef(null);
+    useEffect(() => {
+      if (stage !== 'desktop' || deskMenu) {
+        setBrandFolded(false);
+        return;
+      }
+      const t = setTimeout(() => setBrandFolded(true), 4200);
+      return () => clearTimeout(t);
+    }, [stage, deskMenu]);
+    useEffect(() => {
+      if (!deskMenu) return;
+      const h = e => {
+        if (brandRef.current && !brandRef.current.contains(e.target)) setDeskMenu(false);
+      };
+      const k = e => {
+        if (e.key === 'Escape') setDeskMenu(false);
+      };
+      document.addEventListener('mousedown', h);
+      document.addEventListener('keydown', k);
+      return () => {
+        document.removeEventListener('mousedown', h);
+        document.removeEventListener('keydown', k);
+      };
+    }, [deskMenu]);
     const peekTimer = useRef(null);
     useEffect(() => () => clearTimeout(peekTimer.current), []);
     const [acctMenu, setAcctMenu] = useState(false);
@@ -84330,12 +84360,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), document.body), /*#__PURE__*/React.createElement("div", {
       id: "menubar"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "mb-brand",
-      title: chromeCollapsed ? 'Show the app row' : 'Hide the bars for more room',
-      style: {
-        cursor: 'pointer'
-      },
-      onClick: () => setChromeCollapsed(c => !c)
+      className: "mb-brand-wrap",
+      ref: brandRef
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'mb-brand' + (brandFolded ? ' folded' : '') + (deskMenu ? ' open' : ''),
+      title: "Home and layout",
+      "aria-label": "CurrencyDesk OS: home and layout",
+      "aria-haspopup": "true",
+      "aria-expanded": deskMenu,
+      onClick: () => setDeskMenu(o => !o)
     }, /*#__PURE__*/React.createElement("svg", {
       viewBox: "12 22 172 96",
       style: {
@@ -84373,12 +84407,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       r: "6.5",
       fill: "var(--cd-green)"
     })), /*#__PURE__*/React.createElement("span", {
-      style: {
-        display: 'flex',
-        alignItems: 'baseline',
-        gap: 5
-      },
-      "aria-label": "CurrencyDesk OS"
+      className: "mb-word",
+      "aria-hidden": "true"
     }, /*#__PURE__*/React.createElement("span", {
       style: {
         fontSize: 13.5,
@@ -84395,7 +84425,98 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         transform: 'translateY(-4px)',
         display: 'inline-block'
       }
-    }, "OS"))), /*#__PURE__*/React.createElement("span", {
+    }, "OS"))), deskMenu && (() => {
+      const ab = branches.find(b => b.id === station.branchId);
+      const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+      const place = ab ? ab.name : '';
+      const storeOn = editApps || wins.some(w => w.id === 'store');
+      return /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu mb-menu-solid desk-menu",
+        role: "menu",
+        "aria-label": "Home and layout",
+        "data-desk-menu": true
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "dm-shop"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "dm-av"
+      }, (place || settings.operatingName || 'D').charAt(0).toUpperCase()), /*#__PURE__*/React.createElement("span", {
+        className: "dm-two"
+      }, /*#__PURE__*/React.createElement("b", null, settings.operatingName || settings.bizName || 'This desk'), /*#__PURE__*/React.createElement("i", null, [place, at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')))), /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu-div"
+      }), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitem",
+        className: "mb-menu-row",
+        onClick: () => {
+          setDeskMenu(false);
+          setWins(ws => ws.map(w => w.min ? w : {
+            ...w,
+            min: true
+          }));
+        }
+      }, /*#__PURE__*/React.createElement("svg", {
+        viewBox: "0 0 24 24",
+        width: "16",
+        height: "16",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: "2",
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        "aria-hidden": "true"
+      }, /*#__PURE__*/React.createElement("path", {
+        d: "M3 10.5 12 3l9 7.5"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M5 9.5V21h14V9.5"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M10 21v-6h4v6"
+      })), /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, "Home"), /*#__PURE__*/React.createElement("small", null, "desktop")), /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu-div"
+      }), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitem",
+        className: "mb-menu-row",
+        onClick: () => {
+          setDeskMenu(false);
+          toggleStore();
+        }
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: storeOn ? 'check' : 'storefront',
+        s: 16
+      }), " ", /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, storeOn ? 'Done arranging' : 'App Store'), /*#__PURE__*/React.createElement("small", null, storeOn ? 'close' : 'add & remove')), /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu-div"
+      }), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitemcheckbox",
+        "aria-checked": chromeCollapsed,
+        className: "mb-menu-row",
+        onClick: () => setChromeCollapsed(c => !c)
+      }, /*#__PURE__*/React.createElement("svg", {
+        viewBox: "0 0 24 24",
+        width: "16",
+        height: "16",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: "2",
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        "aria-hidden": "true"
+      }, /*#__PURE__*/React.createElement("path", {
+        d: "M8 3H5a2 2 0 0 0-2 2v3"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M21 8V5a2 2 0 0 0-2-2h-3"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M3 16v3a2 2 0 0 0 2 2h3"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M16 21h3a2 2 0 0 0 2-2v-3"
+      })), /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, "More room"), /*#__PURE__*/React.createElement("small", null, chromeCollapsed ? 'on \u00b7 bars hidden' : 'off')));
+    })()), /*#__PURE__*/React.createElement("span", {
       className: "mb-sep"
     }), /*#__PURE__*/React.createElement("span", {
       className: "mb-active"
@@ -84657,7 +84778,20 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     })), opMenu && /*#__PURE__*/React.createElement("div", {
       className: "mb-menu mb-menu-solid",
       role: "menu"
-    }, canSettings && /*#__PURE__*/React.createElement("button", {
+    }, (() => {
+      const ab = branches.find(b => b.id === station.branchId);
+      const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+      return /*#__PURE__*/React.createElement("div", {
+        className: "pm-who",
+        "data-power-who": true
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "dm-av round"
+      }, String(me.name || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase()), /*#__PURE__*/React.createElement("span", {
+        className: "dm-two"
+      }, /*#__PURE__*/React.createElement("b", null, me.name), /*#__PURE__*/React.createElement("i", null, [me.role, ab ? ab.name : '', at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 '))));
+    })(), /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), canSettings && /*#__PURE__*/React.createElement("button", {
       className: "mb-menu-row",
       onClick: () => {
         openApp('settings');
@@ -84876,30 +85010,6 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), /*#__PURE__*/React.createElement("div", {
       className: "appbar-spacer"
     })), /*#__PURE__*/React.createElement("div", {
-      className: 'edge-rail' + (chromeCollapsed ? ' collapsed' : '')
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "rail-cell rail-menu"
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "rail-cell rail-tenant"
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "rail-cell rail-app"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "rail-trio"
-    }, /*#__PURE__*/React.createElement("button", {
-      className: 'mb-op rail-store' + (editApps || wins.some(w => w.id === 'store') ? ' on' : ''),
-      title: editApps || wins.some(w => w.id === 'store') ? 'Done — close store & finish editing' : 'App Store — add, remove & upgrade apps',
-      onClick: toggleStore
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: editApps || wins.some(w => w.id === 'store') ? 'check' : 'storefront',
-      s: 17
-    })), /*#__PURE__*/React.createElement("button", {
-      className: "mb-op",
-      title: "Add a verified contact",
-      onClick: () => setAddContactOpen(true)
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "id",
-      s: 17
-    }))))), /*#__PURE__*/React.createElement("div", {
       id: "desktop"
     }, stage === 'signup-welcome' && signupHomeRef.current ? /*#__PURE__*/React.createElement(window.CDOS.SignupHome, {
       tenant: signupHomeRef.current,

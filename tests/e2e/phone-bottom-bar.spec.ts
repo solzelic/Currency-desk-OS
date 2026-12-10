@@ -512,7 +512,10 @@ test("the window title bar is hidden on a phone and visible on the desktop", asy
   await expect(page.locator(".tenant-logo")).toBeVisible();
   await expect(page.getByText("Your logo", { exact: true })).toHaveCount(0);
   await expect(page.locator("#appbar")).toBeVisible();
-  await expect(page.locator(".edge-rail")).toBeVisible();
+  /* The right edge rail is gone: the App Store is under the CurrencyDesk
+     mark and ID is on the tools bar. */
+  await expect(page.locator(".edge-rail")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "CurrencyDesk OS: home and layout" })).toBeVisible();
 });
 
 test("the open window sits above the bar", async ({ page }) => {

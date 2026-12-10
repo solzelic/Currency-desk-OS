@@ -2156,6 +2156,25 @@
     const homeSkipped = (c) => !c.keep && Object.prototype.hasOwnProperty.call(homeSkips, c.id) && (homeSkips[c.id] === 0 || homeSkips[c.id] > clock.getTime());
     const skipHome = (ids, hours) => { const o = { ...homeSkips }; ids.forEach(id => { o[id] = hours ? clock.getTime() + hours * 3600000 : 0; }); saveHomeSkips(o); };
     const homeBackAt = (c) => homeSkips[c.id] ? 'Back at ' + window.CDOS.deskTime(new Date(homeSkips[c.id]), settings.timeFormat, settings.timezone || 'America/Toronto') : 'Back tomorrow morning';
+    /* The CurrencyDesk mark is a button, as the design file draws it: the
+       wordmark shows for a few seconds, folds into the mark, and a click
+       opens it back up with the desk menu (Home, the App Store, More
+       room). Closing the menu folds it again. */
+    const [deskMenu, setDeskMenu] = useState(false);
+    const [brandFolded, setBrandFolded] = useState(false);
+    const brandRef = useRef(null);
+    useEffect(() => {
+      if (stage !== 'desktop' || deskMenu) { setBrandFolded(false); return; }
+      const t = setTimeout(() => setBrandFolded(true), 4200);
+      return () => clearTimeout(t);
+    }, [stage, deskMenu]);
+    useEffect(() => {
+      if (!deskMenu) return;
+      const h = (e) => { if (brandRef.current && !brandRef.current.contains(e.target)) setDeskMenu(false); };
+      const k = (e) => { if (e.key === 'Escape') setDeskMenu(false); };
+      document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+      return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+    }, [deskMenu]);
     const peekTimer = useRef(null);
     useEffect(() => () => clearTimeout(peekTimer.current), []);
     const [acctMenu, setAcctMenu] = useState(false);
@@ -3241,16 +3260,46 @@
         onConfirm={(op, switched) => { setHandover(false); setDeskLocked(false); finishSwitch(switched, 'handover'); log && log('operator.handover', { to: op.name }); }} />, document.body)}
       {/* MENU BAR */}
       <div id="menubar">
-        <div className="mb-brand" title={chromeCollapsed ? 'Show the app row' : 'Hide the bars for more room'} style={{ cursor: 'pointer' }} onClick={() => setChromeCollapsed(c => !c)}>
+        <div className="mb-brand-wrap" ref={brandRef}>
+          <button type="button" className={'mb-brand' + (brandFolded ? ' folded' : '') + (deskMenu ? ' open' : '')} title="Home and layout" aria-label="CurrencyDesk OS: home and layout" aria-haspopup="true" aria-expanded={deskMenu} onClick={() => setDeskMenu(o => !o)}>
           <svg viewBox="12 22 172 96" style={{ height: 24, width: 'auto', display: 'block' }} aria-hidden="true">
             <mask id="mbLogoSlot"><rect x="12" y="22" width="172" height="96" fill="#fff"></rect><rect x="60" y="64.5" width="92" height="11" fill="#000"></rect></mask>
             <g mask="url(#mbLogoSlot)" fill="currentColor"><circle cx="60" cy="70" r="48"></circle><path d="M116,22 H136 A48,48 0 0 1 136,118 H116 Z"></path></g>
             <circle cx="112" cy="70" r="6.5" fill="var(--cd-green)"></circle>
           </svg>
-          <span style={{ display: 'flex', alignItems: 'baseline', gap: 5 }} aria-label="CurrencyDesk OS">
-            <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: '0.02em' }}>CURRENCYDESK</span>
-            <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 9.5, fontWeight: 700, letterSpacing: '0.14em', color: 'var(--cd-green)', transform: 'translateY(-4px)', display: 'inline-block' }}>OS</span>
-          </span>
+            <span className="mb-word" aria-hidden="true">
+              <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: '0.02em' }}>CURRENCYDESK</span>
+              <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 9.5, fontWeight: 700, letterSpacing: '0.14em', color: 'var(--cd-green)', transform: 'translateY(-4px)', display: 'inline-block' }}>OS</span>
+            </span>
+          </button>
+          {deskMenu && (() => {
+            const ab = branches.find(b => b.id === station.branchId);
+            const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+            const place = ab ? ab.name : '';
+            const storeOn = editApps || wins.some(w => w.id === 'store');
+            return (
+              <div className="mb-menu mb-menu-solid desk-menu" role="menu" aria-label="Home and layout" data-desk-menu>
+                <div className="dm-shop">
+                  <span className="dm-av">{(place || settings.operatingName || 'D').charAt(0).toUpperCase()}</span>
+                  <span className="dm-two"><b>{settings.operatingName || settings.bizName || 'This desk'}</b><i>{[place, at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')}</i></span>
+                </div>
+                <div className="mb-menu-div"></div>
+                <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setDeskMenu(false); setWins(ws => ws.map(w => w.min ? w : { ...w, min: true })); }}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>
+                  <span className="mb-menu-lbl">Home</span><small>desktop</small>
+                </button>
+                <div className="mb-menu-div"></div>
+                <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setDeskMenu(false); toggleStore(); }}>
+                  <Ic n={storeOn ? 'check' : 'storefront'} s={16} /> <span className="mb-menu-lbl">{storeOn ? 'Done arranging' : 'App Store'}</span><small>{storeOn ? 'close' : 'add & remove'}</small>
+                </button>
+                <div className="mb-menu-div"></div>
+                <button type="button" role="menuitemcheckbox" aria-checked={chromeCollapsed} className="mb-menu-row" onClick={() => setChromeCollapsed(c => !c)}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg>
+                  <span className="mb-menu-lbl">More room</span><small>{chromeCollapsed ? 'on \u00b7 bars hidden' : 'off'}</small>
+                </button>
+              </div>
+            );
+          })()}
         </div>
         <span className="mb-sep"></span>
         <span className="mb-active">{topWin ? metaFor(topWin).title : stage === 'signup-welcome' ? 'Home' : 'Desktop'}</span>
@@ -3356,6 +3405,15 @@
               <button className={'mb-op mb-op-power' + (opMenu ? ' on' : '')} aria-expanded={opMenu} title="Session menu" onClick={() => setOpMenu(o => !o)}><Ic n="power" s={16} /></button>
               {opMenu && (
                 <div className="mb-menu mb-menu-solid" role="menu">
+                  {(() => {
+                    const ab = branches.find(b => b.id === station.branchId);
+                    const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+                    return (<div className="pm-who" data-power-who>
+                      <span className="dm-av round">{String(me.name || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase()}</span>
+                      <span className="dm-two"><b>{me.name}</b><i>{[me.role, ab ? ab.name : '', at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')}</i></span>
+                    </div>);
+                  })()}
+                  <div className="mb-menu-div"></div>
                   {canSettings && <button className="mb-menu-row" onClick={() => { openApp('settings'); setOpMenu(false); }}><Ic n="gear" s={16} /> <span className="mb-menu-lbl">Settings</span> <span className="mb-menu-k">⌘,</span></button>}
                   {can('canCloseDay') && <button className="mb-menu-row" onClick={() => { openApp('till'); setOpMenu(false); }}><Ic n="coins" s={16} /> <span className="mb-menu-lbl">Close out the day</span></button>}
                   <button className="mb-menu-row" onClick={() => { openApp('audit'); setOpMenu(false); }}><Ic n="shield" s={16} /> <span className="mb-menu-lbl">Audit trail</span></button>
@@ -3428,18 +3486,6 @@
           </div>);
         })}
         <div className="appbar-spacer"></div>
-      </div>
-
-      {/* RIGHT EDGE — store + ID on the app row */}
-      <div className={'edge-rail' + (chromeCollapsed ? ' collapsed' : '')}>
-        <div className="rail-cell rail-menu"></div>
-        <div className="rail-cell rail-tenant"></div>
-        <div className="rail-cell rail-app">
-          <div className="rail-trio">
-            <button className={'mb-op rail-store' + ((editApps || wins.some(w => w.id === 'store')) ? ' on' : '')} title={(editApps || wins.some(w => w.id === 'store')) ? 'Done — close store & finish editing' : 'App Store — add, remove & upgrade apps'} onClick={toggleStore}><Ic n={(editApps || wins.some(w => w.id === 'store')) ? 'check' : 'storefront'} s={17} /></button>
-            <button className="mb-op" title="Add a verified contact" onClick={() => setAddContactOpen(true)}><Ic n="id" s={17} /></button>
-          </div>
-        </div>
       </div>
 
       {/* DESKTOP */}
