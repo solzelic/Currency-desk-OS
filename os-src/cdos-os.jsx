@@ -1309,7 +1309,7 @@
      a desk with no ledger sees — there, those tills are the only book there
      is — but nothing in either mode claims an operator the server has not
      named. See tillOccupant in cdos-backend.js. */
-  function StationSwitcher({ branches, station, setStation, log, lockTill, me, gate, ledgerScope, onSelectLedgerTill, onHandover, onOpenDrawer }) {
+  function StationSwitcher({ branches, station, setStation, log, lockTill, me, gate, ledgerScope, onSelectLedgerTill, onHandover, onOpenDrawer, chip }) {
     const [open, setOpen] = useState(false);
     const [pending, setPending] = useState(null);   // option key awaiting confirmation
     const [err, setErr] = useState('');
@@ -1353,16 +1353,7 @@
       });
     };
     const pendingOption = pending ? options.find(o => o.key === pending) : null;
-    return (<div ref={ref} style={{ position: 'relative' }}>
-      <button onClick={() => canSwitch && setOpen(o => !o)} title={canSwitch ? 'Switch till at this location' : (lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: open ? 'var(--cd-hover)' : 'transparent', border: 0, padding: '2px 6px', margin: '0 -6px', borderRadius: 7, cursor: canSwitch ? 'pointer' : 'default', color: 'inherit' }}>
-        <span style={{ width: 6, height: 6, borderRadius: 999, background: ab && ab.status === 'open' ? CD.green : CD.faint, flex: 'none' }}></span>
-        {/* The place is said quietly and the till in bold: the till is what a
-            teller changes, and the place only changes by signing out. */}
-        <span data-station-place style={{ fontSize: 12, fontWeight: at ? 500 : 600, color: at ? CD.mute : 'inherit', whiteSpace: 'nowrap' }}>{ab ? ab.name : 'Station'}</span>
-        {at && <span data-station-till style={{ fontSize: 12, fontWeight: 700, color: 'inherit', whiteSpace: 'nowrap' }}>· {at.name.replace(/\s+—.*/, '')}</span>}
-        {canSwitch && <span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}><Ic n="chev" s={11} c={CD.faint} /></span>}
-      </button>
-      {open && canSwitch && (<div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 7, width: 250, background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12, boxShadow: '0 16px 44px var(--cd-shade)', zIndex: 9999, overflow: 'hidden' }}>
+    const listOf = (pos) => (<div data-till-list style={{ position: 'absolute', top: '100%', left: 0, ...pos, marginTop: 7, width: 250, background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12, boxShadow: '0 16px 44px var(--cd-shade)', zIndex: 9999, overflow: 'hidden' }}>
         <div style={{ padding: '9px 12px', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: CD.faint, fontFamily: 'Space Mono, monospace', borderBottom: `1px solid ${CD.lineSoft}` }}>{(onLedger && ledgerScope.active && ledgerScope.active.branchName) || (ab ? ab.name : '')} · switch till</div>
         {options.map(o => (
           <button key={o.key} onClick={() => pick(o.key)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: o.on ? CD.brassSoft : 'transparent', border: 0, cursor: 'pointer', textAlign: 'left' }}>
@@ -1379,9 +1370,35 @@
           {onOpenDrawer && <button type="button" data-till-open onClick={() => { setOpen(false); onOpenDrawer(); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'transparent', border: 0, cursor: 'pointer', textAlign: 'left', fontSize: 12, color: CD.ink }}><Ic n="plus" s={13} c={CD.mute} /> Open a till<span style={{ marginLeft: 'auto', color: CD.faint, fontSize: 10.5 }}>Cash drawer</span></button>}
         </div> : null}
         <div style={{ padding: '8px 12px', borderTop: `1px solid ${CD.lineSoft}`, fontSize: 10.5, color: CD.faint, display: 'flex', alignItems: 'center', gap: 6 }}><Ic n="logout" s={11} c={CD.faint} /> To change store, sign out &amp; back in.</div>
-      </div>)}
+      </div>);
+    const confirmOf = () => (window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, { branch: { name: (onLedger && ledgerScope.active && ledgerScope.active.branchName) || (ab && ab.name) }, till: { name: pendingOption.name, operator: pendingOption.occupant }, me, onClose: () => setPending(null), onConfirm: confirmPick }));
+    /* `chip`: the same switcher as the till in the top bar, beside the bell,
+       shown when the second bar no longer says which till this is (the
+       ticker at full length, or More room). Same list, same rules; only the
+       trigger and the side the list opens from change. */
+    if (chip) {
+      if (!at) return null;
+      return (<div ref={ref} className="mb-till" data-till-chip style={{ position: 'relative', padding: 0 }}>
+        <button type="button" onClick={() => canSwitch && setOpen(o => !o)} aria-haspopup={canSwitch ? 'menu' : undefined} aria-expanded={canSwitch ? open : undefined} title={canSwitch ? 'Switch till at this location' : (lockTill ? 'Your assigned till — ask a manager to move you' : (ab ? ab.name : 'Your station'))} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 30, padding: '0 6px', border: 0, borderRadius: 8, background: open ? 'var(--hair)' : 'transparent', font: 'inherit', color: 'inherit', cursor: canSwitch ? 'pointer' : 'default' }}>
+          <i className="d"></i>{at.name.replace(/\s+—.*/, '')}
+          {canSwitch && <span style={{ display: 'inline-flex', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)' }}><Ic n="chev" s={10} c={CD.faint} /></span>}
+        </button>
+        {open && canSwitch && listOf({ right: 0, left: 'auto' })}
+        {pendingOption && confirmOf()}
+      </div>);
+    }
+    return (<div ref={ref} style={{ position: 'relative' }}>
+      <button onClick={() => canSwitch && setOpen(o => !o)} title={canSwitch ? 'Switch till at this location' : (lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: open ? 'var(--cd-hover)' : 'transparent', border: 0, padding: '2px 6px', margin: '0 -6px', borderRadius: 7, cursor: canSwitch ? 'pointer' : 'default', color: 'inherit' }}>
+        <span style={{ width: 6, height: 6, borderRadius: 999, background: ab && ab.status === 'open' ? CD.green : CD.faint, flex: 'none' }}></span>
+        {/* The place is said quietly and the till in bold: the till is what a
+            teller changes, and the place only changes by signing out. */}
+        <span data-station-place style={{ fontSize: 12, fontWeight: at ? 500 : 600, color: at ? CD.mute : 'inherit', whiteSpace: 'nowrap' }}>{ab ? ab.name : 'Station'}</span>
+        {at && <span data-station-till style={{ fontSize: 12, fontWeight: 700, color: 'inherit', whiteSpace: 'nowrap' }}>· {at.name.replace(/\s+—.*/, '')}</span>}
+        {canSwitch && <span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}><Ic n="chev" s={11} c={CD.faint} /></span>}
+      </button>
+      {open && canSwitch && listOf({})}
       {err && <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 7, width: 250, background: CD.flagSoft, color: CD.flag, border: `1px solid ${CD.flag}`, borderRadius: 10, padding: '8px 10px', fontSize: 11, zIndex: 9999 }} onClick={() => setErr('')}>{err}</div>}
-      {pendingOption && window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, { branch: { name: (onLedger && ledgerScope.active && ledgerScope.active.branchName) || (ab && ab.name) }, till: { name: pendingOption.name, operator: pendingOption.occupant }, me, onClose: () => setPending(null), onConfirm: confirmPick })}
+      {pendingOption && confirmOf()}
     </div>);
   }
 
@@ -3897,9 +3914,8 @@
               /* With the ticker at full length, or with More room on, the second
                  bar no longer says which till this is, so the till goes up beside
                  the clock. The stylesheet shows it only then. */
-              const ab = branches.find(b => b.id === station.branchId);
-              const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
-              return at ? <React.Fragment><span className="mb-till" data-till-chip title={(ab.name || '') + ' \u00b7 ' + at.name}><i className="d"></i>{at.name.replace(/\s+\u2014.*/, '')}</span><span className="mb-till-div" aria-hidden="true"></span></React.Fragment> : null;
+              if (stage === 'signup-welcome') return null;
+              return <React.Fragment><StationSwitcher chip branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} /><span className="mb-till-div" aria-hidden="true"></span></React.Fragment>;
             })()}
             <span className="mb-clock"><Ic n="clock" s={12} /> <b><span className="mb-clock-face">{window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto')}</span><span className="mb-clock-sizer" aria-hidden="true">{(settings.timeFormat || '12h') === '24h' ? '23:59' : '12:45 pm'}</span></b></span>
             <span className="mb-op-div"></span>

@@ -81067,7 +81067,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     ledgerScope,
     onSelectLedgerTill,
     onHandover,
-    onOpenDrawer
+    onOpenDrawer,
+    chip
   }) {
     const [open, setOpen] = useState(false);
     const [pending, setPending] = useState(null); // option key awaiting confirmation
@@ -81128,64 +81129,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       });
     };
     const pendingOption = pending ? options.find(o => o.key === pending) : null;
-    return /*#__PURE__*/React.createElement("div", {
-      ref: ref,
-      style: {
-        position: 'relative'
-      }
-    }, /*#__PURE__*/React.createElement("button", {
-      onClick: () => canSwitch && setOpen(o => !o),
-      title: canSwitch ? 'Switch till at this location' : lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station',
-      style: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        background: open ? 'var(--cd-hover)' : 'transparent',
-        border: 0,
-        padding: '2px 6px',
-        margin: '0 -6px',
-        borderRadius: 7,
-        cursor: canSwitch ? 'pointer' : 'default',
-        color: 'inherit'
-      }
-    }, /*#__PURE__*/React.createElement("span", {
-      style: {
-        width: 6,
-        height: 6,
-        borderRadius: 999,
-        background: ab && ab.status === 'open' ? CD.green : CD.faint,
-        flex: 'none'
-      }
-    }), /*#__PURE__*/React.createElement("span", {
-      "data-station-place": true,
-      style: {
-        fontSize: 12,
-        fontWeight: at ? 500 : 600,
-        color: at ? CD.mute : 'inherit',
-        whiteSpace: 'nowrap'
-      }
-    }, ab ? ab.name : 'Station'), at && /*#__PURE__*/React.createElement("span", {
-      "data-station-till": true,
-      style: {
-        fontSize: 12,
-        fontWeight: 700,
-        color: 'inherit',
-        whiteSpace: 'nowrap'
-      }
-    }, "\xB7 ", at.name.replace(/\s+—.*/, '')), canSwitch && /*#__PURE__*/React.createElement("span", {
-      style: {
-        display: 'inline-flex',
-        transform: 'rotate(90deg)'
-      }
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "chev",
-      s: 11,
-      c: CD.faint
-    }))), open && canSwitch && /*#__PURE__*/React.createElement("div", {
+    const listOf = pos => /*#__PURE__*/React.createElement("div", {
+      "data-till-list": true,
       style: {
         position: 'absolute',
         top: '100%',
         left: 0,
+        ...pos,
         marginTop: 7,
         width: 250,
         background: 'var(--cd-panel)',
@@ -81317,7 +81267,122 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       n: "logout",
       s: 11,
       c: CD.faint
-    }), " To change store, sign out & back in.")), err && /*#__PURE__*/React.createElement("div", {
+    }), " To change store, sign out & back in."));
+    const confirmOf = () => window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, {
+      branch: {
+        name: onLedger && ledgerScope.active && ledgerScope.active.branchName || ab && ab.name
+      },
+      till: {
+        name: pendingOption.name,
+        operator: pendingOption.occupant
+      },
+      me,
+      onClose: () => setPending(null),
+      onConfirm: confirmPick
+    });
+    /* `chip`: the same switcher as the till in the top bar, beside the bell,
+       shown when the second bar no longer says which till this is (the
+       ticker at full length, or More room). Same list, same rules; only the
+       trigger and the side the list opens from change. */
+    if (chip) {
+      if (!at) return null;
+      return /*#__PURE__*/React.createElement("div", {
+        ref: ref,
+        className: "mb-till",
+        "data-till-chip": true,
+        style: {
+          position: 'relative',
+          padding: 0
+        }
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        onClick: () => canSwitch && setOpen(o => !o),
+        "aria-haspopup": canSwitch ? 'menu' : undefined,
+        "aria-expanded": canSwitch ? open : undefined,
+        title: canSwitch ? 'Switch till at this location' : lockTill ? 'Your assigned till — ask a manager to move you' : ab ? ab.name : 'Your station',
+        style: {
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 7,
+          height: 30,
+          padding: '0 6px',
+          border: 0,
+          borderRadius: 8,
+          background: open ? 'var(--hair)' : 'transparent',
+          font: 'inherit',
+          color: 'inherit',
+          cursor: canSwitch ? 'pointer' : 'default'
+        }
+      }, /*#__PURE__*/React.createElement("i", {
+        className: "d"
+      }), at.name.replace(/\s+—.*/, ''), canSwitch && /*#__PURE__*/React.createElement("span", {
+        style: {
+          display: 'inline-flex',
+          transform: open ? 'rotate(-90deg)' : 'rotate(90deg)'
+        }
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: "chev",
+        s: 10,
+        c: CD.faint
+      }))), open && canSwitch && listOf({
+        right: 0,
+        left: 'auto'
+      }), pendingOption && confirmOf());
+    }
+    return /*#__PURE__*/React.createElement("div", {
+      ref: ref,
+      style: {
+        position: 'relative'
+      }
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => canSwitch && setOpen(o => !o),
+      title: canSwitch ? 'Switch till at this location' : lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station',
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        background: open ? 'var(--cd-hover)' : 'transparent',
+        border: 0,
+        padding: '2px 6px',
+        margin: '0 -6px',
+        borderRadius: 7,
+        cursor: canSwitch ? 'pointer' : 'default',
+        color: 'inherit'
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      style: {
+        width: 6,
+        height: 6,
+        borderRadius: 999,
+        background: ab && ab.status === 'open' ? CD.green : CD.faint,
+        flex: 'none'
+      }
+    }), /*#__PURE__*/React.createElement("span", {
+      "data-station-place": true,
+      style: {
+        fontSize: 12,
+        fontWeight: at ? 500 : 600,
+        color: at ? CD.mute : 'inherit',
+        whiteSpace: 'nowrap'
+      }
+    }, ab ? ab.name : 'Station'), at && /*#__PURE__*/React.createElement("span", {
+      "data-station-till": true,
+      style: {
+        fontSize: 12,
+        fontWeight: 700,
+        color: 'inherit',
+        whiteSpace: 'nowrap'
+      }
+    }, "\xB7 ", at.name.replace(/\s+—.*/, '')), canSwitch && /*#__PURE__*/React.createElement("span", {
+      style: {
+        display: 'inline-flex',
+        transform: 'rotate(90deg)'
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "chev",
+      s: 11,
+      c: CD.faint
+    }))), open && canSwitch && listOf({}), err && /*#__PURE__*/React.createElement("div", {
       style: {
         position: 'absolute',
         top: '100%',
@@ -81333,18 +81398,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         zIndex: 9999
       },
       onClick: () => setErr('')
-    }, err), pendingOption && window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, {
-      branch: {
-        name: onLedger && ledgerScope.active && ledgerScope.active.branchName || ab && ab.name
-      },
-      till: {
-        name: pendingOption.name,
-        operator: pendingOption.occupant
-      },
-      me,
-      onClose: () => setPending(null),
-      onConfirm: confirmPick
-    }));
+    }, err), pendingOption && confirmOf());
   }
 
   /* ====================== LIVE RATE TICKER ====================== */
@@ -86261,18 +86315,24 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       /* With the ticker at full length, or with More room on, the second
          bar no longer says which till this is, so the till goes up beside
          the clock. The stylesheet shows it only then. */
-      const ab = branches.find(b => b.id === station.branchId);
-      const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
-      return at ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
-        className: "mb-till",
-        "data-till-chip": true,
-        title: (ab.name || '') + ' \u00b7 ' + at.name
-      }, /*#__PURE__*/React.createElement("i", {
-        className: "d"
-      }), at.name.replace(/\s+\u2014.*/, '')), /*#__PURE__*/React.createElement("span", {
+      if (stage === 'signup-welcome') return null;
+      return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(StationSwitcher, {
+        chip: true,
+        branches: branches,
+        station: station,
+        setStation: setStation,
+        log: log,
+        me: me,
+        gate: tillGate,
+        lockTill: (ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner',
+        ledgerScope: ledgerScope,
+        onSelectLedgerTill: selectLedgerTill,
+        onHandover: () => proveMe(() => setHandover(true)),
+        onOpenDrawer: () => openApp('till')
+      }), /*#__PURE__*/React.createElement("span", {
         className: "mb-till-div",
         "aria-hidden": "true"
-      })) : null;
+      }));
     })(), /*#__PURE__*/React.createElement("span", {
       className: "mb-clock"
     }, /*#__PURE__*/React.createElement(Ic, {

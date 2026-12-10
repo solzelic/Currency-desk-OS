@@ -76,6 +76,18 @@ test("the rate ticker runs half, full length or not at all, and at full length t
     await expect(page.locator(".mb-ticker").first()).toBeVisible();
     await expect(chip).toBeVisible();
     await expect(chip).toContainText(/Till|desk/i);
+    /* Up there it is still the till switcher: the same list as the bar
+       below, the same hand-over and Open a till. */
+    await chip.getByRole("button").click();
+    const list = chip.locator("[data-till-list]");
+    await expect(list).toBeVisible();
+    await expect(list.locator("[data-till-actions]")).toBeVisible();
+    await expect(list.getByText(/To change store, sign out/)).toBeVisible();
+    const lb = (await list.boundingBox())!;
+    expect(lb.x + lb.width).toBeLessThanOrEqual(1281);
+    await page.keyboard.press("Escape");
+    await page.mouse.click(640, 400);
+    await expect(list).toHaveCount(0);
     await choose(page, "Rate ticker", "Off");
     await expect(page.locator(".mb-ticker").first()).toBeHidden();
     await expect(page.locator(".tenant-brand")).toBeVisible();
@@ -135,4 +147,19 @@ test("Settings, Desk layout and the desk menu write one place, and each person h
   expect(read.a).toEqual({ dock: "left", tick: "full", text: "xl", shows: "spot", fold: false, chip: true });
   expect(read.b).toEqual({ dock: "top", tick: "half", text: "m", shows: "spot", fold: true, chip: true });
   expect(read.c).toEqual(read.b);
+});
+
+test("a cashier's till in the top bar is a label, not a switch", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "m.costa");
+  const chip = page.locator("[data-till-chip]");
+  try {
+    await choose(page, "Rate ticker", "Full length");
+    await expect(chip).toBeVisible();
+    await expect(chip.getByRole("button")).toHaveAttribute("title", /Your assigned till/);
+    await chip.getByRole("button").click();
+    await expect(chip.locator("[data-till-list]")).toHaveCount(0);
+  } finally {
+    await backToDefaults(page);
+  }
 });
