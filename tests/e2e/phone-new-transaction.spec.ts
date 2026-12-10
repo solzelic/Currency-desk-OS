@@ -581,8 +581,12 @@ test("new transaction stays two columns on a desk", async ({ page }) => {
   await page.locator(".cd-money input").first().fill("1000000");
   await page.getByRole("button", { name: /^Override$/ }).click();
   await page.locator(".cd-tx-rate").fill("0.0007254");
-  await expect(page.locator(".cd-tx-rate-line .cd-tx-rate-shown")).toHaveText("1 KRW = 0.0007254 USD");
-  await expect(page.locator(".cd-tx-ticket")).toContainText("1 KRW = 0.0007254 USD");
+  /* The override is not priced on this screen. 1,000,000 KRW still pays
+     the published customer rate, 724.02 USD, so the line is 0.0007240.
+     0.0007254 is the keystroke. The cross mid is 0.0007462. */
+  await expect(page.locator(".cd-tx-receive")).toHaveText("724.02");
+  await expect(page.locator(".cd-tx-rate-line .cd-tx-rate-shown")).toHaveText("1 KRW = 0.0007240 USD");
+  await expect(page.locator(".cd-tx-ticket")).toContainText("1 KRW = 0.0007240 USD");
   if (hasLedger) {
     await expect(page.locator(".cd-tx-purpose")).toBeAttached();
     const border = await page.locator(".cd-tx-purpose").evaluate((el) => getComputedStyle(el).borderTopColor);
