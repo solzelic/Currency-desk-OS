@@ -307,3 +307,23 @@ test("over the desk the form is v2.8: the kind is one chip (T), the dot flips th
   await expect(give).toHaveText(g0);
   await pop.locator(".cd-tx-x").click();
 });
+
+test("over the desk the amount takes commas as it is typed, keeps the plain figure, and stops at nine digits", async ({ page }) => {
+  test.skip(hasLedger, NEEDS_OPEN_DAY);
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await signInAtDesk(page, "j.masri");
+  await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
+  const pop = page.locator('[data-deal-pop="open"]');
+  const amt = pop.locator(".cd-money input").first();
+  await amt.pressSequentially("1234567");
+  await expect(amt).toHaveValue("1,234,567");
+  await amt.pressSequentially(".5");
+  await expect(amt).toHaveValue("1,234,567.5");
+  await amt.fill("");
+  await amt.pressSequentially("1234567890");
+  await expect(amt).toHaveValue("123,456,789");
+  await amt.fill("");
+  await amt.pressSequentially("12x3");
+  await expect(amt).toHaveValue("123");
+  await pop.locator(".cd-tx-x").click();
+});
