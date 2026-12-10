@@ -238,6 +238,8 @@ export const legalEntities = pgTable(
     name: text("name").notNull(),
     // MSB registration lives at the legal-entity level (per-jurisdiction)
     msbNumber: text("msb_number"),
+    /* How long a held deal is kept, in minutes (migration 091). Null: one day. */
+    heldDealKeepMinutes: integer("held_deal_keep_minutes"),
     jurisdiction: text("jurisdiction").notNull().default("FINTRAC"),
     /* Which country's rules this entity operates under, and the currency it
        keeps its books in. Installed from the country chosen at onboarding —
@@ -454,6 +456,9 @@ export const sessions = pgTable(
     /* Set by a fresh step-up. Linking and unlinking read it. A new
        sign-in does not copy it onto the next session. */
     stepUpAt: timestamp("step_up_at", { withTimezone: true }),
+    /* Set by Lock desk, cleared by the same person's right PIN. While set,
+       the server refuses the session's work (CD-319). */
+    deskLockedAt: timestamp("desk_locked_at", { withTimezone: true }),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
@@ -1147,4 +1152,25 @@ export const serverErrors = pgTable(
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   },
   (t) => [index("server_errors_last_seen_idx").on(t.lastSeen)],
+);
+
+/* Deals on hold, kept by the server (migration 091, CD-317). A held deal
+   posts nothing and moves no cash; it ends when picked up, dropped,
+   posted, or when expires_at passes. Rows are never deleted. */
+export const heldDeals = pgTable(
+  "held_deals",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    legalEntityId: text("legal_entity_id").notNull(),
+    branchId: text("branch_id").notNull(),
+    heldBy: text("held_by").notNull(),
+    customer: text("customer"),
+    deal: jsonb("deal").$type<Record<string, unknown>>().notNull().default({}),
+    heldAt: timestamp("held_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    releasedAt: timestamp("released_at", { withTimezone: true }),
+    releasedBy: text("released_by"),
+    releaseReason: text("release_reason"),
+  },
 );

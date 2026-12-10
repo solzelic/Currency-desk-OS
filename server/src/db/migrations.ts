@@ -132,6 +132,8 @@ export const migrations: readonly Migration[] = [
   /* 089 keeps server errors: one counted row per distinct failure, with no message and no URL. */
   ["089_server_errors", "src/db/migrations/089_server_errors.sql"],
   ["090_branch_rates_lock_until", "src/db/migrations/090_branch_rates_lock_until.sql"],
+  ["091_held_deals", "src/db/migrations/091_held_deals.sql"],
+  ["092_session_desk_lock", "src/db/migrations/092_session_desk_lock.sql"],
 ] as const;
 
 type MigrationReader = {

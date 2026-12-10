@@ -94,6 +94,27 @@ test("the grip moves the bar to an edge, and it stays there over a reload", asyn
   await expect(page.locator('[data-desk-tools="open"]')).toHaveAttribute("data-dock", "bottom");
 });
 
+test("while the bar is dragged, a green outline shows the edge it will dock to", async ({ page }) => {
+  const desk = (await page.locator("#desktop").boundingBox())!;
+  const grip = (await page.locator('[data-desk-tools="open"] .grip').boundingBox())!;
+  const target = page.locator("[data-dock-target]");
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 2, grip.y + grip.height / 2, { steps: 2 });
+  await expect(target).toHaveCount(0);
+  await page.mouse.move(desk.x + desk.width - 30, desk.y + desk.height / 2, { steps: 8 });
+  await expect(target).toHaveAttribute("data-dock-target", "right");
+  const box = (await target.boundingBox())!;
+  expect(box.height).toBeGreaterThan(box.width);
+  expect(box.x + box.width).toBeLessThanOrEqual(desk.x + desk.width + 1);
+  await page.mouse.move(desk.x + desk.width / 2, desk.y + 20, { steps: 8 });
+  await expect(target).toHaveAttribute("data-dock-target", "top");
+  await page.mouse.up();
+  await expect(target).toHaveCount(0);
+  await expect(page.locator('[data-desk-tools="open"]')).toHaveAttribute("data-dock", "top");
+  await page.evaluate(() => sessionStorage.removeItem("cdos_tools_dock"));
+});
+
 test("the phone keeps its own bar", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await expect(page.locator("[data-desk-tools]")).toBeHidden();

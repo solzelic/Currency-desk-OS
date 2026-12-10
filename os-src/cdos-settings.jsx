@@ -1423,6 +1423,7 @@
         ['payment', 'Payment methods', 'card'],
       ]],
       ['App settings', [
+        ['deals', 'Deals', 'swap'],
         ['texts', 'Texts · SMS', 'smartphone'],
         ['ledger', 'Ledger', 'scroll'],
         ['clients', 'Clients · KYC', 'users'],
@@ -1488,6 +1489,7 @@
       {/* panels */}
       <div className="flex-1 overflow-auto p-5" style={{ maxWidth: 700 }}>
 
+        {tab === 'deals' && <DealsPanel settings={settings} owner={pinOwner} onRates={() => setTab('rates')} />}
         {tab === 'desk' && <DeskLayoutPanel settings={settings} setSettings={setSettings} me={me} moreRoom={!!moreRoom} setMoreRoom={setMoreRoom} onTicker={canSys ? () => setTab('ticker') : null} />}
 
         {tab === 'account' && (<div>
@@ -2621,6 +2623,48 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       </DeskGroup>
       <DeskGroup title="Search">
         <Row title="Open search" desc="From anywhere on the desk. Names, amounts, dates, currencies and tellers all work."><span className="text-xs" style={{ fontFamily: 'Space Mono, monospace', color: CD.ink }}>Ctrl or ⌘ + K</span></Row>
+      </DeskGroup>
+    </div>);
+  }
+
+  /* Deals. Built to Settings, Deals in the design file (CD-318): how long a
+     held deal is kept, and the rate lock a deal is priced under. The keep
+     time is the server's (PUT /api/held-deals/settings, the owner only,
+     audited), and the server ends a hold when it passes. The rate lock
+     time is a pricing setting the server guards with the others in Rates
+     & fees, so it is shown here and set there. */
+  function DealsPanel({ settings, owner, onRates }) {
+    const [keep, setKeep] = useState(null);
+    const [note, setNote] = useState('');
+    useEffect(() => {
+      let stop = false;
+      fetch('/api/held-deals', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(d => { if (!stop && d) setKeep(d.keepMinutes); }).catch(() => {});
+      return () => { stop = true; };
+    }, []);
+    const CHOICES = [[1440, '1 day'], [4320, '3 days'], [10080, '1 week'], [20160, '2 weeks'], [43200, '30 days']];
+    const pick = async (v) => {
+      const was = keep; setKeep(v); setNote('');
+      let ok = false;
+      try { const r = await fetch('/api/held-deals/settings', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ keepMinutes: v }) }); ok = r.ok; } catch (e) {}
+      if (!ok) { setKeep(was); setNote('That did not save. Nothing changed.'); } else setNote('Saved.');
+    };
+    const label = (v) => (CHOICES.find(c => c[0] === v) || [0, v == null ? '\u00b7' : v + ' minutes'])[1];
+    return (<div data-deals-settings>
+      <SectionTitle icon="swap" title="Deals" sub="How a deal waits. A deal someone leaves before posting goes on hold; it is kept for the time below, then it goes. Picked up, it is priced afresh." />
+      <DeskGroup title="On hold">
+        <Row title="Keep a held deal for" desc={owner ? 'For the whole shop. Each hold ends by itself when this runs out.' : 'Set by the owner.'}>
+          {owner && keep != null ? <select data-deals-keep value={keep} onChange={e => pick(+e.target.value)} className="text-sm px-2.5 py-2 outline-none" style={inSty}>{CHOICES.map(c => <option key={c[0]} value={c[0]}>{c[1]}</option>)}</select>
+            : <span className="text-sm" data-deals-keep-read style={{ color: CD.ink }}>{label(keep)}</span>}
+        </Row>
+        {note && <div className="text-[11.5px] pb-2" role="status" style={{ color: note === 'Saved.' ? CD.green : CD.flag }}>{note}</div>}
+        <Row title="Rate stays locked for" desc="A quote holds its rate this long, then the deal re-prices at the current board. Set with the other prices in Rates & fees.">
+          <button type="button" onClick={onRates} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.ink }}>{(settings.rateLockMins || 15) + ' minutes \u00b7 Rates & fees'}</button>
+        </Row>
+      </DeskGroup>
+      <DeskGroup title="Always on">
+        <Row title="Nothing moves in the till on a hold" desc="Cash moves only when a deal is posted." />
+        <Row title="Every hold is in the audit trail" desc="Who held it, picked it up, dropped it or let it run out." />
+        <Row title="A held deal is its maker's" desc="Nobody else sees it on their tools bar or ends it." />
       </DeskGroup>
     </div>);
   }

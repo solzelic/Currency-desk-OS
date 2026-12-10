@@ -237,3 +237,49 @@ test("cash under its reorder point, a stale board and a registration running out
   }).length);
   expect(none).toBe(0);
 });
+
+test("a quick decision in the bell's tray does the work, and the row stays struck through as done", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "r.haddad");
+  const setLock = (locked: boolean) =>
+    page.evaluate((v) => fetch("/api/rates/lock", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ locked: v }) }).then((r) => r.status), locked);
+  try {
+    expect(await setLock(true)).toBe(200);
+    await page.reload();
+    await landOnDesktop(page);
+    await page.getByRole("button", { name: "Notifications" }).click();
+    const tray = page.locator("[data-today-tray]");
+    await tray.locator('[data-tray-row="rates"] .tray-row-hd').click();
+    const unlocked = page.waitForResponse((res) => res.url().includes("/api/rates/lock") && res.request().method() === "PUT");
+    await tray.getByRole("button", { name: "Unlock rates", exact: true }).click();
+    expect((await unlocked).ok()).toBeTruthy();
+    const done = tray.locator("[data-tray-done]");
+    await expect(done).toContainText("Rates unlocked.");
+    await expect(done.getByText("Done", { exact: true })).toBeVisible();
+    await expect(tray.locator('[data-tray-row="rates"]')).toHaveCount(0);
+    await expect(page.locator("[data-rate-badge] .tk-word.a")).toHaveText("HOURLY");
+  } finally {
+    await setLock(false);
+  }
+});
+
+test("a teller's tray has no quick decision for rates", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "r.haddad");
+  const setLock = (locked: boolean) =>
+    page.evaluate((v) => fetch("/api/rates/lock", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ locked: v }) }).then((r) => r.status), locked);
+  expect(await setLock(true)).toBe(200);
+  try {
+    await signInAtDesk(page, "m.costa");
+    await page.getByRole("button", { name: "Notifications" }).click();
+    const tray = page.locator("[data-today-tray]");
+    const row = tray.locator('[data-tray-row="rates"]');
+    if (await row.count()) {
+      await row.locator(".tray-row-hd").click();
+      await expect(tray.getByRole("button", { name: "Unlock rates", exact: true })).toHaveCount(0);
+    }
+  } finally {
+    await signInAtDesk(page, "r.haddad");
+    await setLock(false);
+  }
+});
