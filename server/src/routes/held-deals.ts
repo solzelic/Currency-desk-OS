@@ -19,7 +19,7 @@
    A hold belongs to the person who made it: nobody else lists or ends it.
    Every hold, end and change of keep time is in the audit log. */
 import type { FastifyInstance } from "fastify";
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { hasBackendPermission } from "../auth/permissions.js";
@@ -70,9 +70,33 @@ export function registerHeldDealRoutes(app: FastifyInstance, db: Db) {
     or(isNull(schema.heldDeals.expiresAt), gt(schema.heldDeals.expiresAt, now)),
   );
 
+  /* A hold whose keep time has run out is ended the next time its owner's
+     list is read or a hold is added, and the end is logged with no actor:
+     the keep time ended it, not a person. The update only takes rows that
+     are still open, so two reads at once log each end once. */
+  const endExpired = async (who: { tenantId: string; legalEntityId: string; branchId: string; staffId: string }, now: Date) => {
+    const ended = await db.update(schema.heldDeals)
+      .set({ releasedAt: now, releaseReason: "expired" })
+      .where(and(
+        eq(schema.heldDeals.tenantId, who.tenantId),
+        eq(schema.heldDeals.branchId, who.branchId),
+        eq(schema.heldDeals.heldBy, who.staffId),
+        isNull(schema.heldDeals.releasedAt),
+        lte(schema.heldDeals.expiresAt, now),
+      ))
+      .returning();
+    for (const e of ended) {
+      await db.insert(schema.auditEvents).values({
+        id: randomUUID(), tenantId: who.tenantId, legalEntityId: who.legalEntityId, branchId: who.branchId, actorId: null,
+        action: "deal.release", detail: { heldDealId: e.id, reason: "expired", expiredAt: e.expiresAt ? e.expiresAt.toISOString() : null },
+      });
+    }
+  };
+
   app.get("/api/held-deals", async (req, reply) => {
     const who = await resolveSession(db, req.cookies[SESSION_COOKIE]);
     if (!who) return reply.code(401).send({ error: "unauthenticated" });
+    await endExpired(who, new Date());
     const rows = await db.select().from(schema.heldDeals).where(openFor(who, new Date())).orderBy(schema.heldDeals.heldAt);
     return { deals: rows.map(toJson), keepMinutes: await keepOf(who.legalEntityId), max: HELD_DEAL_MAX_OPEN };
   });
@@ -86,6 +110,7 @@ export function registerHeldDealRoutes(app: FastifyInstance, db: Db) {
     const parsed = dealBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_request", detail: parsed.error.issues[0]?.message });
     const now = new Date();
+    await endExpired(who, now);
     const open = await db.select({ id: schema.heldDeals.id }).from(schema.heldDeals).where(openFor(who, now));
     if (open.length >= HELD_DEAL_MAX_OPEN) {
       return reply.code(409).send({ error: "too_many_held", detail: `At most ${HELD_DEAL_MAX_OPEN} deals can wait at once. Pick one up or drop one first.` });
