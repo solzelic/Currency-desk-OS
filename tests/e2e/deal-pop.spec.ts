@@ -10,8 +10,10 @@ import type { Page } from "@playwright/test";
 
 /* With a real book the day is closed until a till is opened, and New
    deal then leads to the Cash Drawer. quote-truth.spec.ts opens a till
-   and walks this same pop-up through hold, pick up and post there. */
-test.skip(hasLedger, "the desk around the form runs on the embedded desk; the ledger run is in quote-truth.spec.ts");
+   and walks this same pop-up through hold, pick up and post there. The
+   three tests about the desk around the form run on the embedded desk;
+   the first test here runs on both. */
+const NEEDS_OPEN_DAY = "the desk around the form runs on the embedded desk; the ledger run is in quote-truth.spec.ts";
 
 async function toolsBar(page: Page) {
   const tools = page.locator("[data-desk-tools]");
@@ -31,7 +33,24 @@ async function clearTheDesk(page: Page): Promise<void> {
   await expect(page.locator("#desktop .win.show")).toHaveCount(0);
 }
 
+test("New deal never opens the Ledger window: it is the pop-up, or the Cash Drawer when the day is closed", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await clearTheDesk(page);
+  await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
+  const pop = page.locator('[data-deal-pop="open"]');
+  const drawer = page.locator("#desktop .win.show.active .win-title", { hasText: /Cash drawer/i });
+  await expect(pop.or(drawer).first()).toBeVisible();
+  /* Either way the Ledger was not opened to get there. */
+  await expect(page.locator("#desktop .win.show .win-title", { hasText: /^\s*Ledger\s*$/i })).toHaveCount(0);
+  if (await pop.isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(pop).toHaveCount(0);
+  }
+});
+
 test("New deal opens over the desk with no window behind it, the top bar stays live, and an empty deal just closes", async ({ page }) => {
+  test.skip(hasLedger, NEEDS_OPEN_DAY);
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAtDesk(page, "j.masri");
   await clearTheDesk(page);
@@ -59,6 +78,7 @@ test("New deal opens over the desk with no window behind it, the top bar stays l
 });
 
 test("leaving a started deal puts it on hold, and Pick up brings it back as it was", async ({ page }) => {
+  test.skip(hasLedger, NEEDS_OPEN_DAY);
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAtDesk(page, "j.masri");
   await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
@@ -105,6 +125,7 @@ test("leaving a started deal puts it on hold, and Pick up brings it back as it w
 });
 
 test("the folded bar counts held deals, a held deal can be dropped, and signing out says they will be dropped", async ({ page }) => {
+  test.skip(hasLedger, NEEDS_OPEN_DAY);
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAtDesk(page, "j.masri");
   for (const who of ["A. Boateng", "L. Wei"]) {

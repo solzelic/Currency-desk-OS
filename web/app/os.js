@@ -82745,7 +82745,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         d = document.getElementById('desktop');
       if (os && d) os.style.setProperty('--desk-top', d.offsetTop + 'px');
     });
+    const layFirst = useRef(true);
     useEffect(() => {
+      /* Not on the first paint: nothing has changed shape yet. */
+      if (layFirst.current) {
+        layFirst.current = false;
+        return undefined;
+      }
       const t = setTimeout(() => {
         try {
           window.dispatchEvent(new Event('resize'));

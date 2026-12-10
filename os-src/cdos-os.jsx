@@ -2315,7 +2315,13 @@
       const os = document.getElementById('os'), d = document.getElementById('desktop');
       if (os && d) os.style.setProperty('--desk-top', d.offsetTop + 'px');
     });
-    useEffect(() => { const t = setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, 60); return () => clearTimeout(t); }, [lay.dock, lay.tick, lay.text, chromeCollapsed]);
+    const layFirst = useRef(true);
+    useEffect(() => {
+      /* Not on the first paint: nothing has changed shape yet. */
+      if (layFirst.current) { layFirst.current = false; return undefined; }
+      const t = setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, 60);
+      return () => clearTimeout(t);
+    }, [lay.dock, lay.tick, lay.text, chromeCollapsed]);
     useEffect(() => {
       if (!deskMenu) return;
       const h = (e) => { if (brandRef.current && !brandRef.current.contains(e.target)) setDeskMenu(false); };
