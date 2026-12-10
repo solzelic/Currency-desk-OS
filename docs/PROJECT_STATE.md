@@ -1600,6 +1600,7 @@ Public `GET /api/health` is process-up only. It returns `{ ok: true, service: "c
 **2026-12-10**, Search: a customer can start a deal from it, and a Needs attention chip lists what Home lists.
 
 **2026-12-10**, New deal: a pop-up over the desk from the tools bar, and a started deal that is left goes on hold on the tools bar.
+
 **2026-12-10**, account menu: the people list names the till a person is on, from the ledger's open sessions only.
 
 **2026-12-10**, tenant bar: the rate badge is a button that says how rates update and what the ticker shows, with the rates menu under it.
