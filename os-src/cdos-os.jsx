@@ -3709,6 +3709,11 @@
                 {s.name === me.name && <Ic n="chev" s={13} />}
               </button>);
             })}
+            {/* The design file's "Add someone to today". Adding a person,
+                and their first sign-in, is what Settings, Employees already
+                does, so this goes there rather than growing a second form. */}
+            {(me.role === 'Owner' || me.role === 'Manager') && <div className="mb-menu-div"></div>}
+            {(me.role === 'Owner' || me.role === 'Manager') && <button className="mb-menu-row" data-who-add onClick={() => { openSettingsTab('employees'); setAcctMenu(false); }}><Ic n="plus" s={16} /> <span className="mb-menu-lbl">Add someone to today <i>· Employees</i></span></button>}
           </div>
         )}
       </div>

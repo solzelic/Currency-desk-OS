@@ -57,3 +57,20 @@ test("a cashier sees their till with no drop-down", async ({ page }) => {
   await expect(page.locator("#tenantbar").getByTitle("Your assigned till — ask a manager to move you")).toBeVisible();
   await expect(page.locator("[data-till-actions]")).toHaveCount(0);
 });
+
+test("Add someone to today opens Employees for the owner; a cashier does not have it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await page.locator(".mb-acct:visible").first().click();
+  await page.locator("[data-who-add]").first().click();
+  await expect(page.locator("#desktop .win.show.active .win-bar")).toContainText(/Settings/i);
+  await expect(page.getByRole("button", { name: /Add employee/ })).toBeVisible();
+});
+
+test("a cashier's who menu has no Add someone", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "m.costa");
+  await page.locator(".mb-acct:visible").first().click();
+  await expect(page.locator(".acct-menu").first()).toBeVisible();
+  await expect(page.locator("[data-who-add]")).toHaveCount(0);
+});

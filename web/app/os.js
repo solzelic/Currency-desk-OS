@@ -85717,7 +85717,21 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         n: "chev",
         s: 13
       }));
-    })));
+    }), (me.role === 'Owner' || me.role === 'Manager') && /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), (me.role === 'Owner' || me.role === 'Manager') && /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      "data-who-add": true,
+      onClick: () => {
+        openSettingsTab('employees');
+        setAcctMenu(false);
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "plus",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Add someone to today ", /*#__PURE__*/React.createElement("i", null, "\xB7 Employees")))));
     return /*#__PURE__*/React.createElement("div", {
       id: "os",
       className: [lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', dealOpen ? 'deal-open' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' '),
