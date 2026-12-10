@@ -3337,7 +3337,7 @@
             </div>
             <span className="mb-sig-sep" aria-hidden="true"></span>
             <TodayBell cards={homeCards.filter(c => c.ch === 'bell')} isSkipped={homeSkipped} backAt={homeBackAt}
-              dateText={clock.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: settings.timezone || 'America/Toronto' })}
+              dateText={(() => { const o = { weekday: 'short', day: 'numeric', month: 'short' }; try { return clock.toLocaleDateString(undefined, { ...o, timeZone: settings.timezone || 'America/Toronto' }); } catch (e) { return clock.toLocaleDateString(undefined, o); } })()}
               onOpen={openHomeCard} onSkip={skipHome} onRestore={() => saveHomeSkips({})}
               onShowCards={() => setWins(ws => ws.map(w => w.min ? w : { ...w, min: true }))} />
             <button className={'mb-op mb-op-tool' + (day.closed ? ' mb-op-off' : '')} title={day.closed ? 'Day is closed — reopen to post' : 'New transaction'} onClick={quickNewDeal}><Ic n="plus" s={17} /></button>

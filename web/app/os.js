@@ -84579,12 +84579,21 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       cards: homeCards.filter(c => c.ch === 'bell'),
       isSkipped: homeSkipped,
       backAt: homeBackAt,
-      dateText: clock.toLocaleDateString(undefined, {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        timeZone: settings.timezone || 'America/Toronto'
-      }),
+      dateText: (() => {
+        const o = {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short'
+        };
+        try {
+          return clock.toLocaleDateString(undefined, {
+            ...o,
+            timeZone: settings.timezone || 'America/Toronto'
+          });
+        } catch (e) {
+          return clock.toLocaleDateString(undefined, o);
+        }
+      })(),
       onOpen: openHomeCard,
       onSkip: skipHome,
       onRestore: () => saveHomeSkips({}),
