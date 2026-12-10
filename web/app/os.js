@@ -79529,12 +79529,137 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   /* ====================== DESK HOME (what the desk shows when no window is open) ======================
      Built to the Home part of the design file: the date, a greeting, and
      "Everything on the desk": one card for each thing that needs someone.
-     Every card comes from something the desk already knows (reports to
-     file, rule gaps, structuring watch, ID gaps, a closed day, locked
-     rates). Nothing here is a sample. A card only shows when this person
-     can open the app it leads to: what you see follows your role.
-     Not here yet, each from the design file: the in-card steps, Skip for
-     today, done cards, and the opening animation (CD-92). */
+     Every card comes from a record the desk already holds. Nothing here is
+     a sample, and a card goes when its record is dealt with in its app:
+       a report waiting to be filed      one card each, opens its worksheet
+       a rule the desk's settings break  one card
+       a customer on structuring watch   one card each
+       a customer whose deals need ID    one card each
+       customer IDs that lapse in a week one card
+       a cheque returned in the last week one card each
+       a closed day, locked rates        one card each
+     A card only shows when this person can open the app it leads to: what
+     you see follows your role. Anything but a filing or a rule can be
+     skipped for today.
+     Not here, each from the design file, because the desk holds no record
+     to build it from yet: float running low, a till count to sign off, a
+     stale rate board, registration renewal, replies to rate alerts, and
+     signing a card off as done from Home. */
+  function buildHomeCards(x) {
+    const out = [];
+    const n = (k, one, many) => k === 1 ? one : k + ' ' + many;
+    const list = names => names.length < 3 ? names.join(' and ') : names.slice(0, 2).join(', ') + ' and ' + (names.length - 2) + ' more';
+    const A = x.alertList || {
+      rpt: [],
+      str: [],
+      kyc: []
+    };
+    A.rpt.forEach(it => out.push({
+      id: 'rpt:' + it.id,
+      tone: 'alert',
+      icon: 'shield',
+      app: 'compliance',
+      open: 'filing',
+      obligation: it.obligation,
+      keep: true,
+      tag: 'Filing · ' + (it.kind || x.largeCode || 'report'),
+      cta: 'Review and file',
+      title: it.kind && it.kind === x.wireCode ? 'A transfer needs a report' : it.agg ? 'Cash deals in 24 hours need a report' : 'File a large cash report',
+      body: (it.customer || 'A customer') + '’s ' + (it.agg ? 'deals added up past' : 'deal ' + it.ref + ' crossed') + ' the reporting line. The filing worksheet is ready for your review.'
+    }));
+    const jv = x.jViol || [];
+    if (jv.length > 0) out.push({
+      id: 'rules',
+      tone: 'alert',
+      icon: 'alert',
+      app: 'compliance',
+      keep: true,
+      tag: jv[0].authority + ' · rules',
+      cta: 'See what is missing',
+      title: n(jv.length, jv[0].label, 'rule settings need attention'),
+      body: jv.length === 1 && jv[0].detail ? jv[0].detail : 'The desk is set up in a way the rules do not allow. Compliance shows each one and where to fix it.'
+    });
+    A.str.forEach(it => out.push({
+      id: 'str:' + it.customer,
+      tone: 'due',
+      icon: 'alert',
+      app: 'compliance',
+      tag: 'Compliance · structuring',
+      cta: 'Review',
+      title: it.customer + ' is on structuring watch',
+      body: n(it.count, 'One deal is', 'deals are') + ' adding up toward a reporting line. Review them and record what you decide.'
+    }));
+    A.kyc.forEach(it => out.push({
+      id: 'id:' + it.customer,
+      tone: 'due',
+      icon: 'id',
+      app: 'clients',
+      open: 'client',
+      customer: it.customer,
+      tag: 'Clients · KYC',
+      cta: 'Open their file',
+      title: it.customer + ' needs ID on file',
+      body: 'Their deals are large enough to need identification, and what is on file does not cover it.'
+    }));
+    /* IDs that lapse within seven days, counted from the desk's business date. */
+    const day0 = Date.parse((x.today || '') + 'T00:00:00Z');
+    const lapsing = Object.keys(x.clients || {}).filter(name => {
+      const t = Date.parse(((x.clients[name] || {}).idExpiry || '') + 'T00:00:00Z');
+      return !isNaN(t) && !isNaN(day0) && t >= day0 && t - day0 <= 7 * 86400000;
+    });
+    if (lapsing.length > 0) out.push({
+      id: 'idexp',
+      tone: 'due',
+      icon: 'id',
+      app: 'clients',
+      open: lapsing.length === 1 ? 'client' : 'app',
+      customer: lapsing[0],
+      tag: 'Clients · KYC',
+      cta: lapsing.length === 1 ? 'Open their file' : 'Open clients',
+      title: n(lapsing.length, 'A client ID expires this week', 'client IDs expire this week'),
+      body: list(lapsing) + (lapsing.length === 1 ? ' has' : ' have') + ' identification that lapses within seven days. Ask for new ID at their next visit.'
+    });
+    (x.cheques || []).forEach(c => {
+      if (c.status !== 'returned') return;
+      const last = (c.timeline || []).filter(t => t.status === 'returned').slice(-1)[0];
+      const t = last ? Date.parse(String(last.ts || '').slice(0, 10) + 'T00:00:00Z') : NaN;
+      if (isNaN(t) || isNaN(day0) || day0 - t > 7 * 86400000 || t > day0 + 86400000) return;
+      out.push({
+        id: 'chq:' + (c.ref || c.id),
+        tone: 'due',
+        icon: 'alert',
+        app: 'cheques',
+        tag: 'Cheques · returned',
+        cta: 'Open cheques',
+        title: 'A cheque came back unpaid',
+        body: (c.customer || c.maker || 'A customer') + '’s cheque ' + (c.ref || '') + ' was returned. Cheques has what was paid out and what to recover.'
+      });
+    });
+    if (x.dayClosed) out.push({
+      id: 'day',
+      tone: 'info',
+      icon: 'tilldrawer',
+      app: 'till',
+      tag: 'Cash drawer',
+      cta: 'Open cash drawer',
+      title: 'The day is closed',
+      body: 'Nothing can be posted until the day is reopened in the Cash Drawer.'
+    });
+    if (x.ratesLocked) out.push({
+      id: 'rates',
+      tone: 'info',
+      icon: 'lock',
+      app: 'rates',
+      tag: 'Rates · locked',
+      cta: 'Open rates',
+      title: 'Rates are locked for this branch',
+      body: 'Nobody can change the board until they are unlocked.'
+    });
+    return out.filter(c => !x.can || x.can(c.app));
+  }
+  window.CDOS = Object.assign(window.CDOS || {}, {
+    buildHomeCards
+  });
   function DeskHome({
     who,
     role,
@@ -79545,10 +79670,49 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     onOpen
   }) {
     const [page, setPage] = useState(0);
+    /* Skipped for today: kept for this tab under the person and the day,
+       so tomorrow, or the next person, starts with everything showing. */
+    const dayKey = window.CDOS.deskDay(now, tz);
+    const readSkips = () => {
+      try {
+        const v = JSON.parse(sessionStorage.getItem('cdos_home_skipped') || 'null');
+        return v && v.who === who && v.day === dayKey && Array.isArray(v.ids) ? v.ids : [];
+      } catch (e) {
+        return [];
+      }
+    };
+    const [skips, setSkips] = useState(readSkips);
+    useEffect(() => {
+      setSkips(readSkips());
+    }, [who, dayKey]);
+    const saveSkips = ids => {
+      setSkips(ids);
+      try {
+        if (ids.length) sessionStorage.setItem('cdos_home_skipped', JSON.stringify({
+          who,
+          day: dayKey,
+          ids
+        }));else sessionStorage.removeItem('cdos_home_skipped');
+      } catch (e) {}
+    };
+    const live = cards.filter(c => c.keep || !skips.includes(c.id));
+    const skipped = cards.filter(c => !c.keep && skips.includes(c.id)).length;
+    const skippable = live.filter(c => !c.keep);
     const per = 4;
-    const pages = Math.max(1, Math.ceil(cards.length / per));
+    const pages = Math.max(1, Math.ceil(live.length / per));
     const at = Math.min(page, pages - 1);
-    const shown = cards.slice(at * per, at * per + per);
+    const shown = live.slice(at * per, at * per + per);
+    /* The first time Home shows in a day the greeting arrives first and
+       the cards are dealt after it. Later in the day they are just there. */
+    const [first] = useState(() => {
+      try {
+        const seen = sessionStorage.getItem('cdos_home_seen') === dayKey;
+        sessionStorage.setItem('cdos_home_seen', dayKey);
+        return !seen;
+      } catch (e) {
+        return false;
+      }
+    });
     let hour = 12;
     try {
       hour = Number(new Intl.DateTimeFormat('en-CA', {
@@ -79568,9 +79732,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       });
     } catch (e) {}
     /* "J. Masri" has no first name to greet by, so the whole name is said. */
-    const first = String(who || '').split(/\s+/)[0] || '';
-    const greet = first.replace(/\./g, '').length > 1 ? first : who || '';
-    const scope = (role === 'Owner' ? 'Everything on the desk' : 'What a ' + String(role || 'teller').toLowerCase() + ' handles') + (place ? ' \u00b7 ' + place : '');
+    const firstName = String(who || '').split(/\s+/)[0] || '';
+    const greet = firstName.replace(/\./g, '').length > 1 ? firstName : who || '';
+    const scope = (role === 'Owner' ? 'Everything on the desk' : 'What a ' + String(role || 'teller').toLowerCase() + ' handles') + (place ? ' · ' + place : '');
     const arrow = d => /*#__PURE__*/React.createElement("svg", {
       viewBox: "0 0 24 24",
       width: "14",
@@ -79584,7 +79748,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       d: d
     }));
     return /*#__PURE__*/React.createElement("div", {
-      className: "dhome",
+      className: 'dhome' + (first ? ' first' : ''),
       "data-desk-home": true
     }, /*#__PURE__*/React.createElement("div", {
       className: "dhome-in"
@@ -79602,9 +79766,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "d"
     }), scope), /*#__PURE__*/React.createElement("span", {
       className: "dhome-rule"
-    }), cards.length > 0 && /*#__PURE__*/React.createElement("span", {
+    }), live.length > 0 && /*#__PURE__*/React.createElement("span", {
       className: "dhome-range"
-    }, (shown.length > 1 ? at * per + 1 + ' to ' + (at * per + shown.length) : String(at * per + 1)) + ' of ' + cards.length), pages > 1 && /*#__PURE__*/React.createElement("span", {
+    }, (shown.length > 1 ? at * per + 1 + ' to ' + (at * per + shown.length) : String(at * per + 1)) + ' of ' + live.length), pages > 1 && /*#__PURE__*/React.createElement("span", {
       className: "dhome-pg"
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -79623,7 +79787,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       key: c.id,
       "data-home-card": c.id,
       style: {
-        animationDelay: 0.05 * i + 's'
+        animationDelay: (first ? 0.55 : 0) + (first ? 0.12 : 0.05) * i + 's'
       }
     }, /*#__PURE__*/React.createElement("div", {
       className: "dhome-card-top"
@@ -79644,10 +79808,29 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: 'dhome-btn' + (c.tone === 'alert' ? ' dark' : ''),
-      onClick: () => onOpen(c.app)
-    }, c.cta, arrow('M5 12h14M13 6l6 6-6 6'))))), cards.length === 0 && /*#__PURE__*/React.createElement("div", {
+      onClick: () => onOpen(c)
+    }, c.cta, arrow('M5 12h14M13 6l6 6-6 6')), !c.keep && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "dhome-skip",
+      onClick: () => saveSkips(skips.concat(c.id))
+    }, "Skip for today")))), live.length === 0 && /*#__PURE__*/React.createElement("div", {
       className: "dhome-empty"
-    }, /*#__PURE__*/React.createElement("b", null, "Nothing needs you right now."), /*#__PURE__*/React.createElement("span", null, "The desk is running. Anything held or due lands here.")))));
+    }, /*#__PURE__*/React.createElement("b", null, skipped ? 'Nothing else needs you today.' : 'Nothing needs you right now.'), /*#__PURE__*/React.createElement("span", null, "The desk is running. Anything held or due lands here."))), (skipped > 0 || skippable.length > 1) && /*#__PURE__*/React.createElement("div", {
+      className: "dhome-foot"
+    }, skipped > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "dhome-skipped"
+    }, skipped === 1 ? '1 skipped for today' : skipped + ' skipped for today', /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => saveSkips([])
+    }, "Undo")), /*#__PURE__*/React.createElement("span", {
+      style: {
+        flex: 1
+      }
+    }), skippable.length > 1 && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "dhome-all",
+      onClick: () => saveSkips(skips.concat(skippable.map(c => c.id)))
+    }, "Skip all for today"))));
   }
 
   /* ====================== DESK TOOLS (the floating bar) ======================
@@ -83384,73 +83567,23 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       return out.filter(permsOk);
     })();
     orderedRef.current = orderedApps;
-    /* Home's cards, from what the desk already counts. Alerts first. A
-       card is left out when this person's dock or plan has no such app. */
-    const homeCards = (() => {
-      const n = (k, one, many) => k === 1 ? one : k + ' ' + many;
-      const out = [];
-      if (alerts.rpt > 0) out.push({
-        id: 'rpt',
-        tone: 'alert',
-        icon: 'shield',
-        app: 'compliance',
-        tag: 'Compliance \u00b7 to file',
-        cta: 'Review and file',
-        title: n(alerts.rpt, 'A report is waiting to be filed', 'reports are waiting to be filed'),
-        body: 'Reportable deals that have not been filed yet. Compliance lists each one with what it needs.'
-      });
-      if (jViol.length > 0) out.push({
-        id: 'rules',
-        tone: 'alert',
-        icon: 'alert',
-        app: 'compliance',
-        tag: jViol[0].authority + ' \u00b7 rules',
-        cta: 'See what is missing',
-        title: n(jViol.length, jViol[0].label, 'rule settings need attention'),
-        body: jViol.length === 1 && jViol[0].detail ? jViol[0].detail : 'The desk is set up in a way the rules do not allow. Compliance shows each one and where to fix it.'
-      });
-      if (alerts.str > 0) out.push({
-        id: 'str',
-        tone: 'due',
-        icon: 'alert',
-        app: 'compliance',
-        tag: 'Compliance \u00b7 structuring',
-        cta: 'Review',
-        title: n(alerts.str, 'A customer is on structuring watch', 'customers are on structuring watch'),
-        body: 'Deals that add up toward a reporting line. Review them and record what you decide.'
-      });
-      if (alerts.id > 0) out.push({
-        id: 'id',
-        tone: 'due',
-        icon: 'id',
-        app: 'clients',
-        tag: 'Clients \u00b7 KYC',
-        cta: 'Open clients',
-        title: n(alerts.id, 'A customer needs ID on file', 'customers need ID on file'),
-        body: 'Their deals are large enough to need identification, and none is on file yet.'
-      });
-      if (day.closed) out.push({
-        id: 'day',
-        tone: 'info',
-        icon: 'tilldrawer',
-        app: 'till',
-        tag: 'Cash drawer',
-        cta: 'Open cash drawer',
-        title: 'The day is closed',
-        body: 'Nothing can be posted until the day is reopened in the Cash Drawer.'
-      });
-      if (locked) out.push({
-        id: 'rates',
-        tone: 'info',
-        icon: 'lock',
-        app: 'rates',
-        tag: 'Rates \u00b7 locked',
-        cta: 'Open rates',
-        title: 'Rates are locked for this branch',
-        body: 'Nobody can change the board until they are unlocked.'
-      });
-      return out.filter(c => orderedApps.includes(c.app) && planAllows(c.app));
-    })();
+    /* Home's cards are built by a plain function of what the desk already
+       holds, so a test can hand it records and read the cards back. */
+    const homeCards = buildHomeCards({
+      alertList,
+      jViol,
+      clients,
+      cheques,
+      dayClosed: !!day.closed,
+      ratesLocked: !!locked,
+      today: window.CDOS.deskDay(clock, settings.timezone || 'America/Toronto'),
+      wireCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).wireCode,
+      largeCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).largeCode,
+      can: id => orderedApps.includes(id) && planAllows(id)
+    });
+    const openHomeCard = c => {
+      if (c.open === 'filing') openComplianceFiling(c.obligation);else if (c.open === 'client') openClientProfile(c.customer);else openApp(c.app);
+    };
     // the dock only ever shows installed apps; removed ones live in the store now
     const visibleApps = orderedApps.filter(id => (!hiddenApps.includes(id) || removingApps.includes(id)) && planAllows(id));
 
@@ -84500,7 +84633,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       tz: settings.timezone || 'America/Toronto',
       place: (branches.find(b => b.id === station.branchId) || {}).name || '',
       cards: homeCards,
-      onOpen: openApp
+      onOpen: openHomeCard
     }), wins.map(w => w.min ? null : /*#__PURE__*/React.createElement(Win, {
       key: w.id,
       win: w,

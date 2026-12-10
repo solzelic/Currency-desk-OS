@@ -3932,3 +3932,19 @@ html[data-cdtheme="dark"] .spot .pv .row span, html[data-cdtheme="dark"] .spot .
 html[data-cdtheme="dark"] .spot .pv .acts button.pri { background: #36ad6d; border-color: #36ad6d; color: #10100e; }
 @media (max-width: 720px) { .spot .bd { grid-template-columns: minmax(0, 1fr); } .spot .pv { display: none; } .spot .ls { border-right: 0; } }
 @media (prefers-reduced-motion: reduce) { .spot, .spot .box { animation: none; } }
+
+/* Desk home, second part: Skip for today, the footer, and the first
+   showing of the day, where the greeting arrives before the cards. */
+@keyframes cdFadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.dhome.first .dhome-hdr { animation: cdFadeUp 0.6s cubic-bezier(0.2,0.8,0.2,1) both; }
+.dhome.first .dhome-scope { animation: cdFadeUp 0.5s cubic-bezier(0.2,0.8,0.2,1) 0.3s both; }
+.dhome-skip { margin-left: auto; background: none; border: 0; padding: 6px; color: var(--mute); font-family: var(--f-display); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.dhome-skip:hover { color: var(--ink); }
+.dhome-foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; min-height: 34px; }
+.dhome-skipped { display: inline-flex; align-items: center; gap: 8px; font-family: var(--f-mono); font-size: 10.5px; color: var(--faint); }
+.dhome-skipped button { background: none; border: 0; padding: 0; color: var(--green); font-family: var(--f-mono); font-size: 10.5px; font-weight: 700; cursor: pointer; }
+.dhome-all { display: inline-flex; align-items: center; gap: 8px; padding: 8px 13px; border: 1px solid var(--hair); border-radius: 999px; background: rgba(255,255,255,0.6); color: var(--mute); font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; cursor: pointer; transition: background .2s ease, color .2s ease, border-color .2s ease; }
+.dhome-all:hover { background: #fff; color: var(--ink); border-color: rgba(23,20,15,0.22); }
+html[data-cdtheme="dark"] .dhome-all { background: rgba(255,255,255,0.06); }
+html[data-cdtheme="dark"] .dhome-all:hover { background: rgba(255,255,255,0.12); }
+@media (prefers-reduced-motion: reduce) { .dhome.first .dhome-hdr, .dhome.first .dhome-scope { animation: none; } }
