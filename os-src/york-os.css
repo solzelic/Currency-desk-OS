@@ -2478,7 +2478,6 @@ html[data-cdtheme="dark"] .cdos-tour-next:hover { background: #fff; }
   [data-testid="id-check-flow"].fixed.inset-0,
   [data-testid="id-check-reveal"].fixed.inset-0 {
     bottom: 0 !important;
-    z-index: 9500 !important;
   }
   [data-testid="id-check-flow"] input[type="checkbox"] {
     width: 24px;
@@ -3654,7 +3653,10 @@ body[data-id-check="open"] .cd-tx-types button:not(.is-on) span {
   font-family: "Archivo", system-ui, sans-serif;
 }
 
-.cd-quote-face { z-index: 99999; display: flex; flex-direction: column; box-sizing: border-box; background: var(--cd-ink, #1c1917); color: var(--cd-on-ink, #fff); }
+.cd-quote-face { position: fixed; inset: 0; bottom: 0 !important; z-index: 100000; display: flex; flex-direction: column; box-sizing: border-box; background: var(--cd-ink, #1c1917); color: var(--cd-on-ink, #fff); }
+/* The post bar is fixed to the phone. While the customer quote is up it
+   sat on Back to desk. Hide that bar for the quote only. */
+.cd-tx-overlay.is-quoting .cd-tx-actions { display: none !important; }
 .cd-quote-head, .cd-quote-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 24px 40px; }
 .cd-quote-head { border-bottom: 1px solid var(--cd-on-ink-faint); }
 .cd-quote-foot { border-top: 1px solid var(--cd-on-ink-faint); background: var(--cd-ink-strong); }
@@ -3716,6 +3718,85 @@ body:has(#cdos-staging-banner) #lock { overflow: auto; }
   #cdos-staging-banner, #cdos-staging-banner[data-hidden], #os, #lock { transition: none; }
 }
 
+/* Phone walk. Display only: close controls, tab strips, and lists
+   that were wider than a 390px screen. */
+.ledger-cards { display: none; }
+@media (max-width: 430px) {
+  #lock { place-items: start center !important; }
+  .client-file-overlay {
+    z-index: 11000 !important;
+    top: var(--cdos-banner, 0px) !important;
+  }
+  .client-file { position: relative; }
+  .client-file-head { padding-right: 56px !important; }
+  .client-file-x {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 4;
+    width: 44px !important;
+    height: 44px !important;
+    background: var(--cd-panel, #fff);
+  }
+  /* The More sheet was opening under the profile, so it could not
+     be used to leave. It sits above the file; the dock stays tappable
+     because the file stops at the bar. */
+  #phone-more { z-index: 11100; }
+  .phone-more-signout { border-top: 1px solid var(--line, rgba(10, 10, 10, 0.12)); margin-top: 8px; }
+  .client-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .client-stats { grid-template-columns: 1fr 1fr 1fr !important; }
+  .client-stat-val { white-space: normal !important; overflow-wrap: anywhere; }
+  .app-phone-head { flex-wrap: wrap; row-gap: 8px; min-width: 0; }
+  .app-phone-head > * { min-width: 0; max-width: 100%; }
+  .fld-bar {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+    overflow-x: auto;
+    max-width: 100%;
+    padding-right: 20px !important;
+    scroll-padding-right: 20px;
+  }
+  .fld-tab { letter-spacing: 0.02em; padding-right: 16px; }
+  .xfer-pipeline-new { display: none; }
+  .win-body .xfer-banner.flex.gap-2 { flex-wrap: nowrap; align-items: flex-start; max-width: 100%; }
+  .win-body .xfer-banner.flex.gap-2 > span {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .ln-wrap, .ln-grid, .ln-inputs, .ln-results { min-width: 0; max-width: 100%; }
+  .ln-inputs, .ln-results { padding: 16px; box-sizing: border-box; }
+  .ln-input-wrap { min-width: 0; max-width: 100%; }
+  .ln-input { width: 0; min-width: 0; flex: 1 1 auto; }
+  .ln-seg { flex-wrap: wrap; }
+  .ln-seg-btn { flex: 1 1 45%; min-width: 0; white-space: normal; }
+  .ln-headline-val { font-size: 22px; overflow-wrap: anywhere; }
+  .ledger-table { display: none !important; }
+  .ledger-cards { display: flex; flex-direction: column; gap: 8px; }
+  .ledger-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    text-align: left;
+    padding: 12px;
+    border: 1px solid var(--line, rgba(10, 10, 10, 0.12));
+    border-radius: 10px;
+    background: var(--cd-panel, #fff);
+    color: inherit;
+    cursor: pointer;
+  }
+  .ledger-card > span { min-width: 0; overflow-wrap: anywhere; }
+  .ledger-card-ref { font-family: 'Space Mono', monospace; font-size: 12px; }
+  .ledger-card-who { font-weight: 600; }
+  .ledger-card-empty { padding: 28px 8px; text-align: center; color: var(--mute, #5c564c); }
+}
+@media (max-width: 599px) {
+  .cd-tx-head { position: sticky; top: 0; z-index: 6; }
+}
 /* ---- Desk tools: the floating bar that folds to a dot. Built to the
    main screen in the design file. It sits over the windows and under
    the lock screen and the pop-ups. The phone has its own bar. ---- */

@@ -1271,6 +1271,11 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       window.addEventListener("cdos-id-reread", onReread);
       return () => { live = false; window.removeEventListener("cdos-id-standing", onStanding); window.removeEventListener("cdos-id-reread", onReread); };
     }, [rec && rec.clientId]);
+    useEffect(() => {
+      const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+      document.addEventListener('keydown', onKey);
+      return () => document.removeEventListener('keydown', onKey);
+    }, [onClose]);
     const shown = readError ? { ...rec, idCheckError: readError } : rec;
     const [fallbackStat, fallbackCol, fallbackBg] = kycStatus(shown);
     const failedRead = !!(readError || (rec && rec.idCheckError));
@@ -1284,7 +1289,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     const reportable = mine.filter(r => (flags[r.id] || {}).single).length;
     const addr = fullAddr(rec);
 
-    return (<div className="fixed inset-0 flex items-center justify-center p-3 md:p-6" style={{ background: 'var(--cd-scrim)', zIndex: 8000 }} onClick={onClose}>
+    return (<div className="client-file-overlay fixed inset-0 flex items-center justify-center p-3 md:p-6" style={{ background: 'var(--cd-scrim)', zIndex: 11000 }} onClick={onClose}>
       <div onClick={e => e.stopPropagation()} className="client-file w-full flex flex-col" style={{ maxWidth: 880, height: '92%', background: CD.paper, borderRadius: 16, boxShadow: '0 30px 70px -20px var(--cd-scrim)', overflow: 'hidden' }}>
         {/* header */}
         <div className="client-file-head flex items-start gap-4 px-6 py-5 flex-none" style={{ background: CD.panel, borderBottom: `1px solid ${CD.line}` }}>
@@ -1305,7 +1310,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
           <div className="client-file-actions flex items-center gap-2 flex-none">
             {canEdit && <button onClick={() => setEdit(e => !e)} className="flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium" style={{ border: `1px solid ${edit ? CD.ink : CD.line}`, background: edit ? CD.ink : 'transparent', color: edit ? 'var(--cd-on-ink)' : CD.ink, borderRadius: 8 }}><Ic n={edit ? 'check' : 'pencil'} s={14} c={edit ? 'var(--cd-on-ink)' : CD.ink} /> {edit ? 'Done' : 'Edit'}</button>}
             {canExport && <button onClick={() => exportClientReport(name, rec, rows, flags, settings)} className="flex items-center gap-1.5 px-3 py-2 text-[13px] font-semibold text-white" style={{ background: CD.ink, borderRadius: 8 }}><Ic n="filetext" s={14} c="var(--cd-on-ink)" /> Export report</button>}
-            <button onClick={onClose} className="grid place-items-center" style={{ width: 34, height: 34, borderRadius: 8, color: CD.mute }}><Ic n="x" s={18} /></button>
+            <button type="button" onClick={onClose} aria-label="Close" className="client-file-x grid place-items-center" style={{ width: 44, height: 44, borderRadius: 8, color: CD.mute }}><Ic n="x" s={18} /></button>
           </div>
         </div>
 
@@ -1529,6 +1534,10 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       return { all: list.length, individual: ind, corporate: corp, verified: ver, attention: att };
     }, [list, settings]);
 
+    /* The standing read lands a moment after the names. Until it
+       does, Verified and Needs attention would count everyone as
+       unchecked. Show that the read is still going. */
+    const standingsLoading = list.some(c => c.rec && c.rec.clientId && !c.rec.idStanding && !c.rec.idCheckError);
     const shown = useMemo(() => list.filter(c => {
       const r = c.rec;
       if (filter === 'individual' && (r.kind || 'individual') !== 'individual') return false;
@@ -1605,11 +1614,14 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       )}
       {/* filter chips */}
       <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5 flex-none" style={{ borderBottom: `1px solid ${CD.lineSoft}` }}>
-        {FILTERS.map(([id, label, n]) => (
+        {FILTERS.map(([id, label, n]) => {
+          const pending = standingsLoading && (id === 'verified' || id === 'attention');
+          return (
           <button key={id} data-testid={`client-filter-${id}`} onClick={() => setFilter(id)} className="text-[12px] px-2.5 py-1.5 font-medium flex items-center gap-1.5" style={{ borderRadius: 999, background: filter === id ? CD.ink : 'transparent', color: filter === id ? 'var(--cd-on-ink)' : CD.mute, border: `1px solid ${filter === id ? CD.ink : CD.line}` }}>
-            {label}<span style={{ opacity: 0.7, fontVariantNumeric: 'tabular-nums' }}>{n}</span>
+            {label}<span style={{ opacity: 0.7, fontVariantNumeric: 'tabular-nums' }}>{pending ? '…' : n}</span>
           </button>
-        ))}
+          );
+        })}
         <span className="ml-auto text-[11.5px]" style={{ color: CD.faint }}>{shown.length} of {list.length} contacts</span>
       </div>
       {/* grid */}
@@ -1620,8 +1632,8 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
             <div className="text-[12px] mt-1">{q ? 'Try a different search.' : 'Add your first contact or post a transaction.'}</div>
           </div>
         ) : (
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
-            {shown.map(c => { const [st, col, bg] = kycStatus(c.rec, settings, c.name); const corp = c.rec.kind === 'corporate'; const verified = isVerified(st); const risk = normalizeRisk ? normalizeRisk(c.rec.risk) : (c.rec.risk || 'Normal'); const rt = riskTone ? riskTone(risk) : { c: CD.mute, bg: CD.lineSoft }; const attention = /expir|no id|missing/i.test(st); const accent = attention ? CD.flag : verified ? CD.green : CD.line; return (
+          <div className="client-grid grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
+            {shown.map(c => { const [st, col, bg] = kycStatus(c.rec, settings, c.name); const badgeText = (st === 'Checking ID' && standingsLoading) ? 'Loading' : st; const corp = c.rec.kind === 'corporate'; const verified = isVerified(st); const risk = normalizeRisk ? normalizeRisk(c.rec.risk) : (c.rec.risk || 'Normal'); const rt = riskTone ? riskTone(risk) : { c: CD.mute, bg: CD.lineSoft }; const attention = /expir|no id|missing/i.test(st); const accent = attention ? CD.flag : verified ? CD.green : CD.line; return (
               <div key={c.name} onClick={() => onClick(c.name)} onDoubleClick={() => onDbl(c.name)} role="button" tabIndex={0}
                 className="cursor-pointer select-none" style={{ background: CD.panel, border: `1px solid ${CD.line}`, borderRadius: 13, overflow: 'hidden', transition: 'border-color .12s, box-shadow .12s, transform .08s' }}
                 onMouseEnter={e => { e.currentTarget.style.borderColor = CD.ink; e.currentTarget.style.boxShadow = '0 8px 22px -12px var(--cd-shade)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
@@ -1640,14 +1652,14 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
                     </div>
                     {(c.rec.docs || []).length > 0 && <div className="text-[11px] mt-1" style={{ color: CD.mute }}>{(c.rec.docs || []).length} {(c.rec.docs || []).length === 1 ? 'file' : 'files'} on file</div>}
                   </div>
-                  <Pill text={st} c={col} bg={bg} />
+                  <Pill text={badgeText} c={col} bg={bg} />
                 </div>
                 {/* rate-board readout: the numbers that matter, in mono */}
-                <div className="grid" style={{ borderTop: `1px solid ${CD.lineSoft}`, gridTemplateColumns: 'auto minmax(7.6rem, 1.7fr) minmax(0, 1fr)' }}>
+                <div className="client-stats grid" style={{ borderTop: `1px solid ${CD.lineSoft}`, gridTemplateColumns: 'auto minmax(7.6rem, 1.7fr) minmax(0, 1fr)' }}>
                   {[['TXNS', String(c.st.n)], ['VOLUME', c.st.vol == null ? 'None yet' : fmtHome(c.st.vol)], ['LAST SEEN', c.st.last || 'Not set']].map(([l, v], i) => (
                     <div key={l} className="px-2.5 py-2.5" style={{ borderLeft: i ? `1px solid ${CD.lineSoft}` : 'none', minWidth: 0 }}>
                       <div className="text-[8.5px] uppercase tracking-widest" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>{l}</div>
-                      <div className="text-[12.5px] font-bold" style={{ color: CD.ink, fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{v}</div>
+                      <div className="client-stat-val text-[12.5px] font-bold" style={{ color: CD.ink, fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{v}</div>
                     </div>
                   ))}
                 </div>
