@@ -179,7 +179,7 @@ test("CAD to USD: the card, the deal, and the till pay one amount", async ({ pag
     await openExchange(page);
     await fillDeal(page, "1000");
     await expect(page.locator(".cd-tx-receive")).toHaveText("722.10", { timeout: 20_000 });
-    await expect(page.locator(".cd-tx-rate-line .cd-tx-rate-shown")).toHaveText("1 CAD = 0.722104 USD");
+    await expect(page.locator(".cd-tx-rate-line .cd-tx-rate-shown")).toHaveText("1 USD = 1.3848 CAD");
     const ratePaint = await page.locator(".cd-tx-rate-line .cd-tx-rate-shown").evaluate((el) => ({ size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color }));
     expect(ratePaint).toEqual({ size: "14px", color: "rgb(17, 17, 17)" });
     await showFrozenCard(page);
@@ -197,7 +197,7 @@ test("CAD to USD: the card, the deal, and the till pay one amount", async ({ pag
     const rate = (await page.locator("[data-quote-rate]").innerText()).replace(/\s+/g, " ");
     expect(card).toContain("722.10");
     expect(card).not.toContain("722.25");
-    expect(rate).toContain("0.722104");
+    expect(rate).toContain("1 USD = 1.3848 CAD");
     expect(rate).not.toContain("0.722103704355");
     const body = await postFrozen(page);
     expectSame(body.outputAmount, "722.10", "posted");

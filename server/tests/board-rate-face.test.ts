@@ -4,8 +4,9 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
-const { boardRateFace } = createRequire(import.meta.url)("../../os-src/board-rate-face.js") as {
+const { boardRateFace, quoteDirectionLine } = createRequire(import.meta.url)("../../os-src/board-rate-face.js") as {
   boardRateFace: (text: unknown) => string;
+  quoteDirectionLine: (from: string, to: string, inputAmount: string, outputAmount: string, home: string) => string;
 };
 
 describe("board rate face", () => {
@@ -16,6 +17,14 @@ describe("board rate face", () => {
 
   it("keeps four significant figures for an Indonesian rupiah rate", () => {
     expect(boardRateFace("0.0000857")).toBe("0.00008570");
+  });
+
+  it("says 1 foreign = x home for IDR and USD, in both directions", () => {
+    expect(quoteDirectionLine("CAD", "IDR", "1000.00", "11668611.44", "CAD")).toBe("1 IDR = 0.00008570 CAD");
+    expect(quoteDirectionLine("IDR", "CAD", "11668611.44", "1000.00", "CAD")).toBe("1 IDR = 0.00008570 CAD");
+    expect(quoteDirectionLine("CAD", "USD", "1000.00", "722.10", "CAD")).toBe("1 USD = 1.3848 CAD");
+    expect(quoteDirectionLine("USD", "CAD", "722.10", "1000.00", "CAD")).toBe("1 USD = 1.3848 CAD");
+    expect(quoteDirectionLine("CAD", "IDR", "1000.00", "11668611.44", "CAD")).not.toBe("1 CAD = 0.000086 IDR");
   });
 
   it("leaves an unavailable rate alone", () => {

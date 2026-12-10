@@ -8,6 +8,7 @@
   if (root) {
     var cdos = root.CDOS || (root.CDOS = {});
     cdos.boardRateFace = api.boardRateFace;
+    cdos.quoteDirectionLine = api.quoteDirectionLine;
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   function boardRateFace(text) {
@@ -20,5 +21,20 @@
     var decimals = Math.max(4, 3 - exp);
     return n.toFixed(decimals);
   }
-  return { boardRateFace: boardRateFace };
+  /* The line under the amounts. The board's rate is home currency per one
+     unit of the foreign currency, so the line says that: 1 IDR = 0.00008570
+     CAD, 1 USD = 1.3848 CAD. A cross, with no home side, stays in the
+     deal's own direction. The face is display only. */
+  function quoteDirectionLine(from, to, inputAmount, outputAmount, home) {
+    var inn = Number(inputAmount);
+    var out = Number(outputAmount);
+    if (!(inn > 0) || !(out > 0) || !isFinite(inn) || !isFinite(out)) return "";
+    var base = String(from || "").toUpperCase();
+    var quote = String(to || "").toUpperCase();
+    var homeC = String(home || "CAD").toUpperCase();
+    if (base === homeC && quote !== homeC) return "1 " + quote + " = " + boardRateFace(String(inn / out)) + " " + homeC;
+    if (quote === homeC && base !== homeC) return "1 " + base + " = " + boardRateFace(String(out / inn)) + " " + homeC;
+    return "1 " + base + " = " + boardRateFace(String(out / inn)) + " " + quote;
+  }
+  return { boardRateFace: boardRateFace, quoteDirectionLine: quoteDirectionLine };
 });

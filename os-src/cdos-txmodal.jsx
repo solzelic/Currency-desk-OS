@@ -697,7 +697,10 @@
       return text && typeof fn === 'function' ? fn(text) : (text || '');
     };
     const liveFace = typedRate ? { text: typedRate, rounded: false } : (liveQuote && window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(liveQuote.customerRate, liveQuote.inputAmount, liveQuote.outputAmount) : { text: '', rounded: false });
-    const exchangeRateLine = liveFace.text ? ('1 ' + inCcy + ' = ' + liveFace.text + ' ' + outCcy) : (heldRateText ? ('1 ' + inCcy + ' = ' + heldRateText + ' ' + outCcy) : '');
+    const quoteLine = (from, to, paid, received) => (window.CDOS.quoteDirectionLine ? window.CDOS.quoteDirectionLine(from, to, paid, received, deskHome()) : '');
+    const exchangeRateLine = (liveQuote && liveQuote.outputAmount != null)
+      ? quoteLine(inCcy, outCcy, liveQuote.inputAmount, liveQuote.outputAmount)
+      : (shownOut ? quoteLine(inCcy, outCcy, inAmt, shownOut) : '');
     const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText);
 
     // Home value of the cash the customer hands over (threshold basis).
@@ -1175,7 +1178,7 @@
     // present-quote payload (exchange + send)
     const presentQ = isSend
       ? { biz: (settings && (settings.operatingName || settings.bizName)) || 'CurrencyDesk', title: 'Send money', tag: `${dest.flag} ${dest.country}`, giveLbl: 'You pay', give: `${unitText(amtN, home)} ${home}`, rateLine: rateShown(home, payoutCcy, amtN, out.amt), rateNote: pricedRate(amtN, out.amt, payoutCcy).rounded ? RATE_NOTE : '', getLbl: `${benName || 'Beneficiary'} receives`, get: `${unitText(out.amt, payoutCcy)} ${payoutCcy}`, foot: feeN > 0 ? `Includes ${fmt(feeN, home)} fee` : 'No service fee' }
-      : (serverQuote ? { biz: (settings && (settings.operatingName || settings.bizName)) || 'CurrencyDesk', title: 'Your quote', tag: serverQuote.buyOrSellSide === 'we_buy' ? `We buy ${serverQuote.from}` : serverQuote.buyOrSellSide === 'we_sell' ? `We sell ${serverQuote.to}` : `${serverQuote.from} → ${serverQuote.to}`, giveLbl: 'You give', give: `${unitText(serverQuote.inputAmount, serverQuote.from)} ${serverQuote.from}`, rateLine: `1 ${serverQuote.from} = ${(window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : { text: serverQuote.customerRate, rounded: false }).text} ${serverQuote.to}`, rateNote: (window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : { rounded: false }).rounded ? RATE_NOTE : '', getLbl: 'You receive', get: `${unitText(serverQuote.outputAmount, serverQuote.to)} ${serverQuote.to}`, foot: feeN > 0 ? `Includes ${fmt(feeN, home)} service fee` : 'Rate as quoted now' } : null);
+      : (serverQuote ? { biz: (settings && (settings.operatingName || settings.bizName)) || 'CurrencyDesk', title: 'Your quote', tag: serverQuote.buyOrSellSide === 'we_buy' ? `We buy ${serverQuote.from}` : serverQuote.buyOrSellSide === 'we_sell' ? `We sell ${serverQuote.to}` : `${serverQuote.from} → ${serverQuote.to}`, giveLbl: 'You give', give: `${unitText(serverQuote.inputAmount, serverQuote.from)} ${serverQuote.from}`, rateLine: (window.CDOS.quoteDirectionLine ? window.CDOS.quoteDirectionLine(serverQuote.from, serverQuote.to, serverQuote.inputAmount, serverQuote.outputAmount, home) : ''), rateNote: (window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : { rounded: false }).rounded ? RATE_NOTE : '', getLbl: 'You receive', get: `${unitText(serverQuote.outputAmount, serverQuote.to)} ${serverQuote.to}`, foot: feeN > 0 ? `Includes ${fmt(feeN, home)} service fee` : 'Rate as quoted now' } : null);
 
     /* ---------------- render ---------------- */
     /* A deal on hold draws nothing. The form's state is this component's,

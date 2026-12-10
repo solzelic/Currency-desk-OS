@@ -287,21 +287,18 @@ test("a teller can fill new transaction on a phone", async ({ page }) => {
     await expect(page.getByText("$6.99")).toHaveCount(0);
     await expect(page.locator(".cd-tx")).not.toContainText("$6.99");
     await expect(page.getByRole("button", { name: /^Text quote$/ })).toHaveCount(0);
-    /* 3,000 CAD pays 2,166.31 USD. The ticket and the board field are that server rate. */
+    /* 3,000 CAD pays 2,166.31 USD. The line is 1 USD in CAD, the board field is the customer rate. */
     const rateKicker = page.locator(".cd-tx-rate-line .cd-tx-rate-shown");
     await expect(page.locator(".cd-tx-receive")).toHaveText("2,166.31", { timeout: 20_000 });
-    await expect(rateKicker).toHaveText("1 CAD = 0.722104 USD");
-    const shown = ((await rateKicker.innerText()).match(/(\d+\.\d+)/) || [])[1] || "";
-    const shownPlaces = (shown.split(".")[1] || "").length;
-    expect(shownPlaces, `rate places at ${width}`).toBe(6);
-    await expect(page.locator(".cd-tx-ticket")).toContainText("1 CAD = 0.722104 USD");
+    await expect(rateKicker).toHaveText("1 USD = 1.3848 CAD");
+    await expect(page.locator(".cd-tx-ticket")).toContainText("1 USD = 1.3848 CAD");
     await expect(page.locator(".cd-tx")).toContainText("Rate rounded. The amounts are exact.");
     const board = await page.locator(".cd-tx-rate").inputValue();
     expect(board, `board rate at ${width}`).toBe("0.7221");
     const amount = page.locator(".cd-money input").first();
     await amount.fill("100");
     await amount.blur();
-    await expect(page.locator(".cd-tx-ticket"), "ticket shows six places, and the board field shows four figures").toContainText("1 CAD = 0.722104 USD");
+    await expect(page.locator(".cd-tx-ticket"), "the line stays 1 USD in CAD").toContainText("1 USD = 1.3848 CAD");
     await expect(page.locator(".cd-tx-ticket")).not.toContainText("0.722103704355");
     await amount.fill("3000");
     await amount.blur();

@@ -36537,6 +36537,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
   if (root) {
     var cdos = root.CDOS || (root.CDOS = {});
     cdos.boardRateFace = api.boardRateFace;
+    cdos.quoteDirectionLine = api.quoteDirectionLine;
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   function boardRateFace(text) {
@@ -36549,7 +36550,22 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     var decimals = Math.max(4, 3 - exp);
     return n.toFixed(decimals);
   }
-  return { boardRateFace: boardRateFace };
+  /* The line under the amounts. The board's rate is home currency per one
+     unit of the foreign currency, so the line says that: 1 IDR = 0.00008570
+     CAD, 1 USD = 1.3848 CAD. A cross, with no home side, stays in the
+     deal's own direction. The face is display only. */
+  function quoteDirectionLine(from, to, inputAmount, outputAmount, home) {
+    var inn = Number(inputAmount);
+    var out = Number(outputAmount);
+    if (!(inn > 0) || !(out > 0) || !isFinite(inn) || !isFinite(out)) return "";
+    var base = String(from || "").toUpperCase();
+    var quote = String(to || "").toUpperCase();
+    var homeC = String(home || "CAD").toUpperCase();
+    if (base === homeC && quote !== homeC) return "1 " + quote + " = " + boardRateFace(String(inn / out)) + " " + homeC;
+    if (quote === homeC && base !== homeC) return "1 " + base + " = " + boardRateFace(String(out / inn)) + " " + homeC;
+    return "1 " + base + " = " + boardRateFace(String(out / inn)) + " " + quote;
+  }
+  return { boardRateFace: boardRateFace, quoteDirectionLine: quoteDirectionLine };
 });
 
 
@@ -38240,7 +38256,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       text: '',
       rounded: false
     };
-    const exchangeRateLine = liveFace.text ? '1 ' + inCcy + ' = ' + liveFace.text + ' ' + outCcy : heldRateText ? '1 ' + inCcy + ' = ' + heldRateText + ' ' + outCcy : '';
+    const quoteLine = (from, to, paid, received) => window.CDOS.quoteDirectionLine ? window.CDOS.quoteDirectionLine(from, to, paid, received, deskHome()) : '';
+    const exchangeRateLine = liveQuote && liveQuote.outputAmount != null ? quoteLine(inCcy, outCcy, liveQuote.inputAmount, liveQuote.outputAmount) : shownOut ? quoteLine(inCcy, outCcy, inAmt, shownOut) : '';
     const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText);
 
     // Home value of the cash the customer hands over (threshold basis).
@@ -39080,10 +39097,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       tag: serverQuote.buyOrSellSide === 'we_buy' ? `We buy ${serverQuote.from}` : serverQuote.buyOrSellSide === 'we_sell' ? `We sell ${serverQuote.to}` : `${serverQuote.from} → ${serverQuote.to}`,
       giveLbl: 'You give',
       give: `${unitText(serverQuote.inputAmount, serverQuote.from)} ${serverQuote.from}`,
-      rateLine: `1 ${serverQuote.from} = ${(window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : {
-        text: serverQuote.customerRate,
-        rounded: false
-      }).text} ${serverQuote.to}`,
+      rateLine: window.CDOS.quoteDirectionLine ? window.CDOS.quoteDirectionLine(serverQuote.from, serverQuote.to, serverQuote.inputAmount, serverQuote.outputAmount, home) : '',
       rateNote: (window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : {
         rounded: false
       }).rounded ? RATE_NOTE : '',
