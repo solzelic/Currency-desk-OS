@@ -9611,7 +9611,7 @@ if (typeof module !== "undefined" && module.exports) {
     const NAV_GROUPS = canSys ? [['Business', [['business', 'Business profile', 'building'], ['locations', 'Locations & tills', 'wallet'], ['employees', 'Employees', 'users'], ['localization', 'Localization', 'globe'], ['compliance', 'Compliance & jurisdiction', 'shield'],
     /* Not owner-only: a manager sees the list read-only, because
        the pickers they use follow it. Only the owner can switch. */
-    ['accepted-ids', 'Accepted IDs', 'id'], ['billing', 'Billing & plan', 'coins'], ['payment', 'Payment methods', 'card']]], ['App settings', [['texts', 'Texts · SMS', 'smartphone'], ['ledger', 'Ledger', 'scroll'], ['clients', 'Clients · KYC', 'users'], ['till', 'Cash drawer', 'wallet'], ['vault', 'Cash on hand · Vault', 'building'], ['transfers', 'Transfers', 'globe'], ['cheques', 'Cheques', 'receipt'], ['rates', 'Rates & fees', 'percent'], ['receipts', 'Receipts', 'receipt'], ['tagged', 'Tagged', 'bookmark'], ['ticker', 'Ticker tape', 'bars']]], ['Access', [['permissions', 'Role presets', 'id'], ...(signInOn ? [['signin-methods', 'Sign-in methods', 'id']] : [])]]] : [
+    ['accepted-ids', 'Accepted IDs', 'id'], ['billing', 'Billing & plan', 'coins'], ['payment', 'Payment methods', 'card']]], ['App settings', [['deals', 'Deals', 'swap'], ['texts', 'Texts · SMS', 'smartphone'], ['ledger', 'Ledger', 'scroll'], ['clients', 'Clients · KYC', 'users'], ['till', 'Cash drawer', 'wallet'], ['vault', 'Cash on hand · Vault', 'building'], ['transfers', 'Transfers', 'globe'], ['cheques', 'Cheques', 'receipt'], ['rates', 'Rates & fees', 'percent'], ['receipts', 'Receipts', 'receipt'], ['tagged', 'Tagged', 'bookmark'], ['ticker', 'Ticker tape', 'bars']]], ['Access', [['permissions', 'Role presets', 'id'], ...(signInOn ? [['signin-methods', 'Sign-in methods', 'id']] : [])]]] : [
     /* A cashier does not get the rest of this rail. They can open
        Rates & fees and read the locked prices. */
     ['App settings', [['rates', 'Rates & fees', 'percent']]]];
@@ -9742,7 +9742,11 @@ if (typeof module !== "undefined" && module.exports) {
       style: {
         maxWidth: 700
       }
-    }, tab === 'desk' && /*#__PURE__*/React.createElement(DeskLayoutPanel, {
+    }, tab === 'deals' && /*#__PURE__*/React.createElement(DealsPanel, {
+      settings: settings,
+      owner: pinOwner,
+      onRates: () => setTab('rates')
+    }), tab === 'desk' && /*#__PURE__*/React.createElement(DeskLayoutPanel, {
       settings: settings,
       setSettings: setSettings,
       me: me,
@@ -14257,6 +14261,113 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         color: CD.ink
       }
     }, "Ctrl or \u2318 + K"))));
+  }
+
+  /* Deals. Built to Settings, Deals in the design file (CD-318): how long a
+     held deal is kept, and the rate lock a deal is priced under. The keep
+     time is the server's (PUT /api/held-deals/settings, the owner only,
+     audited), and the server ends a hold when it passes. The rate lock
+     time is a pricing setting the server guards with the others in Rates
+     & fees, so it is shown here and set there. */
+  function DealsPanel({
+    settings,
+    owner,
+    onRates
+  }) {
+    const [keep, setKeep] = useState(null);
+    const [note, setNote] = useState('');
+    useEffect(() => {
+      let stop = false;
+      fetch('/api/held-deals', {
+        credentials: 'same-origin'
+      }).then(r => r.ok ? r.json() : null).then(d => {
+        if (!stop && d) setKeep(d.keepMinutes);
+      }).catch(() => {});
+      return () => {
+        stop = true;
+      };
+    }, []);
+    const CHOICES = [[1440, '1 day'], [4320, '3 days'], [10080, '1 week'], [20160, '2 weeks'], [43200, '30 days']];
+    const pick = async v => {
+      const was = keep;
+      setKeep(v);
+      setNote('');
+      let ok = false;
+      try {
+        const r = await fetch('/api/held-deals/settings', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: {
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify({
+            keepMinutes: v
+          })
+        });
+        ok = r.ok;
+      } catch (e) {}
+      if (!ok) {
+        setKeep(was);
+        setNote('That did not save. Nothing changed.');
+      } else setNote('Saved.');
+    };
+    const label = v => (CHOICES.find(c => c[0] === v) || [0, v == null ? '\u00b7' : v + ' minutes'])[1];
+    return /*#__PURE__*/React.createElement("div", {
+      "data-deals-settings": true
+    }, /*#__PURE__*/React.createElement(SectionTitle, {
+      icon: "swap",
+      title: "Deals",
+      sub: "How a deal waits. A deal someone leaves before posting goes on hold; it is kept for the time below, then it goes. Picked up, it is priced afresh."
+    }), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "On hold"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Keep a held deal for",
+      desc: owner ? 'For the whole shop. Each hold ends by itself when this runs out.' : 'Set by the owner.'
+    }, owner && keep != null ? /*#__PURE__*/React.createElement("select", {
+      "data-deals-keep": true,
+      value: keep,
+      onChange: e => pick(+e.target.value),
+      className: "text-sm px-2.5 py-2 outline-none",
+      style: inSty
+    }, CHOICES.map(c => /*#__PURE__*/React.createElement("option", {
+      key: c[0],
+      value: c[0]
+    }, c[1]))) : /*#__PURE__*/React.createElement("span", {
+      className: "text-sm",
+      "data-deals-keep-read": true,
+      style: {
+        color: CD.ink
+      }
+    }, label(keep))), note && /*#__PURE__*/React.createElement("div", {
+      className: "text-[11.5px] pb-2",
+      role: "status",
+      style: {
+        color: note === 'Saved.' ? CD.green : CD.flag
+      }
+    }, note), /*#__PURE__*/React.createElement(Row, {
+      title: "Rate stays locked for",
+      desc: "A quote holds its rate this long, then the deal re-prices at the current board. Set with the other prices in Rates & fees."
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: onRates,
+      className: "text-xs px-2.5 py-1.5",
+      style: {
+        border: `1px solid ${CD.line}`,
+        borderRadius: 7,
+        color: CD.ink
+      }
+    }, (settings.rateLockMins || 15) + ' minutes \u00b7 Rates & fees'))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Always on"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Nothing moves in the till on a hold",
+      desc: "Cash moves only when a deal is posted."
+    }), /*#__PURE__*/React.createElement(Row, {
+      title: "Every hold is in the audit trail",
+      desc: "Who held it, picked it up, dropped it or let it run out."
+    }), /*#__PURE__*/React.createElement(Row, {
+      title: "A held deal is its maker's",
+      desc: "Nobody else sees it on their tools bar or ends it."
+    })));
   }
   function ChangeLocationAsk({
     here,
@@ -37742,7 +37853,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     onServerPosted,
     deskPop,
     parked,
-    onHold
+    onHold,
+    prefillDeal
   }) {
     const home = deskHome();
     const live = useMemo(() => rows.filter(r => r.status !== 'void'), [rows]);
@@ -37751,7 +37863,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       live.forEach(r => r.customer && s.add(r.customer));
       return Array.from(s).sort();
     }, [clients, live]);
-    const [type, setType] = useState('Currency Exchange');
+
+    /* A held deal the server kept comes back with what it was: its type,
+       its currencies and the amount as typed. It is priced afresh. */
+    const pd = prefillDeal || {};
+    const [type, setType] = useState(TYPE_LIST.includes(pd.type) ? pd.type : 'Currency Exchange');
     const meta = TYPE_META[type];
     const phoneSheet = useSyncExternalStore(subscribePhoneSheet, phoneSheetNow, () => false);
     const smsOn = !!(window.CDOS.smsConfigured && window.CDOS.smsConfigured());
@@ -37807,9 +37923,9 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     const sheetRef = useRef(null);
 
     // exchange
-    const [inCcy, setInCcy] = useState(home);
-    const [outCcy, setOutCcy] = useState('USD');
-    const [inAmt, setInAmt] = useState('');
+    const [inCcy, setInCcy] = useState(/^[A-Z]{3}$/.test(pd.from || '') ? pd.from : home);
+    const [outCcy, setOutCcy] = useState(/^[A-Z]{3}$/.test(pd.to || '') ? pd.to : 'USD');
+    const [inAmt, setInAmt] = useState(typeof pd.amount === 'string' ? pd.amount.replace(/,/g, '') : '');
     const [override, setOverride] = useState(false);
     const [manualRate, setManualRate] = useState('');
     const [lock, setLock] = useState(null);
@@ -80519,7 +80635,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     held,
     onPickUp,
     onDrop,
-    till
+    till,
+    heldKeep
   }) {
     /* Cash drawer opens a short menu above the bar, as the design file
        draws it: the till this desk is on, the things a person does with a
@@ -80762,7 +80879,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 13
     }))))), /*#__PURE__*/React.createElement("div", {
       className: "fb-held-note"
-    }, "Nothing moves in the till until a deal is posted. Kept on this computer until you sign out.")), /*#__PURE__*/React.createElement("span", {
+    }, "Nothing moves in the till until a deal is posted. ", heldKeep ? 'Each one is kept for ' + (heldKeep % 10080 === 0 ? heldKeep / 10080 === 1 ? 'a week' : heldKeep / 10080 + ' weeks' : heldKeep % 1440 === 0 ? heldKeep / 1440 === 1 ? 'a day' : heldKeep / 1440 + ' days' : heldKeep + ' minutes') + ', then it goes.' : 'Kept on this computer until you sign out.', " Picked up, it is priced afresh.")), /*#__PURE__*/React.createElement("span", {
       className: "fsep big"
     }), can('till') && /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -84050,6 +84167,68 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       if (!shown) return exchange ? 'No amount yet' : h.type + ' \u00b7 no amount yet';
       return h.from + ' ' + shown + (exchange ? h.to ? ' for ' + h.to : '' : ' \u00b7 ' + h.type);
     };
+    /* The server keeps each hold (GET/POST/DELETE /api/held-deals), so a
+       hold survives a reload and ends by itself when the shop's keep time
+       runs out. The open form stays in this tab as well, so picking it up
+       here brings it back exactly as it was; after a reload it comes back
+       with what the server kept (customer, type, currencies, amount) and
+       is priced afresh. */
+    const [heldKeep, setHeldKeep] = useState(null);
+    const heldApi = (method, url, body) => fetch(url, {
+      method,
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json'
+      },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(r => r.ok ? r.json().catch(() => ({})) : null).catch(() => null);
+    const dealShape = sum => {
+      const deal = {
+        type: sum.type || 'Currency Exchange'
+      };
+      if (/^[A-Z]{3}$/.test(sum.from || '')) deal.from = sum.from;
+      if (/^[A-Z]{3}$/.test(sum.to || '')) deal.to = sum.to;
+      if (/^[0-9][0-9,]*(\.[0-9]+)?$/.test(String(sum.amount || ''))) deal.amount = String(sum.amount);
+      return deal;
+    };
+    useEffect(() => {
+      if (stage !== 'desktop' || !srvUser || window.innerWidth <= 430) return undefined;
+      let stop = false;
+      const pull = async () => {
+        const got = await heldApi('GET', '/api/held-deals');
+        if (stop || !got) return;
+        setHeldKeep(got.keepMinutes || null);
+        const ids = new Set((got.deals || []).map(d => d.id));
+        setDealPops(ps => {
+          /* A hold the server no longer has (its time ran out, or it ended
+             elsewhere) leaves this tab too. */
+          const kept = ps.filter(p => !(p.held && p.serverId && !ids.has(p.serverId)));
+          const have = new Set(kept.map(p => p.serverId).filter(Boolean));
+          const back = (got.deals || []).filter(d => !have.has(d.id)).map(d => ({
+            id: 'deal' + d.id,
+            by: me.name,
+            serverId: d.id,
+            prefill: d.customer || '',
+            prefillDeal: d.deal,
+            held: {
+              customer: d.customer || '',
+              type: d.deal.type,
+              amount: d.deal.amount || '',
+              from: d.deal.from || '',
+              to: d.deal.to || '',
+              at: d.heldAt
+            }
+          }));
+          return kept.concat(back);
+        });
+      };
+      pull();
+      const t = setInterval(pull, 300000);
+      return () => {
+        stop = true;
+        clearInterval(t);
+      };
+    }, [stage, srvUser && srvUser.staffId]);
     const holdDeal = (id, sum) => {
       const form = document.querySelector('.cd-tx-overlay.desk-pop .cd-tx');
       const from = form ? form.getBoundingClientRect() : null;
@@ -84060,6 +84239,17 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           at: Date.now()
         }
       } : p));
+      if (srvUser) heldApi('POST', '/api/held-deals', {
+        ...(sum.customer ? {
+          customer: String(sum.customer).slice(0, 200)
+        } : {}),
+        deal: dealShape(sum)
+      }).then(r => {
+        if (r && r.deal) setDealPops(ps => ps.map(p => p.id === id ? {
+          ...p,
+          serverId: r.deal.id
+        } : p));
+      });
       log('Deal put on hold', (sum.customer || 'No customer yet') + ' · ' + dealLabel(sum));
       /* The tools bar comes back once the form is gone; the card flies to it. */
       requestAnimationFrame(() => requestAnimationFrame(() => flyTo(from, document.querySelector('[data-desk-tools] .fbhold') || document.querySelector('[data-desk-tools]'), (sum.customer || 'Deal') + ' \u00b7 on hold')));
@@ -84067,14 +84257,21 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const pickUpDeal = id => {
       const p = dealPops.find(x => x.id === id);
       if (!p || dealOpen) return;
+      if (p.serverId) heldApi('DELETE', '/api/held-deals/' + encodeURIComponent(p.serverId), {
+        reason: 'picked_up'
+      });
       setDealPops(ps => ps.map(x => x.id === id ? {
         ...x,
-        held: null
+        held: null,
+        serverId: null
       } : x));
       log('Held deal picked up', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
     };
     const dropDeal = (id, why) => {
       const p = dealPops.find(x => x.id === id);
+      if (p && p.held && p.serverId) heldApi('DELETE', '/api/held-deals/' + encodeURIComponent(p.serverId), {
+        reason: 'dropped'
+      });
       setDealPops(ps => ps.filter(x => x.id !== id));
       if (p && p.held && why) log('Held deal dropped', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
     };
@@ -86006,7 +86203,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "mb-menu-row danger",
       onClick: () => {
         setOpMenu(false);
-        if (myHeld.length) setDropAsk(true);else logout();
+        if (myHeld.some(p => !p.serverId)) setDropAsk(true);else logout();
       }
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "logout",
@@ -86207,6 +86404,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         customer: p.held.customer,
         label: dealLabel(p.held)
       })),
+      heldKeep: heldKeep,
       onPickUp: pickUpDeal,
       onDrop: id => dropDeal(id, true),
       till: (() => {
@@ -86267,6 +86465,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       serverBacked: !!srvUser,
       onServerPosted: refreshLedgerFromServer,
       prefillClient: p.prefill || undefined,
+      prefillDeal: p.prefillDeal || undefined,
       deskPop: true,
       parked: !!p.held || p.by !== me.name,
       onHold: sum => holdDeal(p.id, sum),
@@ -86285,7 +86484,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "cd-ask",
       onMouseDown: e => e.stopPropagation(),
       "data-held-ask": true
-    }, /*#__PURE__*/React.createElement("b", null, myHeld.length === 1 ? 'One deal is on hold' : myHeld.length + ' deals are on hold'), /*#__PURE__*/React.createElement("p", null, "Deals on hold are kept on this computer until you sign out. Signing out drops them. Nothing was posted and no cash moved."), /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("b", null, (n => n === 1 ? 'One deal on hold was not saved' : n + ' deals on hold were not saved')(myHeld.filter(p => !p.serverId).length)), /*#__PURE__*/React.createElement("p", null, "The desk could not keep ", myHeld.filter(p => !p.serverId).length === 1 ? 'it' : 'them', " on the server, so signing out drops ", myHeld.filter(p => !p.serverId).length === 1 ? 'it' : 'them', ". Nothing was posted and no cash moved."), /*#__PURE__*/React.createElement("div", {
       className: "cd-ask-row"
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -86296,10 +86495,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "cd-ask-yes",
       onClick: () => {
         setDropAsk(false);
-        myHeld.forEach(p => dropDeal(p.id, true));
+        myHeld.filter(p => !p.serverId).forEach(p => dropDeal(p.id, true));
         logout();
       }
-    }, "Drop them and sign out")))), searchOpen && stage !== 'signup-welcome' && !deskLocked && /*#__PURE__*/React.createElement(DeskSearch, {
+    }, "Sign out anyway")))), searchOpen && stage !== 'signup-welcome' && !deskLocked && /*#__PURE__*/React.createElement(DeskSearch, {
       rows: rows,
       flags: flags,
       clients: clients,

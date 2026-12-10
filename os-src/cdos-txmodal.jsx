@@ -418,12 +418,15 @@
     return window.matchMedia('(max-width: 599px)').matches;
   }
 
-  function TxModal({ rows, clients, setClients, setRows, settings, me, log, onClose, onDone, prefillClient, rateVersion, cheques, setCheques, chequeSchedule, onOpenCheques, serverBacked, onServerPosted, deskPop, parked, onHold }) {
+  function TxModal({ rows, clients, setClients, setRows, settings, me, log, onClose, onDone, prefillClient, rateVersion, cheques, setCheques, chequeSchedule, onOpenCheques, serverBacked, onServerPosted, deskPop, parked, onHold, prefillDeal }) {
     const home = deskHome();
     const live = useMemo(() => rows.filter(r => r.status !== 'void'), [rows]);
     const names = useMemo(() => { const s = new Set(Object.keys(clients)); live.forEach(r => r.customer && s.add(r.customer)); return Array.from(s).sort(); }, [clients, live]);
 
-    const [type, setType] = useState('Currency Exchange');
+    /* A held deal the server kept comes back with what it was: its type,
+       its currencies and the amount as typed. It is priced afresh. */
+    const pd = prefillDeal || {};
+    const [type, setType] = useState(TYPE_LIST.includes(pd.type) ? pd.type : 'Currency Exchange');
     const meta = TYPE_META[type];
     const phoneSheet = useSyncExternalStore(subscribePhoneSheet, phoneSheetNow, () => false);
     const smsOn = !!(window.CDOS.smsConfigured && window.CDOS.smsConfigured());
@@ -482,9 +485,9 @@
     const sheetRef = useRef(null);
 
     // exchange
-    const [inCcy, setInCcy] = useState(home);
-    const [outCcy, setOutCcy] = useState('USD');
-    const [inAmt, setInAmt] = useState('');
+    const [inCcy, setInCcy] = useState(/^[A-Z]{3}$/.test(pd.from || '') ? pd.from : home);
+    const [outCcy, setOutCcy] = useState(/^[A-Z]{3}$/.test(pd.to || '') ? pd.to : 'USD');
+    const [inAmt, setInAmt] = useState(typeof pd.amount === 'string' ? pd.amount.replace(/,/g, '') : '');
     const [override, setOverride] = useState(false);
     const [manualRate, setManualRate] = useState('');
     const [lock, setLock] = useState(null);

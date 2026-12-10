@@ -461,3 +461,16 @@ export async function openSettings(page: Page): Promise<void> {
   await page.locator(".mb-op-power").click();
   await page.locator(".mb-menu").getByText("Settings", { exact: true }).click();
 }
+
+/* Deals on hold are kept by the server for the person who left them, so
+   a spec that leaves one behind would hand it to the next spec that signs
+   in as the same person. This ends every open hold of whoever is signed
+   in on the page. */
+export async function dropHeldDeals(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const got = await fetch("/api/held-deals").then((r) => (r.ok ? r.json() : { deals: [] })).catch(() => ({ deals: [] }));
+    for (const d of got.deals || []) {
+      await fetch("/api/held-deals/" + encodeURIComponent(d.id), { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "dropped" }) });
+    }
+  }).catch(() => {});
+}

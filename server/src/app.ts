@@ -41,6 +41,7 @@ import { registerEarlyAccessRoutes } from "./routes/early-access.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
 import { registerPinRoutes } from "./routes/pin.js";
 import { registerRatesRoutes } from "./routes/rates.js";
+import { registerHeldDealRoutes } from "./routes/held-deals.js";
 import { registerRatePageRoutes } from "./routes/rate-pages.js";
 import { ledgerPoolFor, registerLedgerRoutes } from "./ledger/routes.js";
 import { refreshSiteDomains, registerSiteRoutes, rewriteHostToSite } from "./sites.js";
@@ -396,6 +397,7 @@ export async function buildApp(
   registerPublicOnboardingRoutes(app, db);
   registerPublicSiteRoutes(app, db);
   registerRatesRoutes(app, db);
+  registerHeldDealRoutes(app, db);
   registerRatePageRoutes(app, db);
   registerBillingRoutes(app, db);
   /* Per-shop identity-verification settings. Off until an owner turns them on. */
