@@ -4169,3 +4169,47 @@ button.tk-badge:focus-visible, button.tk-badge.open { box-shadow: 0 0 0 2px rgba
    green dot. Built to the "who" part of the design file. */
 .mb-menu-row small.mb-who-at { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; font-size: 10.5px; color: var(--ink); }
 .mb-who-at .d { width: 7px; height: 7px; border-radius: 50%; background: #1F8A4C; box-shadow: 0 0 0 3px rgba(31,138,76,0.16); flex: none; }
+/* ---- New deal is a pop-up over the desk, and a deal that is left goes on
+   hold. Built to the tools bar in the design file. The form is the coded
+   New transaction; here the desk dims under it, the top bar stays live
+   above it, and the tools bar steps aside while it is open. ---- */
+@media (min-width: 431px) {
+  .cd-tx-overlay.desk-pop { top: calc(var(--cdos-banner, 0px) + 44px); }
+  .cd-tx-overlay.desk-pop > .cd-tx { max-height: calc(100vh - 76px - var(--cdos-banner, 0px)) !important; }
+  #os.deal-open #menubar { position: relative; z-index: 9300; }
+  #os.deal-open .fbar { display: none; }
+}
+.fbar .fb.fbhold { width: auto; padding: 0 12px; background: #FFF8E6; border: 1px solid rgba(185,128,28,0.35); color: #6B4A12; font-family: var(--f-display); font-size: 12.5px; white-space: nowrap; }
+.fbar .fb.fbhold:hover, .fbar .fb.fbhold.on { background: #FFF4D6; }
+.fbar .fb.fbhold .lb { display: inline-flex; align-items: baseline; }
+.fbar .fb.fbhold .lb b { font-weight: 800; }
+.fbar.v .fb.fbhold { padding: 0; width: 40px; font-size: 11px; }
+.fbar.v .fb.fbhold .lb { flex-direction: column; align-items: center; line-height: 1.05; }
+.fbar .peek-n { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: #fff; font-family: var(--f-mono); font-size: 9.5px; font-weight: 700; display: grid; place-items: center; border: 2px solid #F1EFEA; }
+.fbar .peek { position: relative; }
+.fb-held { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); width: 340px; max-width: calc(100vw - 24px); padding: 8px 14px 10px; background: rgba(255,255,255,0.97); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid rgba(23,20,15,0.16); border-radius: 14px; box-shadow: 0 30px 60px -20px rgba(23,20,15,0.5), 0 8px 22px -8px rgba(23,20,15,0.22); text-align: left; color: #17140F; z-index: 5; }
+.fbar[data-dock="top"] .fb-held { bottom: auto; top: calc(100% + 10px); }
+.fbar[data-dock="left"] .fb-held { left: calc(100% + 10px); bottom: auto; top: 50%; transform: translateY(-50%); }
+.fbar[data-dock="right"] .fb-held { left: auto; right: calc(100% + 10px); bottom: auto; top: 50%; transform: translateY(-50%); }
+.fb-held-hd { display: flex; align-items: baseline; gap: 8px; padding: 6px 0 8px; }
+.fb-held-hd b { font-family: var(--f-display); font-size: 13px; font-weight: 800; }
+.fb-held-hd span { font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: #6E675E; }
+.fb-held-list { max-height: min(336px, 46vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin-right: -8px; padding-right: 8px; }
+.fb-held-row { display: flex; align-items: center; gap: 11px; padding: 10px 0; border-top: 1px solid rgba(23,20,15,0.1); }
+.fb-held-row:first-child { border-top: 0; }
+.fb-held .hav { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #17140F; color: #fff; display: grid; place-items: center; font: 700 10.5px/1 'Space Mono', monospace; }
+.fb-held .hm { flex: 1; min-width: 0; }
+.fb-held .hm > b { display: block; font-family: var(--f-display); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fb-held .hm small { display: block; font-family: var(--f-display); font-size: 12px; color: #6E675E; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fb-held .hgo { flex: none; padding: 8px 12px; border-radius: 9px; border: 1px solid #17140F; background: #17140F; color: #fff; font: 600 12px/1 var(--f-display); cursor: pointer; }
+.fb-held .hx { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; display: grid; place-items: center; cursor: pointer; opacity: .5; flex: none; color: #17140F; }
+.fb-held .hx:hover { background: rgba(23,20,15,0.06); opacity: 1; }
+.fb-held-note { padding: 10px 0 2px; border-top: 1px solid rgba(23,20,15,0.1); font-family: var(--f-display); font-size: 11.5px; line-height: 1.45; color: #6E675E; }
+.cd-ask-scrim { position: fixed; inset: 0; z-index: 9400; display: grid; place-items: center; padding: 16px; background: var(--cd-scrim, rgba(23,20,15,0.45)); }
+.cd-ask { width: 100%; max-width: 380px; padding: 20px; border-radius: 16px; background: var(--paper, #fff); border: 1px solid var(--hair); box-shadow: 0 30px 70px -20px rgba(0,0,0,0.5); color: var(--ink); }
+.cd-ask b { display: block; font-family: var(--f-display); font-size: 16px; font-weight: 700; }
+.cd-ask p { margin: 8px 0 0; font-family: var(--f-display); font-size: 13px; line-height: 1.5; color: var(--mute); }
+.cd-ask-row { display: flex; gap: 8px; margin-top: 16px; }
+.cd-ask-row button { flex: 1; min-height: 44px; border-radius: 10px; font-family: var(--f-display); font-size: 13px; font-weight: 600; cursor: pointer; }
+.cd-ask-no { border: 1px solid var(--hair); background: transparent; color: var(--ink); }
+.cd-ask-yes { border: 0; background: var(--flag, #c0392b); color: #fff; }

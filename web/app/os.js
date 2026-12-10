@@ -37706,7 +37706,10 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     chequeSchedule,
     onOpenCheques,
     serverBacked,
-    onServerPosted
+    onServerPosted,
+    deskPop,
+    parked,
+    onHold
   }) {
     const home = deskHome();
     const live = useMemo(() => rows.filter(r => r.status !== 'void'), [rows]);
@@ -37834,15 +37837,32 @@ tr.void td{opacity:.5;text-decoration:line-through;}
        is still there, and this confirm is not on that dialog. */
     const feeDefault = settings && settings.defaultFee != null ? String(settings.defaultFee) : '';
     const dealDirty = !!(String(customer || '').trim() || String(query || '').trim() || String(inAmt || '').trim() || type !== 'Currency Exchange' || inCcy !== home || outCcy !== 'USD' || override || tq || String(purpose || '').trim() || String(memo || '').trim() || String(cap.source || '').trim() || cap.thirdParty || String(benName || '').trim() || String(recvRef || '').trim() || String(chequeNumber || '').trim() || String(maker || '').trim() || String(draweeBank || '').trim() || chequeImage || endorsed || String(payee || '').trim() || String(biller || '').trim() || String(account || '').trim() || feeTyped && String(fee || '') !== feeDefault || marginAck || String(marginReason || '').trim() || String(identityNumber || '').trim() || reportSuspicion || usdLargeNotes != null || String(usdSerials || '').trim());
+    /* Opened as a pop-up over the desk (deskPop), leaving a started deal
+       does not lose it: the desk is told to put it on hold, and it keeps
+       this form, as it stands, out of sight until it is picked up. Nothing
+       is posted and no cash moves. An empty deal just closes. The Ledger's
+       own New transaction passes no onHold and closes as it always has. */
+    const holdNow = () => onHold({
+      customer: String(customer || query || '').trim(),
+      type,
+      amount: String(inAmt || '').trim(),
+      from: inCcy,
+      to: outCcy
+    });
     const requestClose = () => {
       if (phoneSheet && dealDirty) {
         setDiscardAsk(true);
+        return;
+      }
+      if (onHold && dealDirty) {
+        holdNow();
         return;
       }
       onClose();
     };
     useEffect(() => {
       const h = e => {
+        if (parked) return;
         if (e.key !== 'Escape' || present || addFlow || quickChk || recordId) return;
         if (discardAsk) {
           setDiscardAsk(false);
@@ -37852,11 +37872,15 @@ tr.void td{opacity:.5;text-decoration:line-through;}
           setDiscardAsk(true);
           return;
         }
+        if (onHold && dealDirty) {
+          holdNow();
+          return;
+        }
         onClose();
       };
       document.addEventListener('keydown', h);
       return () => document.removeEventListener('keydown', h);
-    }, [onClose, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty]);
+    }, [onClose, onHold, parked, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty, customer, query, type, inAmt, inCcy, outCcy]);
     /* The soft keyboard shrinks the visual viewport and leaves the layout
        viewport tall, so a footer pinned to the layout bottom sits under
        the keys. The sheet tracks the visual viewport, and the footer sits
@@ -38864,10 +38888,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
 
     /* ---------------- render ---------------- */
     return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-      className: "cd-tx-overlay fixed inset-0 flex items-center justify-center p-4",
+      className: 'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (deskPop ? ' desk-pop' : ''),
+      "data-deal-pop": deskPop ? parked ? 'held' : 'open' : undefined,
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: addFlow || quickChk || recordId ? 8000 : 9200
+        zIndex: addFlow || quickChk || recordId ? 8000 : 9200,
+        display: parked ? 'none' : undefined
       },
       onMouseDown: addFlow || quickChk || recordId ? undefined : requestClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -80198,8 +80224,32 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     onNewDeal,
     onContact,
     onOpen,
-    onSearch
+    onSearch,
+    held,
+    onPickUp,
+    onDrop
   }) {
+    const heldN = (held || []).length;
+    const [heldOpen, setHeldOpen] = useState(false);
+    useEffect(() => {
+      if (!heldN) setHeldOpen(false);
+    }, [heldN]);
+    /* The list closes on Escape or a click anywhere else, like a menu. */
+    useEffect(() => {
+      if (!heldOpen) return undefined;
+      const k = e => {
+        if (e.key === 'Escape') setHeldOpen(false);
+      };
+      const h = e => {
+        if (barRef.current && !barRef.current.contains(e.target)) setHeldOpen(false);
+      };
+      document.addEventListener('keydown', k);
+      document.addEventListener('mousedown', h);
+      return () => {
+        document.removeEventListener('keydown', k);
+        document.removeEventListener('mousedown', h);
+      };
+    }, [heldOpen]);
     const [folded, setFolded] = useState(() => {
       try {
         return sessionStorage.getItem('cdos_tools_folded') === '1';
@@ -80261,7 +80311,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       transform: upright ? 'translate(' + drag.dx + 'px, calc(-50% + ' + drag.dy + 'px))' : 'translate(calc(-50% + ' + drag.dx + 'px), ' + drag.dy + 'px)'
     } : undefined;
     useEffect(() => {
-      if (folded) return undefined;
+      /* An open list of held deals keeps the bar open. */
+      if (folded || heldOpen) return undefined;
       let t = setTimeout(() => setFolded(true), 12000);
       const again = () => {
         clearTimeout(t);
@@ -80281,7 +80332,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           el.removeEventListener('focusin', again);
         }
       };
-    }, [folded]);
+    }, [folded, heldOpen]);
     /* The name a screen reader and a test use stays the same; only the
        hover text changes when the day is closed. */
     const tool = (label, icon, onClick, cls, hover) => /*#__PURE__*/React.createElement("button", {
@@ -80301,12 +80352,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "peek",
-      title: "Tools",
+      title: heldN ? heldN === 1 ? 'Tools · 1 deal on hold' : 'Tools · ' + heldN + ' deals on hold' : 'Tools',
       "aria-label": "Open the tools bar",
       onClick: () => fold(false)
     }, /*#__PURE__*/React.createElement("span", {
       className: "dotc"
-    })));
+    }), heldN > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "peek-n",
+      "data-held-count": true
+    }, heldN)));
     return /*#__PURE__*/React.createElement("div", {
       ref: barRef,
       className: 'fbar' + (upright ? ' v' : '') + (drag ? ' dragging' : ''),
@@ -80352,7 +80406,51 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       r: "1.4"
     }))), /*#__PURE__*/React.createElement("div", {
       className: "money"
-    }, tool('New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''), dayClosed ? 'Day is closed. Reopen to post' : ''), tool('Add a verified contact', 'id', onContact)), /*#__PURE__*/React.createElement("span", {
+    }, tool('New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''), dayClosed ? 'Day is closed. Reopen to post' : ''), tool('Add a verified contact', 'id', onContact), heldN > 0 && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'fb fbhold' + (heldOpen ? ' on' : ''),
+      "aria-expanded": heldOpen,
+      "aria-label": heldN === 1 ? '1 deal on hold' : heldN + ' deals on hold',
+      title: "Deals on hold",
+      onClick: () => setHeldOpen(o => !o)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, /*#__PURE__*/React.createElement("b", null, heldN), "\xA0on hold"))), heldOpen && heldN > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "fb-held",
+      role: "dialog",
+      "aria-label": "Deals on hold",
+      "data-held-list": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "fb-held-hd"
+    }, /*#__PURE__*/React.createElement("b", null, "On hold"), /*#__PURE__*/React.createElement("span", null, heldN === 1 ? '1 deal' : heldN + ' deals')), /*#__PURE__*/React.createElement("div", {
+      className: "fb-held-list"
+    }, held.map(h => /*#__PURE__*/React.createElement("div", {
+      key: h.id,
+      className: "fb-held-row",
+      "data-held-row": true
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "hav"
+    }, h.customer ? String(h.customer).split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase() : '··'), /*#__PURE__*/React.createElement("span", {
+      className: "hm"
+    }, /*#__PURE__*/React.createElement("b", null, h.customer || 'No customer yet'), /*#__PURE__*/React.createElement("small", null, h.label)), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "hgo",
+      onClick: () => {
+        setHeldOpen(false);
+        onPickUp(h.id);
+      }
+    }, "Pick up"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "hx",
+      "aria-label": 'Drop the deal for ' + (h.customer || 'no customer yet'),
+      title: "Drop this deal",
+      onClick: () => onDrop(h.id)
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "x",
+      s: 13
+    }))))), /*#__PURE__*/React.createElement("div", {
+      className: "fb-held-note"
+    }, "Nothing moves in the till until a deal is posted. Kept on this computer until you sign out.")), /*#__PURE__*/React.createElement("span", {
       className: "fsep big"
     }), can('till') && tool('Cash drawer', 'tilldrawer', () => onOpen('till')), tool('Calculator', 'calcmono', () => onOpen('calc')), /*#__PURE__*/React.createElement("span", {
       className: "fsep"
@@ -82431,6 +82529,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
        wordmark shows for a few seconds, folds into the mark, and a click
        opens it back up with the desk menu (Home, the App Store, More
        room). Closing the menu folds it again. */
+    /* New deal is a pop-up over the desk, and a started deal that is left
+       goes on hold: its form stays as it stands, out of sight, until it
+       is picked up. Each entry is one mounted form. Held deals live in
+       this tab only: they are not on the server yet (CD-317), so a reload
+       or a sign-out drops them, and sign-out says so first. */
+    const [dealPops, setDealPops] = useState([]);
+    const [dropAsk, setDropAsk] = useState(false);
     const [deskMenu, setDeskMenu] = useState(false);
     const [deskDrop, setDeskDrop] = useState(null);
     useEffect(() => {
@@ -83483,18 +83588,70 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, [stage]);
 
     // quick-access operations (top-right cohesive section)
+    const myHeld = dealPops.filter(p => p.held && p.by === me.name);
+    const dealOpen = dealPops.some(p => !p.held && p.by === me.name);
+    const dealLabel = h => {
+      /* The amount as typed, with separators when it is a plain number. No
+         arithmetic is done on it: it is a label. */
+      const typed = String(h.amount || '').replace(/,/g, '');
+      const num = /^(\d+)(\.\d+)?$/.exec(typed);
+      const shown = num ? num[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (num[2] || '') : String(h.amount || '');
+      const exchange = !h.type || h.type === 'Currency Exchange';
+      if (!shown) return exchange ? 'No amount yet' : h.type + ' \u00b7 no amount yet';
+      return h.from + ' ' + shown + (exchange ? h.to ? ' for ' + h.to : '' : ' \u00b7 ' + h.type);
+    };
+    const holdDeal = (id, sum) => {
+      setDealPops(ps => ps.map(p => p.id === id ? {
+        ...p,
+        held: {
+          ...sum,
+          at: Date.now()
+        }
+      } : p));
+      log('Deal put on hold', (sum.customer || 'No customer yet') + ' · ' + dealLabel(sum));
+    };
+    const pickUpDeal = id => {
+      const p = dealPops.find(x => x.id === id);
+      if (!p || dealOpen) return;
+      setDealPops(ps => ps.map(x => x.id === id ? {
+        ...x,
+        held: null
+      } : x));
+      log('Held deal picked up', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
+    };
+    const dropDeal = (id, why) => {
+      const p = dealPops.find(x => x.id === id);
+      setDealPops(ps => ps.filter(x => x.id !== id));
+      if (p && p.held && why) log('Held deal dropped', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
+    };
+    const refreshLedgerFromServer = async () => {
+      if (!srvUser || !window.CDOS.Backend) return;
+      const serverRows = await window.CDOS.Backend.loadLedger();
+      setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
+      await syncTillFromServer();
+    };
     const quickNewDeal = () => {
       if (day.closed) {
         openApp('till');
         log('New transaction blocked', 'Day is closed — reopen to post');
         return;
       }
-      setLedgerClient(null);
-      openApp('ledger');
-      // timestamped intent so a freshly-mounted Ledger also opens the modal
-      setNewDealSignal({
-        n: Date.now()
-      });
+      /* A phone keeps the Ledger's own sheet. */
+      if (window.innerWidth <= 430) {
+        setLedgerClient(null);
+        openApp('ledger');
+        // timestamped intent so a freshly-mounted Ledger also opens the modal
+        setNewDealSignal({
+          n: Date.now()
+        });
+        return;
+      }
+      if (dealOpen || myHeld.length >= 8) return;
+      setDealPops(ps => ps.concat({
+        id: 'deal' + Date.now(),
+        held: null,
+        by: me.name
+      }));
     };
     /* Lock rates is the branch's, kept by the server (PUT /api/rates/lock,
        Rates v2.5): while it is on nobody publishes the board and the
@@ -84652,7 +84809,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     })));
     return /*#__PURE__*/React.createElement("div", {
       id: "os",
-      className: [lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' '),
+      className: [lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', dealOpen ? 'deal-open' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' '),
       style: {
         '--ts': lay.text === 'xl' ? 1.18 : lay.text === 'l' ? 1.09 : 1
       },
@@ -85254,7 +85411,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "mb-menu-row danger",
       onClick: () => {
         setOpMenu(false);
-        logout();
+        if (myHeld.length) setDropAsk(true);else logout();
       }
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "logout",
@@ -85441,8 +85598,66 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onNewDeal: quickNewDeal,
       onContact: () => setAddContactOpen(true),
       onOpen: openApp,
-      onSearch: () => setSearchOpen(true)
-    }), searchOpen && stage !== 'signup-welcome' && !deskLocked && /*#__PURE__*/React.createElement(DeskSearch, {
+      onSearch: () => setSearchOpen(true),
+      held: myHeld.map(p => ({
+        id: p.id,
+        customer: p.held.customer,
+        label: dealLabel(p.held)
+      })),
+      onPickUp: pickUpDeal,
+      onDrop: id => dropDeal(id, true)
+    }), stage === 'desktop' && window.CDOS.TxModal && dealPops.map(p => React.createElement(window.CDOS.TxModal, {
+      key: p.id,
+      rows,
+      clients,
+      setClients,
+      setRows,
+      settings,
+      me,
+      log,
+      rateVersion,
+      cheques,
+      setCheques,
+      chequeSchedule,
+      onOpenCheques: () => {
+        setChequeCaptureSig(Date.now());
+        openApp('cheques');
+      },
+      serverBacked: !!srvUser,
+      onServerPosted: refreshLedgerFromServer,
+      deskPop: true,
+      parked: !!p.held || p.by !== me.name,
+      onHold: sum => holdDeal(p.id, sum),
+      onClose: () => dropDeal(p.id),
+      onDone: txId => {
+        dropDeal(p.id);
+        openTransaction(txId);
+      }
+    })), dropAsk && /*#__PURE__*/React.createElement("div", {
+      className: "cd-ask-scrim",
+      role: "presentation",
+      onMouseDown: () => setDropAsk(false)
+    }, /*#__PURE__*/React.createElement("div", {
+      role: "alertdialog",
+      "aria-label": "Deals on hold",
+      className: "cd-ask",
+      onMouseDown: e => e.stopPropagation(),
+      "data-held-ask": true
+    }, /*#__PURE__*/React.createElement("b", null, myHeld.length === 1 ? 'One deal is on hold' : myHeld.length + ' deals are on hold'), /*#__PURE__*/React.createElement("p", null, "Deals on hold are kept on this computer until you sign out. Signing out drops them. Nothing was posted and no cash moved."), /*#__PURE__*/React.createElement("div", {
+      className: "cd-ask-row"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "cd-ask-no",
+      onClick: () => setDropAsk(false)
+    }, "Stay"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "cd-ask-yes",
+      onClick: () => {
+        setDropAsk(false);
+        myHeld.forEach(p => dropDeal(p.id, true));
+        logout();
+      }
+    }, "Drop them and sign out")))), searchOpen && stage !== 'signup-welcome' && !deskLocked && /*#__PURE__*/React.createElement(DeskSearch, {
       rows: rows,
       flags: flags,
       clients: clients,

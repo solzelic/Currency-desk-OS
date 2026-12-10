@@ -1,0 +1,135 @@
+import { test, expect, hasLedger, signInAtDesk } from "./fixtures";
+import type { Page } from "@playwright/test";
+
+/* New deal is a pop-up over the desk, and a deal that is left goes on
+   hold. Built to the tools bar in the design file. The form is the coded
+   New transaction; these tests are about the desk around it: where it
+   opens, what leaving it does, and that a held deal comes back as it
+   was. Posting from the pop-up is held to the ledger in
+   quote-truth.spec.ts, which has a real book. */
+
+/* With a real book the day is closed until a till is opened, and New
+   deal then leads to the Cash Drawer. quote-truth.spec.ts opens a till
+   and walks this same pop-up through hold, pick up and post there. */
+test.skip(hasLedger, "the desk around the form runs on the embedded desk; the ledger run is in quote-truth.spec.ts");
+
+async function toolsBar(page: Page) {
+  const tools = page.locator("[data-desk-tools]");
+  if ((await tools.getAttribute("data-desk-tools")) === "folded") await tools.getByRole("button", { name: "Open the tools bar" }).click();
+  return page.locator('[data-desk-tools="open"]');
+}
+
+async function clearTheDesk(page: Page): Promise<void> {
+  const skip = page.locator(".cdos-tour-skip");
+  if (await skip.isVisible({ timeout: 2_000 }).catch(() => false)) await skip.click();
+  for (let i = 0; i < 12; i++) {
+    const close = page.locator("#desktop .win.show .win-close").first();
+    if (!(await close.isVisible().catch(() => false))) break;
+    await close.click();
+    await page.waitForTimeout(250);
+  }
+  await expect(page.locator("#desktop .win.show")).toHaveCount(0);
+}
+
+test("New deal opens over the desk with no window behind it, the top bar stays live, and an empty deal just closes", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await clearTheDesk(page);
+  await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
+  const pop = page.locator('[data-deal-pop="open"]');
+  await expect(pop).toBeVisible();
+  /* The pop-up did not need the Ledger: the desk under it is still Home. */
+  await expect(page.locator("#desktop .win.show")).toHaveCount(0);
+  /* The desk dims below the top bar, and the tools bar steps aside. */
+  const box = (await pop.boundingBox())!;
+  const bar = (await page.locator("#menubar").boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+  await expect(page.locator("[data-desk-tools]")).toBeHidden();
+  /* The top bar still works with the pop-up open. */
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await expect(page.locator("[data-today-tray]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-today-tray]")).toHaveCount(0);
+
+  /* Nothing was started, so leaving closes it and nothing is on hold. */
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-deal-pop]")).toHaveCount(0);
+  await expect(page.locator("[data-desk-tools]")).toBeVisible();
+  await expect((await toolsBar(page)).getByRole("button", { name: /on hold$/ })).toHaveCount(0);
+});
+
+test("leaving a started deal puts it on hold, and Pick up brings it back as it was", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
+  const pop = page.locator('[data-deal-pop="open"]');
+  await expect(pop).toBeVisible();
+  await pop.locator(".cd-tx-customer input").fill("R. Mensah");
+  const money = pop.locator(".cd-money input").first();
+  await money.fill("2740");
+  await money.blur();
+
+  /* A click outside the form leaves it. The deal is not lost. */
+  await pop.click({ position: { x: 6, y: 6 } });
+  await expect(pop).toHaveCount(0);
+  await expect(page.locator('[data-deal-pop="held"]')).toHaveCount(1);
+  const tools = await toolsBar(page);
+  const held = tools.getByRole("button", { name: "1 deal on hold" });
+  await expect(held).toBeVisible();
+  await held.click();
+  const list = page.locator("[data-held-list]");
+  await expect(list.locator("[data-held-row]")).toHaveCount(1);
+  await expect(list).toContainText("R. Mensah");
+  await expect(list).toContainText("CAD 2,740 for USD");
+
+  /* A second deal can be started while the first waits. */
+  await page.keyboard.press("Escape");
+  await tools.getByRole("button", { name: "New deal", exact: true }).click();
+  await expect(pop).toBeVisible();
+  await expect(pop.locator(".cd-tx-customer input")).toHaveValue("");
+  await pop.locator(".cd-tx-cancel").click();
+  await expect(pop).toHaveCount(0);
+
+  await (await toolsBar(page)).getByRole("button", { name: "1 deal on hold" }).click();
+  await list.getByRole("button", { name: "Pick up" }).click();
+  await expect(pop).toBeVisible();
+  await expect(pop.locator(".cd-tx-customer input")).toHaveValue("R. Mensah");
+  await expect(pop.locator(".cd-money input").first()).toHaveValue(/2,?740/);
+  await expect(page.locator('[data-deal-pop="held"]')).toHaveCount(0);
+
+  /* Cancel in the form drops the deal for good. */
+  await pop.locator(".cd-tx-cancel").click();
+  await expect(page.locator("[data-deal-pop]")).toHaveCount(0);
+  await expect((await toolsBar(page)).getByRole("button", { name: /on hold$/ })).toHaveCount(0);
+});
+
+test("the folded bar counts held deals, a held deal can be dropped, and signing out says they will be dropped", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  for (const who of ["A. Boateng", "L. Wei"]) {
+    await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
+    const pop = page.locator('[data-deal-pop="open"]');
+    await pop.locator(".cd-tx-customer input").fill(who);
+    await page.keyboard.press("Escape");
+    await expect(pop).toHaveCount(0);
+  }
+  const tools = await toolsBar(page);
+  await expect(tools.getByRole("button", { name: "2 deals on hold" })).toBeVisible();
+  await tools.getByRole("button", { name: "Fold the tools bar" }).click();
+  await expect(page.locator("[data-held-count]")).toHaveText("2");
+
+  await (await toolsBar(page)).getByRole("button", { name: "2 deals on hold" }).click();
+  await page.getByRole("button", { name: "Drop the deal for A. Boateng" }).click();
+  await expect(page.locator("[data-held-row]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+
+  await page.locator(".mb-op-power").click();
+  await page.locator(".mb-menu").getByText("Sign out", { exact: true }).click();
+  const ask = page.locator("[data-held-ask]");
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText("One deal is on hold");
+  await ask.getByRole("button", { name: "Stay" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.locator('[data-deal-pop="held"]')).toHaveCount(1);
+  expect((await page.request.get("/api/auth/me")).status()).toBe(200);
+});

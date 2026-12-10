@@ -418,7 +418,7 @@
     return window.matchMedia('(max-width: 599px)').matches;
   }
 
-  function TxModal({ rows, clients, setClients, setRows, settings, me, log, onClose, onDone, prefillClient, rateVersion, cheques, setCheques, chequeSchedule, onOpenCheques, serverBacked, onServerPosted }) {
+  function TxModal({ rows, clients, setClients, setRows, settings, me, log, onClose, onDone, prefillClient, rateVersion, cheques, setCheques, chequeSchedule, onOpenCheques, serverBacked, onServerPosted, deskPop, parked, onHold }) {
     const home = deskHome();
     const live = useMemo(() => rows.filter(r => r.status !== 'void'), [rows]);
     const names = useMemo(() => { const s = new Set(Object.keys(clients)); live.forEach(r => r.customer && s.add(r.customer)); return Array.from(s).sort(); }, [clients, live]);
@@ -552,20 +552,29 @@
       || marginAck || String(marginReason || '').trim()
       || String(identityNumber || '').trim() || reportSuspicion || usdLargeNotes != null || String(usdSerials || '').trim()
     );
+    /* Opened as a pop-up over the desk (deskPop), leaving a started deal
+       does not lose it: the desk is told to put it on hold, and it keeps
+       this form, as it stands, out of sight until it is picked up. Nothing
+       is posted and no cash moves. An empty deal just closes. The Ledger's
+       own New transaction passes no onHold and closes as it always has. */
+    const holdNow = () => onHold({ customer: String(customer || query || '').trim(), type, amount: String(inAmt || '').trim(), from: inCcy, to: outCcy });
     const requestClose = () => {
       if (phoneSheet && dealDirty) { setDiscardAsk(true); return; }
+      if (onHold && dealDirty) { holdNow(); return; }
       onClose();
     };
     useEffect(() => {
       const h = (e) => {
+        if (parked) return;
         if (e.key !== 'Escape' || present || addFlow || quickChk || recordId) return;
         if (discardAsk) { setDiscardAsk(false); return; }
         if (phoneSheet && dealDirty) { setDiscardAsk(true); return; }
+        if (onHold && dealDirty) { holdNow(); return; }
         onClose();
       };
       document.addEventListener('keydown', h);
       return () => document.removeEventListener('keydown', h);
-    }, [onClose, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty]);
+    }, [onClose, onHold, parked, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty, customer, query, type, inAmt, inCcy, outCcy]);
     /* The soft keyboard shrinks the visual viewport and leaves the layout
        viewport tall, so a footer pinned to the layout bottom sits under
        the keys. The sheet tracks the visual viewport, and the footer sits
@@ -1157,7 +1166,7 @@
 
     /* ---------------- render ---------------- */
     return ReactDOM.createPortal((
-      <div className="cd-tx-overlay fixed inset-0 flex items-center justify-center p-4" style={{ background: 'var(--cd-scrim)', zIndex: (addFlow || quickChk || recordId) ? 8000 : 9200 }} onMouseDown={(addFlow || quickChk || recordId) ? undefined : requestClose}>
+      <div className={'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (deskPop ? ' desk-pop' : '')} data-deal-pop={deskPop ? (parked ? 'held' : 'open') : undefined} style={{ background: 'var(--cd-scrim)', zIndex: (addFlow || quickChk || recordId) ? 8000 : 9200, display: parked ? 'none' : undefined }} onMouseDown={(addFlow || quickChk || recordId) ? undefined : requestClose}>
         <div ref={sheetRef} onMouseDown={e => e.stopPropagation()} className="cd-tx w-full flex flex-col" style={{ maxWidth: 940, maxHeight: 'calc(100vh - 32px)', background: CD.paper, border: `1px solid ${CD.ink}`, borderRadius: 16, boxShadow: '0 24px 70px var(--cd-scrim)', overflow: 'hidden' }}>
           {/* header */}
           <div className="cd-tx-head flex-none flex items-center justify-between px-5 py-3.5" style={{ borderBottom: `1px solid ${CD.line}`, background: 'var(--cd-panel)' }}>
