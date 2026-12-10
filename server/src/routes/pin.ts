@@ -34,7 +34,7 @@ import { z } from "zod";
 import { schema } from "../db/index.js";
 import type { Db } from "../db/index.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
-import { resolveSession, SESSION_COOKIE } from "../auth/sessions.js";
+import { resolveSession, SESSION_COOKIE, setDeskLock } from "../auth/sessions.js";
 import { audit } from "../audit.js";
 import { canManage } from "./staff.js";
 
@@ -142,6 +142,18 @@ export function generatePin(): string {
 export const hashPin = (pin: string) => hashPassword(pin);
 
 export function registerPinRoutes(app: FastifyInstance, db: Db): void {
+  /* Lock desk (CD-319). Marks this session locked; the request gate then
+     refuses its work until the same person's right PIN. Locking twice is
+     one lock and one audit row. */
+  app.post("/api/desk/lock", async (req, reply) => {
+    const who = await resolveSession(db, req.cookies[SESSION_COOKIE]);
+    if (!who) return reply.code(401).send({ error: "unauthenticated" });
+    if (await setDeskLock(db, req.cookies[SESSION_COOKIE]!, true)) {
+      await audit(db, { tenantId: who.tenantId, legalEntityId: who.legalEntityId, branchId: who.branchId, actorId: who.id, action: "desk.lock" });
+    }
+    return { locked: true };
+  });
+
   app.post("/api/staff/pin/verify", async (req, reply) => {
     const who = await resolveSession(db, req.cookies[SESSION_COOKIE]);
     if (!who) return reply.code(401).send({ error: "unauthenticated" });
@@ -164,6 +176,12 @@ export function registerPinRoutes(app: FastifyInstance, db: Db): void {
     }
     if (await verifyPassword(parsed.data.pin, target.pinHash)) {
       clearPinAttempts(target.id);
+      /* The session's own person, back with their PIN: the desk is theirs
+         again. Someone else's right PIN (the switch keypad) does not unlock
+         this session; the switch ends it instead. */
+      if (target.id === who.id && await setDeskLock(db, req.cookies[SESSION_COOKIE]!, false)) {
+        await audit(db, { tenantId: who.tenantId, legalEntityId: who.legalEntityId, branchId: who.branchId, actorId: who.id, action: "desk.unlock" });
+      }
       // the gate opens either way; the desk uses this to ask them to pick
       // their own afterwards rather than interrupting a customer mid-deal
       return { ok: true, mustChange: target.pinMustChange };

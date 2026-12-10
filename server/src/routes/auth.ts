@@ -26,7 +26,7 @@ import type { Db } from "../db/index.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { isStagingRuntime, type StagingDoorHeaders } from "../auth/staging-runtime.js";
 import { stagingTestOwnerOnScreen } from "./staging-fresh-shop.js";
-import { replaceSession, resolveSession, resolveSessionState, revokeAllSessions, revokeSession, SessionReplacedError, sessionIsRevoked, SESSION_COOKIE } from "../auth/sessions.js";
+import { deskLockOf, replaceSession, resolveSession, resolveSessionState, revokeAllSessions, revokeSession, SessionReplacedError, sessionIsRevoked, SESSION_COOKIE } from "../auth/sessions.js";
 import { completeSignIn, deskUserPayload, sessionCookieOptions } from "../auth/complete-sign-in.js";
 import { clearStagingCookie, STAGING_COOKIE } from "./staging-signin.js";
 import { pinDeskName } from "../auth/desk-name.js";
@@ -658,6 +658,9 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db) {
     const who = resolved.state === "active" ? resolved.user : null;
     if (!who) return reply.code(401).send({ error: "unauthenticated" });
     return {
+      /* A locked session (CD-319) comes back locked after a reload, in any
+         tab: the desk shows the lock screen and not the desk. */
+      deskLocked: await deskLockOf(db, req.cookies[SESSION_COOKIE]),
       /* A label for the banner. It is not a permission. The cookie is
          set only by quick sign-in, and only a staging host may read it. */
       staging: req.cookies[STAGING_COOKIE] === "1" && isStagingRuntime(req.headers.host ?? ""),
