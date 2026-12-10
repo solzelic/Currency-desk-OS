@@ -5350,14 +5350,37 @@ if (typeof window !== "undefined") {
   /* ---- AUDIT TRAIL — searchable, day-grouped, append-only, with a 24h scrubber ---- */
   /* One server event as the row this screen draws. The day and time are
      the branch's, not the browser's, through the desk's own time helper. */
+  const AUDIT_PLAIN = {
+    'Auth staging enter': 'Signed in on staging',
+    'Idv didit result': 'ID check result',
+    'Pin staging reset': 'PIN reset on staging',
+    'Window screen change': 'Window screen changed',
+    'Idv link failed': 'ID check link was not sent'
+  };
+  function plainAudit(label) {
+    const text = String(label || '');
+    return AUDIT_PLAIN[text] || text;
+  }
   function auditRowFromServer(event, zone) {
     return {
       id: event.id,
       ts: window.CDOS.deskStamp(new Date(event.at), '24h', zone),
       user: event.actor,
-      action: event.label,
+      action: plainAudit(event.label),
       detail: event.detail || ''
     };
+  }
+  function deskPerson(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return String.fromCharCode(8212);
+    const local = raw.indexOf(':') >= 0 ? raw.slice(raw.lastIndexOf(':') + 1) : raw;
+    const parts = local.split('.');
+    if (parts.length >= 2 && parts.every(part => /^[a-z0-9]+$/i.test(part))) {
+      const rest = parts.slice(1).map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+      if (parts[0].length === 1) return parts[0].toUpperCase() + '. ' + rest;
+      return parts[0].charAt(0).toUpperCase() + parts[0].slice(1) + ' ' + rest;
+    }
+    return local;
   }
   function Audit({
     audit,
@@ -5536,7 +5559,7 @@ if (typeof window !== "undefined") {
         background: CD.paper
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "flex-none flex flex-col",
+      className: "audit-scrub flex-none flex flex-col",
       style: {
         width: 30,
         borderRight: `1px solid ${CD.line}`,
@@ -5606,7 +5629,7 @@ if (typeof window !== "undefined") {
     })())), /*#__PURE__*/React.createElement("div", {
       className: "flex-1 flex flex-col min-w-0"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "flex-none px-4 py-3 flex items-center gap-2",
+      className: "audit-filters flex-none px-4 py-3 flex items-center gap-2",
       style: {
         background: CD.panel,
         borderBottom: `1px solid ${CD.line}`
@@ -5876,7 +5899,7 @@ if (typeof window !== "undefined") {
     try {
       _s = JSON.parse(localStorage.getItem('cdos_calc_v1')) || {};
     } catch (e) {}
-    const [mode, setMode] = useState(_s.mode || 'calc');
+    const [mode, setMode] = useState('calc');
     const [disp, setDisp] = useState(_s.disp || '0');
     const [acc, setAcc] = useState(_s.acc != null ? _s.acc : null);
     const [op, setOp] = useState(_s.op || null);
@@ -6541,7 +6564,7 @@ if (typeof window !== "undefined") {
       className: "fixed inset-0 flex items-center justify-center p-4",
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: 9000
+        zIndex: 11000
       },
       onClick: onClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -6602,7 +6625,7 @@ if (typeof window !== "undefined") {
       v: row.type
     }), /*#__PURE__*/React.createElement(Line, {
       k: "Teller",
-      v: row.teller
+      v: deskPerson(row.teller)
     }), /*#__PURE__*/React.createElement("div", {
       className: "my-3",
       style: {
@@ -6695,7 +6718,8 @@ if (typeof window !== "undefined") {
     Calc,
     ReceiptModal,
     deskTime,
-    Tag
+    Tag,
+    deskPerson
   });
 })();
 
@@ -15140,9 +15164,12 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         limit
       };
     }, [rows, clients, settings, range, book.position, deskFacts]);
-    const hour = parseInt(window.CDOS.deskTime(Date.now(), '24h', window.CDOS.branchZone && window.CDOS.branchZone() || 'America/Toronto'), 10);
+    const zone = window.CDOS.branchZone && window.CDOS.branchZone() || 'America/Toronto';
+    const hour = parseInt(window.CDOS.deskTime(Date.now(), '24h', zone), 10);
     const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    const firstName = (me && me.name ? me.name.split(/[ .]/).filter(Boolean).pop() : '') || 'there';
+    const nameParts = String(me && me.name || '').trim().split(/\s+/).filter(Boolean);
+    const given = nameParts.find(part => part.replace(/\.$/, '').length > 1) || nameParts[0] || 'there';
+    const firstName = given.replace(/\.$/, '');
     const maxTeller = Math.max(1, ...D.tellers.map(t => t[1]));
     const maxCorr = Math.max(1, ...D.corridors.map(c => c.vol));
     const headLabel = HEAD[range] || 'Period';
@@ -19437,11 +19464,11 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       style: {
         color: CD.ink
       }
-    }, /*#__PURE__*/React.createElement("b", null, h.from), " ", /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement("b", null, window.CDOS.deskPerson ? window.CDOS.deskPerson(h.from) : h.from), " ", /*#__PURE__*/React.createElement("span", {
       style: {
         color: CD.faint
       }
-    }, "\u2192"), " ", /*#__PURE__*/React.createElement("b", null, h.to), h.tillName ? /*#__PURE__*/React.createElement("span", {
+    }, "\u2192"), " ", /*#__PURE__*/React.createElement("b", null, window.CDOS.deskPerson ? window.CDOS.deskPerson(h.to) : h.to), h.tillName ? /*#__PURE__*/React.createElement("span", {
       className: "text-[11px]",
       style: {
         color: CD.faint
@@ -19814,7 +19841,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     data,
     h = 70
   }) {
-    if (!data || data.length < 2) return /*#__PURE__*/React.createElement("div", {
+    if (!data || data.length === 0) return /*#__PURE__*/React.createElement("div", {
       style: {
         height: h,
         display: 'grid',
@@ -19822,7 +19849,16 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         color: CD.faint,
         fontSize: 11
       }
-    }, "No history");
+    }, "No counts in the last 90 days");
+    if (data.length < 2) return /*#__PURE__*/React.createElement("div", {
+      style: {
+        height: h,
+        display: 'grid',
+        placeItems: 'center',
+        color: CD.faint,
+        fontSize: 11
+      }
+    }, "One count on file");
     const w = 600,
       max = Math.max(...data),
       min = Math.min(...data),
@@ -27768,7 +27804,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       tone: CD.flag,
       soft: CD.flagSoft,
       icon: "id",
-      title: "KYC / ID gap",
+      title: "ID to fix",
       sub: `Identification issue: ${kycReason}${/[.!?]$/.test(String(kycReason)) ? '' : '.'}`,
       actionLabel: canEdit ? 'Fix ID' : null,
       onAction: onFixId
@@ -28507,6 +28543,13 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
         window.removeEventListener("cdos-id-reread", onReread);
       };
     }, [rec && rec.clientId]);
+    useEffect(() => {
+      const onKey = e => {
+        if (e.key === 'Escape') onClose();
+      };
+      document.addEventListener('keydown', onKey);
+      return () => document.removeEventListener('keydown', onKey);
+    }, [onClose]);
     const shown = readError ? {
       ...rec,
       idCheckError: readError
@@ -28523,10 +28566,10 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     const reportable = mine.filter(r => (flags[r.id] || {}).single).length;
     const addr = fullAddr(rec);
     return /*#__PURE__*/React.createElement("div", {
-      className: "fixed inset-0 flex items-center justify-center p-3 md:p-6",
+      className: "client-file-overlay fixed inset-0 flex items-center justify-center p-3 md:p-6",
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: 8000
+        zIndex: 11000
       },
       onClick: onClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -28695,11 +28738,13 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       s: 14,
       c: "var(--cd-on-ink)"
     }), " Export report"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
       onClick: onClose,
-      className: "grid place-items-center",
+      "aria-label": "Close",
+      className: "client-file-x grid place-items-center",
       style: {
-        width: 34,
-        height: 34,
+        width: 44,
+        height: 44,
         borderRadius: 8,
         color: CD.mute
       }
@@ -29447,6 +29492,11 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
         attention: att
       };
     }, [list, settings]);
+
+    /* The standing read lands a moment after the names. Until it
+       does, Verified and Needs attention would count everyone as
+       unchecked. Show that the read is still going. */
+    const standingsLoading = list.some(c => c.rec && c.rec.clientId && !c.rec.idStanding && !c.rec.idCheckError);
     const shown = useMemo(() => list.filter(c => {
       const r = c.rec;
       if (filter === 'individual' && (r.kind || 'individual') !== 'individual') return false;
@@ -29596,23 +29646,26 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       style: {
         borderBottom: `1px solid ${CD.lineSoft}`
       }
-    }, FILTERS.map(([id, label, n]) => /*#__PURE__*/React.createElement("button", {
-      key: id,
-      "data-testid": `client-filter-${id}`,
-      onClick: () => setFilter(id),
-      className: "text-[12px] px-2.5 py-1.5 font-medium flex items-center gap-1.5",
-      style: {
-        borderRadius: 999,
-        background: filter === id ? CD.ink : 'transparent',
-        color: filter === id ? 'var(--cd-on-ink)' : CD.mute,
-        border: `1px solid ${filter === id ? CD.ink : CD.line}`
-      }
-    }, label, /*#__PURE__*/React.createElement("span", {
-      style: {
-        opacity: 0.7,
-        fontVariantNumeric: 'tabular-nums'
-      }
-    }, n))), /*#__PURE__*/React.createElement("span", {
+    }, FILTERS.map(([id, label, n]) => {
+      const pending = standingsLoading && (id === 'verified' || id === 'attention');
+      return /*#__PURE__*/React.createElement("button", {
+        key: id,
+        "data-testid": `client-filter-${id}`,
+        onClick: () => setFilter(id),
+        className: "text-[12px] px-2.5 py-1.5 font-medium flex items-center gap-1.5",
+        style: {
+          borderRadius: 999,
+          background: filter === id ? CD.ink : 'transparent',
+          color: filter === id ? 'var(--cd-on-ink)' : CD.mute,
+          border: `1px solid ${filter === id ? CD.ink : CD.line}`
+        }
+      }, label, /*#__PURE__*/React.createElement("span", {
+        style: {
+          opacity: 0.7,
+          fontVariantNumeric: 'tabular-nums'
+        }
+      }, pending ? '…' : n));
+    }), /*#__PURE__*/React.createElement("span", {
       className: "ml-auto text-[11.5px]",
       style: {
         color: CD.faint
@@ -29636,12 +29689,13 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     }, "No contacts match"), /*#__PURE__*/React.createElement("div", {
       className: "text-[12px] mt-1"
     }, q ? 'Try a different search.' : 'Add your first contact or post a transaction.')) : /*#__PURE__*/React.createElement("div", {
-      className: "grid gap-3",
+      className: "client-grid grid gap-3",
       style: {
         gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))'
       }
     }, shown.map(c => {
       const [st, col, bg] = kycStatus(c.rec, settings, c.name);
+      const badgeText = st === 'Checking ID' && standingsLoading ? 'Loading' : st;
       const corp = c.rec.kind === 'corporate';
       const verified = isVerified(st);
       const risk = normalizeRisk ? normalizeRisk(c.rec.risk) : c.rec.risk || 'Normal';
@@ -29727,11 +29781,11 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
           color: CD.mute
         }
       }, (c.rec.docs || []).length, " ", (c.rec.docs || []).length === 1 ? 'file' : 'files', " on file")), /*#__PURE__*/React.createElement(Pill, {
-        text: st,
+        text: badgeText,
         c: col,
         bg: bg
       })), /*#__PURE__*/React.createElement("div", {
-        className: "grid",
+        className: "client-stats grid",
         style: {
           borderTop: `1px solid ${CD.lineSoft}`,
           gridTemplateColumns: 'auto minmax(7.6rem, 1.7fr) minmax(0, 1fr)'
@@ -29750,7 +29804,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
           fontFamily: 'Space Mono, monospace'
         }
       }, l), /*#__PURE__*/React.createElement("div", {
-        className: "text-[12.5px] font-bold",
+        className: "client-stat-val text-[12.5px] font-bold",
         style: {
           color: CD.ink,
           fontFamily: 'Space Mono, monospace',
@@ -30015,7 +30069,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
       className: "cd-tx-record fixed inset-0 flex items-center justify-center p-4",
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: 9400
+        zIndex: 12000
       },
       onMouseDown: onClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -30647,7 +30701,8 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     useState,
     useMemo,
     useRef,
-    useEffect
+    useEffect,
+    useSyncExternalStore
   } = React;
   const {
     CD,
@@ -32918,7 +32973,7 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     }
     rows.push(/*#__PURE__*/React.createElement(DRow, {
       k: "Booked by",
-      v: `${row.teller || row.createdBy || '—'}`
+      v: window.CDOS.deskPerson ? window.CDOS.deskPerson(row.teller || row.createdBy) : row.teller || row.createdBy || '—'
     }));
     return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
       className: "text-[11px] uppercase tracking-widest mb-1",
@@ -33713,7 +33768,7 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
       style: {
         color: CD.mute
       }
-    }, when.day, " ", when.time, " \xB7 ", row.teller)), /*#__PURE__*/React.createElement("div", {
+    }, when.day, " ", when.time, " \xB7 ", window.CDOS.deskPerson ? window.CDOS.deskPerson(row.teller) : row.teller)), /*#__PURE__*/React.createElement("div", {
       className: "tx-detail-actions ml-auto flex items-center gap-1.5 flex-none"
     }, /*#__PURE__*/React.createElement("button", {
       onClick: () => onReceipt(row),
@@ -35046,6 +35101,13 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     onNewDeal
   }) {
     const can = k => me.role === 'Owner' ? true : !!perms.Teller[k];
+    /* One list in the document. A hidden copy of the same date made
+       getByText land on the invisible one. */
+    const phoneList = useSyncExternalStore(onChange => {
+      const query = window.matchMedia('(max-width: 430px)');
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    }, () => window.matchMedia('(max-width: 430px)').matches, () => false);
     /* The desk's own trading day and its own reporting line, both from the
        server. `deskFacts` changes when either arrives, which is what makes
        the flags below re-derive against the real threshold rather than
@@ -35057,6 +35119,9 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     const [view, setView] = useState('open'); // open (posted) | RPT | STR | ID | void | all
     const [section, setSection] = useState('records'); // records | compliance
     const [modal, setModal] = useState(false);
+    const [ledgerReady, setLedgerReady] = useState(!serverBacked);
+    const [pendingNew, setPendingNew] = useState(false);
+    const [postedNote, setPostedNote] = useState('');
     const [detailId, setDetailId] = useState(null);
     const [breakdown, setBreakdown] = useState(null); // 'volume' | 'fees' | null
     /* The server omits spreadCad when this role cannot read earnings.
@@ -35094,17 +35159,28 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
       }
     };
     useEffect(() => {
-      if (!serverBacked || !window.CDOS.Backend) return;
+      if (!serverBacked || !window.CDOS.Backend) {
+        setLedgerReady(true);
+        return;
+      }
       let active = true;
+      setLedgerReady(false);
       window.CDOS.Backend.loadLedger().then(serverRows => {
         if (active) setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
       }).catch(error => {
         if (active) log && log('Ledger sync failed', error.message || 'Server ledger unavailable');
+      }).finally(() => {
+        if (active) setLedgerReady(true);
       });
       return () => {
         active = false;
       };
     }, [serverBacked]);
+    useEffect(() => {
+      if (!postedNote) return;
+      const timer = setTimeout(() => setPostedNote(''), 4000);
+      return () => clearTimeout(timer);
+    }, [postedNote]);
     const searchWrap = useRef(null);
     useEffect(() => {
       if (!helpOpen) return;
@@ -35202,22 +35278,41 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     }, [focusSignal]);
 
     // day-closed guard: block opening the New-Transaction modal
-    /* On a desktop the desk owns New transaction: it opens the same form as
+    /* The book is still arriving. A tap now is kept and opened when the
+       list is ready, and the button says so instead of looking idle.
+       On a desktop the desk owns New transaction: it opens the same form as
        a pop-up over the desk and keeps a started deal on hold if it is
-       left. A phone, a Ledger mounted without the desk, and a desk without
-       the guided form (this file's own sheet is the fallback) open the
-       form here as before. */
+       left. A phone opens the form here. */
+    const bookPending = serverBacked && !ledgerReady;
+    const openDeskDeal = () => onNewDeal && window.CDOS && window.CDOS.TxModal && window.innerWidth > 430;
     const openNew = () => {
+      if (bookPending) {
+        setPendingNew(true);
+        return;
+      }
       if (dayClosed) {
         onOpenDayClose && onOpenDayClose();
         return;
       }
-      if (onNewDeal && window.CDOS && window.CDOS.TxModal && window.innerWidth > 430) {
+      if (openDeskDeal()) {
         onNewDeal(client || '');
         return;
       }
       setModal(true);
     };
+    useEffect(() => {
+      if (!pendingNew || bookPending) return;
+      setPendingNew(false);
+      if (dayClosed) {
+        onOpenDayClose && onOpenDayClose();
+        return;
+      }
+      if (openDeskDeal()) {
+        onNewDeal(client || '');
+        return;
+      }
+      setModal(true);
+    }, [pendingNew, bookPending, dayClosed]);
     const flags = useMemo(() => computeFlags(rows, clients, settings), [rows, clients, settings, deskFacts]);
     const detail = detailId != null ? rows.find(r => r.id === detailId) : null;
     // surface a Back control in the window title bar (next to the traffic
@@ -35659,12 +35754,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     })))), /*#__PURE__*/React.createElement(StatCard, {
       label: "Pay-in volume",
       value: stats.n ? fmtHome(stats.vol) : '—',
-      sub: !stats.n ? 'nothing posted in this range' : stats.unvalued ? `${stats.unvalued} deal${stats.unvalued === 1 ? '' : 's'} this book cannot value · view breakdown ›` : 'view breakdown ›',
+      sub: !stats.n ? range === 'all' ? 'Nothing posted yet. All time is every day on this desk.' : 'nothing posted in this range' : stats.unvalued ? `${stats.unvalued} deal${stats.unvalued === 1 ? '' : 's'} this book cannot value · view breakdown ›` : 'view breakdown ›',
       onClick: () => stats.n && setBreakdown('volume')
     }), /*#__PURE__*/React.createElement(StatCard, {
       label: "Fees collected",
       value: stats.n ? fmtHome(stats.fees) : '—',
-      sub: earningsHidden ? stats.n ? null : 'nothing posted in this range' : stats.n ? 'view earnings ›' : 'nothing posted in this range',
+      sub: earningsHidden ? stats.n ? null : range === 'all' ? 'Nothing posted yet. All time is every day on this desk.' : 'nothing posted in this range' : stats.n ? 'view earnings ›' : range === 'all' ? 'Nothing posted yet. All time is every day on this desk.' : 'nothing posted in this range',
       onClick: earningsHidden ? undefined : () => stats.n && setBreakdown('fees')
     }), /*#__PURE__*/React.createElement(StatCard, {
       label: "Reportable deals",
@@ -35805,30 +35900,35 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       key: t
     }, t))), /*#__PURE__*/React.createElement("button", {
       onClick: openNew,
-      disabled: dayClosed,
-      title: dayClosed ? 'Day is closed — reopen to post' : 'New transaction',
+      disabled: dayClosed && !bookPending,
+      "aria-busy": bookPending || undefined,
+      "data-testid": "new-transaction",
+      title: dayClosed && !bookPending ? 'Day is closed — reopen to post' : bookPending ? 'The ledger is still loading' : 'New transaction',
       className: "flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
       style: {
-        background: dayClosed ? CD.mute : CD.ink,
+        background: dayClosed && !bookPending ? CD.mute : CD.ink,
         borderRadius: 8,
-        cursor: dayClosed ? 'not-allowed' : 'pointer',
-        opacity: dayClosed ? 0.7 : 1,
+        cursor: dayClosed && !bookPending ? 'not-allowed' : 'pointer',
+        opacity: dayClosed && !bookPending ? 0.7 : 1,
         transition: 'background .16s ease, transform .07s ease'
       },
       onMouseEnter: e => {
-        if (!dayClosed) e.currentTarget.style.background = CD.green;
+        if (!(dayClosed && !bookPending)) e.currentTarget.style.background = CD.green;
       },
       onMouseLeave: e => {
-        if (!dayClosed) e.currentTarget.style.background = CD.ink;
+        if (!(dayClosed && !bookPending)) e.currentTarget.style.background = CD.ink;
       },
       onMouseDown: e => {
-        if (!dayClosed) e.currentTarget.style.transform = 'scale(0.97)';
+        if (!(dayClosed && !bookPending)) e.currentTarget.style.transform = 'scale(0.97)';
       },
       onMouseUp: e => e.currentTarget.style.transform = 'scale(1)'
-    }, /*#__PURE__*/React.createElement(Ic, {
+    }, bookPending ? /*#__PURE__*/React.createElement("span", {
+      className: "cd-ledger-spin",
+      "aria-hidden": "true"
+    }) : /*#__PURE__*/React.createElement(Ic, {
       n: "plus",
       s: 15
-    }), " New transaction"), can('canExport') && /*#__PURE__*/React.createElement("button", {
+    }), " ", bookPending ? pendingNew ? 'Opening…' : 'Loading…' : 'New transaction'), can('canExport') && /*#__PURE__*/React.createElement("button", {
       onClick: genReport,
       title: "Generate a printable report from the current search & filters",
       className: "flex items-center gap-1.5 pl-2.5 pr-3.5 py-2 text-sm font-semibold text-white",
@@ -35978,9 +36078,34 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         color: CD.faint
       }
     }, "fees")))), /*#__PURE__*/React.createElement("div", {
-      className: "px-4 pb-6"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "overflow-hidden",
+      className: "ledger-book px-4 pb-6"
+    }, phoneList && /*#__PURE__*/React.createElement("div", {
+      className: "ledger-cards"
+    }, filtered.map(x => {
+      const isVoid = x.status === 'void';
+      const when = whenOf(x, settings);
+      return /*#__PURE__*/React.createElement("button", {
+        key: x.id,
+        type: "button",
+        className: "ledger-card",
+        onClick: () => setDetailId(x.id)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-ref"
+      }, x.ref), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-when"
+      }, when.day, " ", when.time), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-who"
+      }, x.customer || fmtHome(null)), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-type"
+      }, x.type, isVoid ? ' · Void' : ''), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-amt"
+      }, num(x.inAmt), " ", x.inCcy), /*#__PURE__*/React.createElement("span", {
+        className: "ledger-card-out"
+      }, x.outAmt === '' ? fmtHome(null) : num(x.outAmt) + ' ' + x.outCcy));
+    }), filtered.length === 0 && /*#__PURE__*/React.createElement("div", {
+      className: "ledger-card-empty"
+    }, "No records match")), !phoneList && /*#__PURE__*/React.createElement("div", {
+      className: "ledger-table overflow-hidden",
       style: {
         border: `1px solid ${CD.line}`,
         borderRadius: 10
@@ -36191,7 +36316,13 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "shield",
       s: 12
-    }), " Records are permanent. A posted transaction can't be edited or deleted, only voided with a reason. Every action is written to the audit trail.")))), modal && /*#__PURE__*/React.createElement(Portal, null, React.createElement(window.CDOS && window.CDOS.TxModal || TxModal, {
+    }), " Records are permanent. A posted transaction can't be edited or deleted, only voided with a reason. Every action is written to the audit trail.")))), postedNote && /*#__PURE__*/React.createElement("div", {
+      role: "status",
+      "data-testid": "deal-posted",
+      className: "cd-posted-note"
+    }, "Posted \xB7 ", /*#__PURE__*/React.createElement("span", {
+      className: "cd-posted-ref"
+    }, postedNote)), modal && /*#__PURE__*/React.createElement(Portal, null, React.createElement(window.CDOS && window.CDOS.TxModal || TxModal, {
       rows,
       clients,
       setClients,
@@ -36208,10 +36339,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       serverBacked,
       onServerPosted: refreshServerLedger,
       onClose: () => setModal(false),
-      onDone: id => {
+      onDone: (id, ref) => {
         setModal(false);
         setView('open');
         setDetailId(id);
+        if (ref) setPostedNote(String(ref));
       }
     })), detail && /*#__PURE__*/React.createElement(TxDetail, {
       key: detail.id,
@@ -36393,6 +36525,49 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     Tagged
   });
 })();
+
+/* ---- os-src/board-rate-face.js ---- */
+/* The face shown in the board-rate field. Four decimal places is
+   enough for a normal rate such as 0.7208. A smaller rate, such as
+   IDR at 0.0000857, needs more places so four significant figures
+   survive (0.00008570). What posts is still the full rate. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module && module.exports) module.exports = api;
+  if (root) {
+    var cdos = root.CDOS || (root.CDOS = {});
+    cdos.boardRateFace = api.boardRateFace;
+    cdos.quoteDirectionLine = api.quoteDirectionLine;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  function boardRateFace(text) {
+    var raw = String(text == null ? "" : text).trim();
+    if (!raw || raw === "Rate unavailable") return raw;
+    var n = Number(raw);
+    if (!isFinite(n)) return raw;
+    if (n === 0) return (0).toFixed(4);
+    var exp = Math.floor(Math.log10(Math.abs(n)));
+    var decimals = Math.max(4, 3 - exp);
+    return n.toFixed(decimals);
+  }
+  /* The line under the amounts. The board's rate is home currency per one
+     unit of the foreign currency, so the line says that: 1 IDR = 0.00008570
+     CAD, 1 USD = 1.3848 CAD. A cross, with no home side, stays in the
+     deal's own direction. The face is display only. */
+  function quoteDirectionLine(from, to, inputAmount, outputAmount, home) {
+    var inn = Number(inputAmount);
+    var out = Number(outputAmount);
+    if (!(inn > 0) || !(out > 0) || !isFinite(inn) || !isFinite(out)) return "";
+    var base = String(from || "").toUpperCase();
+    var quote = String(to || "").toUpperCase();
+    var homeC = String(home || "CAD").toUpperCase();
+    if (base === homeC && quote !== homeC) return "1 " + quote + " = " + boardRateFace(String(inn / out)) + " " + homeC;
+    if (quote === homeC && base !== homeC) return "1 " + base + " = " + boardRateFace(String(out / inn)) + " " + homeC;
+    return "1 " + base + " = " + boardRateFace(String(out / inn)) + " " + quote;
+  }
+  return { boardRateFace: boardRateFace, quoteDirectionLine: quoteDirectionLine };
+});
+
 
 /* ---- os-src/cdos-txmodal.jsx ---- */
 /* ============================================================
@@ -36756,6 +36931,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       if (!open && btnRef.current) setRect(btnRef.current.getBoundingClientRect());
       setOpen(o => !o);
     };
+    const menuTop = (() => {
+      if (!rect) return 0;
+      const below = window.innerHeight - rect.bottom;
+      if (below < 220) return Math.max(8, rect.top - 8 - 240);
+      return rect.bottom + 4;
+    })();
     return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
       ref: btnRef,
       type: "button",
@@ -36772,12 +36953,13 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       s: 12,
       c: CD.mute
     })), open && rect && ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+      className: "cd-ccy-menu",
       style: {
         position: 'fixed',
-        left: rect.left,
-        top: rect.bottom + 4,
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 232)),
+        top: menuTop,
         width: 224,
-        maxHeight: 288,
+        maxHeight: 240,
         overflowY: 'auto',
         background: 'var(--cd-panel)',
         border: `1px solid ${CD.line}`,
@@ -37764,6 +37946,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     });
     const openBorder = (k, filled) => (!phoneSheet || touched[k]) && !filled ? CD.flag : CD.line;
     const rateShown = (from, to, amount, payout) => dealRateLine(from, to, amount, payout);
+    /* The field shows the rate once, at four significant figures.
+       The number that posts is still the full server or held rate. */
     const selectedChip = useRef(null);
     useEffect(() => {
       if (!phoneSheet || !selectedChip.current) return;
@@ -38060,6 +38244,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     const shownOut = isExchange ? liveQuote && liveQuote.outputAmount != null ? liveQuote.outputAmount : null : out.amt;
     const dealSide = isExchange ? liveQuote && liveQuote.buyOrSellSide === 'we_buy' ? 'buy' : liveQuote && liveQuote.buyOrSellSide === 'we_sell' ? 'sell' : inCcy === home ? 'sell' : outCcy === home ? 'buy' : 'cross' : pricing.side;
     const serverRateText = liveQuote && liveQuote.customerRate != null ? String(liveQuote.customerRate) : '';
+    const publishedRate = heldRateText || serverRateText;
+    const boardFace = text => {
+      const fn = window.CDOS && window.CDOS.boardRateFace;
+      return text && typeof fn === 'function' ? fn(text) : text || '';
+    };
     const liveFace = typedRate ? {
       text: typedRate,
       rounded: false
@@ -38067,7 +38256,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       text: '',
       rounded: false
     };
-    const exchangeRateLine = liveFace.text ? '1 ' + inCcy + ' = ' + liveFace.text + ' ' + outCcy : heldRateText ? '1 ' + inCcy + ' = ' + heldRateText + ' ' + outCcy : '';
+    const quoteLine = (from, to, paid, received) => window.CDOS.quoteDirectionLine ? window.CDOS.quoteDirectionLine(from, to, paid, received, deskHome()) : '';
+    const exchangeRateLine = liveQuote && liveQuote.outputAmount != null ? quoteLine(inCcy, outCcy, liveQuote.inputAmount, liveQuote.outputAmount) : shownOut ? quoteLine(inCcy, outCcy, inAmt, shownOut) : '';
     const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText);
 
     // Home value of the cash the customer hands over (threshold basis).
@@ -38531,7 +38721,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
             log && log('Ledger refresh failed', refreshError.message || 'The posted transaction will refresh on the next ledger open');
           }
         }
-        onDone && onDone(row.id);
+        onDone && onDone(row.id, posted.transactionRef || row.ref);
       } catch (error) {
         if (error.code === 'QUOTE_EXPIRED' || error.code === 'QUOTE_NOT_ACTIVE') setServerQuote(null);
         if (error.code === 'NEEDS_REVIEW') setServerHeld(true);else setServerError(error.message || 'The transaction was not posted.');
@@ -38886,7 +39076,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
           log && log('Ledger refresh failed', refreshError.message || 'The drawer will refresh on the next ledger open');
         }
       }
-      onDone && onDone(tx.id);
+      onDone && onDone(tx.id, ref);
     };
 
     // present-quote payload (exchange + send)
@@ -38907,10 +39097,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       tag: serverQuote.buyOrSellSide === 'we_buy' ? `We buy ${serverQuote.from}` : serverQuote.buyOrSellSide === 'we_sell' ? `We sell ${serverQuote.to}` : `${serverQuote.from} → ${serverQuote.to}`,
       giveLbl: 'You give',
       give: `${unitText(serverQuote.inputAmount, serverQuote.from)} ${serverQuote.from}`,
-      rateLine: `1 ${serverQuote.from} = ${(window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : {
-        text: serverQuote.customerRate,
-        rounded: false
-      }).text} ${serverQuote.to}`,
+      rateLine: window.CDOS.quoteDirectionLine ? window.CDOS.quoteDirectionLine(serverQuote.from, serverQuote.to, serverQuote.inputAmount, serverQuote.outputAmount, home) : '',
       rateNote: (window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : {
         rounded: false
       }).rounded ? RATE_NOTE : '',
@@ -38925,11 +39112,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
        and with nothing drawn there is never a second form on the page. */
     if (parked) return null;
     return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-      className: 'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (deskPop ? ' desk-pop' : ''),
+      className: 'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (present && presentQ ? ' is-quoting' : '') + (recordId ? ' is-recording' : '') + (deskPop ? ' desk-pop' : ''),
       "data-deal-pop": deskPop ? 'open' : undefined,
       style: {
         background: 'var(--cd-scrim)',
-        zIndex: addFlow || quickChk || recordId ? 8000 : 9200
+        zIndex: addFlow || quickChk || recordId ? 10100 : 11000
       },
       onMouseDown: addFlow || quickChk || recordId ? undefined : requestClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -38948,6 +39135,9 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     }, /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-head flex-none flex items-center justify-between px-5 py-3.5",
       style: {
+        position: 'sticky',
+        top: 0,
+        zIndex: 6,
         borderBottom: `1px solid ${CD.line}`,
         background: 'var(--cd-panel)'
       }
@@ -39046,7 +39236,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       className: missField === 'cust' ? 'cd-tx-missing' : undefined
     }, /*#__PURE__*/React.createElement(CustomerPicker, {
       label: custLabel,
-      hint: idRequired ? 'ID required' : 'optional',
+      hint: idRequired ? 'ID required' : 'Name required',
       value: customer,
       query: query,
       setQuery: v => {
@@ -39232,23 +39422,21 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     }, /*#__PURE__*/React.createElement(Lbl, {
       hint: override ? 'hand-priced' : lockLive ? 'held' : 'as published · tap to edit'
     }, "Board rate"), /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center",
+      className: "flex items-center w-full",
       style: {
         ...inSty,
         borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line
       }
     }, /*#__PURE__*/React.createElement("input", {
-      value: override ? manualRate : heldRateText || serverRateText || 'Rate unavailable',
-      onFocus: () => {
-        if (!override && !lockLive) {
-          setManualRate(serverRateText);
-          setOverride(true);
-        }
-      },
+      value: override ? manualRate : publishedRate ? boardFace(publishedRate) : 'Rate unavailable',
       onChange: e => {
+        const next = e.target.value;
+        const published = heldRateText || serverRateText;
+        const face = published ? boardFace(published) : '';
+        if (!override && (next === published || next === face)) return;
         setLock(null);
         setOverride(true);
-        setManualRate(e.target.value);
+        setManualRate(next);
       },
       inputMode: "decimal",
       title: "Type to hand-price this deal",
@@ -42640,7 +42828,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }
     }, "Track every remittance from created to paid out.")), /*#__PURE__*/React.createElement("button", {
       onClick: onNew,
-      className: "flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
+      className: "xfer-pipeline-new flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
       style: {
         background: CD.ink,
         borderRadius: 9
@@ -42650,7 +42838,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       s: 15,
       c: "var(--cd-on-ink)"
     }), " New transfer")), reportableOpen > 0 && /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center gap-2 px-3 py-2 mb-3",
+      className: "xfer-banner flex items-center gap-2 px-3 py-2 mb-3",
       style: {
         background: CD.flagSoft,
         color: CD.flag,
@@ -43815,7 +44003,7 @@ ${ben ? `<div class="r"><span class="k">Beneficiary</span><span>${esc(ben.name)}
         background: CD.panel
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center justify-between"
+      className: "app-phone-head flex items-center justify-between"
     }, /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5"
     }, /*#__PURE__*/React.createElement("span", {
@@ -45546,7 +45734,7 @@ var CDOS_CHEQUE_FEE = (function () {
       }
     }, "Cash you've fronted, tracked until it clears \u2014 or bounces.")), /*#__PURE__*/React.createElement("button", {
       onClick: onNew,
-      className: "flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
+      className: "chq-extra flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white",
       style: {
         background: CD.ink,
         borderRadius: 9
@@ -51132,7 +51320,9 @@ ${(filing.map || []).map(blockHTML).join('')}
         fontFamily: 'Space Mono',
         marginLeft: 2
       }
-    }, badge))))), /*#__PURE__*/React.createElement("div", {
+    }, badge)))), /*#__PURE__*/React.createElement("p", {
+      className: "phone-swipe-hint"
+    }, "Swipe for more tabs")), /*#__PURE__*/React.createElement("div", {
       className: "flex-1 overflow-auto"
     }, tab === 'screening' && /*#__PURE__*/React.createElement(Screening, {
       clients: clients,
@@ -52860,7 +53050,8 @@ ${(filing.map || []).map(blockHTML).join('')}
   }) {
     const idvShop = window.CDOS.useIdvShop();
     const lead = window.CDOS.idvLead(idvShop);
-    const [step, setStep] = useState('id');
+    const checksOff = /checks are off/i.test(String(lead || '')) || !!(idvShop && (idvShop.ready === 'off' || idvShop.checksEnabled === false));
+    const [step, setStep] = useState(checksOff ? 'details' : 'id');
     const [photo, setPhoto] = useState(null);
     const [name, setName] = useState(initialName || '');
     const [kind, setKind] = useState('individual');
@@ -52996,6 +53187,7 @@ ${(filing.map || []).map(blockHTML).join('')}
       writeContact(nm);
       const shared = window.CDOS.ClientRecords;
       if (!shared || !shared.serverBacked()) {
+        pingSaved();
         if (onDone) onDone(nm);
         onClose();
         return;
@@ -53012,6 +53204,7 @@ ${(filing.map || []).map(blockHTML).join('')}
           wait: false
         });
         const clientId = created && created.clientId;
+        pingSaved();
         if (onDone) onDone(nm);
         onClose();
         if (andCheck && clientId) openIdCheck(clientId);
@@ -53021,12 +53214,13 @@ ${(filing.map || []).map(blockHTML).join('')}
       }
     };
     const si = step === 'id' ? 0 : 1;
+    const skippedId = step !== 'id' && !photo;
     const Step = ({
       n,
       label
     }) => {
-      const active = si >= n - 1;
       const cur = si === n - 1;
+      const done = n === 1 ? si > 0 && !skippedId : si > n - 1;
       return /*#__PURE__*/React.createElement("div", {
         className: "flex items-center gap-1.5"
       }, /*#__PURE__*/React.createElement("span", {
@@ -53035,18 +53229,28 @@ ${(filing.map || []).map(blockHTML).join('')}
           width: 18,
           height: 18,
           borderRadius: '50%',
-          background: active ? CD.ink : CD.lineSoft,
-          color: active ? 'var(--cd-on-ink)' : CD.mute,
+          background: done ? CD.ink : cur ? CD.ink : CD.lineSoft,
+          color: done || cur ? 'var(--cd-on-ink)' : CD.mute,
           fontSize: 10,
           fontWeight: 700,
           fontFamily: 'Space Mono, monospace'
         }
-      }, si > n - 1 ? '✓' : n), /*#__PURE__*/React.createElement("span", {
+      }, done ? '✓' : n), /*#__PURE__*/React.createElement("span", {
         className: "text-[11px] font-medium",
         style: {
           color: cur ? CD.ink : CD.faint
         }
       }, label));
+    };
+    const pingSaved = () => {
+      const node = document.createElement('div');
+      node.setAttribute('role', 'status');
+      node.textContent = 'Contact saved';
+      node.style.cssText = 'position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:12000;background:#17140F;color:#F7F4ED;border-radius:999px;padding:10px 16px;font:600 14px Archivo,system-ui,sans-serif';
+      document.body.appendChild(node);
+      setTimeout(() => {
+        if (node.parentNode) node.parentNode.removeChild(node);
+      }, 2400);
     };
     return /*#__PURE__*/React.createElement(Portal, null, /*#__PURE__*/React.createElement("div", {
       "data-testid": "add-contact",
@@ -53291,7 +53495,7 @@ ${(filing.map || []).map(blockHTML).join('')}
         background: 'var(--cd-panel)'
       }
     })), /*#__PURE__*/React.createElement("div", {
-      className: "grid grid-cols-2 gap-3"
+      className: "add-contact-pair grid grid-cols-2 gap-3"
     }, /*#__PURE__*/React.createElement("label", {
       className: "block"
     }, /*#__PURE__*/React.createElement("div", {
@@ -53382,7 +53586,7 @@ ${(filing.map || []).map(blockHTML).join('')}
         background: CD.paper,
         cursor: name.trim() && !saving ? 'pointer' : 'not-allowed'
       }
-    }, saving ? 'Saving…' : 'Save contact'), /*#__PURE__*/React.createElement("button", {
+    }, saving ? 'Saving…' : 'Save contact'), !checksOff && /*#__PURE__*/React.createElement("button", {
       type: "button",
       "data-testid": "add-contact-check",
       onClick: () => saveContact(true),
@@ -54513,13 +54717,15 @@ ${(filing.map || []).map(blockHTML).join('')}
         setSendError(err && err.message || "The text was not copied. Try again.");
       }
     };
+    /* The client file is 11000 so it can close over a deal. This sheet
+       opens from that file, so it paints above the file. */
     const shell = (testid, title, body) => /*#__PURE__*/React.createElement(Portal, null, /*#__PURE__*/React.createElement("div", {
       "data-testid": "id-check-flow",
       tabIndex: -1,
       className: "fixed inset-0 flex items-center justify-center overflow-auto p-3 md:p-6",
       style: {
         background: "var(--cd-scrim)",
-        zIndex: 9400
+        zIndex: 12000
       }
     }, /*#__PURE__*/React.createElement("div", {
       className: "id-check-sheet w-full",
@@ -54589,12 +54795,12 @@ ${(filing.map || []).map(blockHTML).join('')}
         label: "ID and selfie",
         note: "Document check and a selfie."
       };
-      const more = [];
-      if (!counter && primary.id !== "1") more.push({
+      const inPerson = {
         id: "1",
         label: "In person",
         note: "Staff inspect the original ID. No photo is taken."
-      });
+      };
+      const more = [];
       if (!counter && full) more.push({
         id: "2",
         label: "Returning client",
@@ -54632,7 +54838,27 @@ ${(filing.map || []).map(blockHTML).join('')}
           color: "var(--cd-on-ink)",
           opacity: 0.82
         }
-      }, primary.note)), customerSteps(copy, counter), (more.length > 0 || tier4Off) && /*#__PURE__*/React.createElement("div", {
+      }, primary.note)), !counter && primary.id !== "1" && /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        "data-testid": "id-check-in-person",
+        onClick: () => pick(inPerson.id),
+        className: "w-full text-left",
+        style: {
+          minHeight: 72,
+          padding: "14px 16px",
+          borderRadius: 12,
+          border: `1px solid ${CD.line}`,
+          background: CD.paper,
+          color: CD.ink
+        }
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "text-[16px] font-semibold"
+      }, inPerson.label), /*#__PURE__*/React.createElement("div", {
+        className: "text-[13px] mt-1",
+        style: {
+          color: CD.mute
+        }
+      }, inPerson.note)), customerSteps(copy, counter), (more.length > 0 || tier4Off) && /*#__PURE__*/React.createElement("div", {
         "data-testid": "id-check-more"
       }, /*#__PURE__*/React.createElement("button", {
         type: "button",
@@ -55241,7 +55467,7 @@ ${(filing.map || []).map(blockHTML).join('')}
       className: "fixed inset-0 overflow-auto",
       style: {
         background: "rgba(0,0,0,.45)",
-        zIndex: 9600
+        zIndex: 12100
       },
       onClick: onClose
     }, /*#__PURE__*/React.createElement("div", {
@@ -60505,6 +60731,7 @@ ${snap}`;
       disabled: !canPrice,
       style: FS
     }, /*#__PURE__*/React.createElement("div", {
+      className: "price-hero",
       style: {
         display: 'grid',
         gridTemplateColumns: '1.5fr 1fr 1fr',
@@ -60663,6 +60890,7 @@ ${snap}`;
         opts: [['warn', 'Warn only'], ['block', 'Require override']]
       })
     }, "Margin guardrails"), /*#__PURE__*/React.createElement("div", {
+      className: "price-guard",
       style: {
         display: 'grid',
         gridTemplateColumns: '1fr 1fr 2fr',
@@ -60750,8 +60978,7 @@ ${snap}`;
       style: {
         ...card,
         padding: 0,
-        marginBottom: 12,
-        overflow: 'hidden'
+        marginBottom: 12
       }
     }, /*#__PURE__*/React.createElement("div", {
       className: "flex items-center justify-between",
@@ -60773,7 +61000,11 @@ ${snap}`;
       style: {
         color: pinnedCount ? CD.amber : CD.mute
       }
-    }, [customCount ? `${customCount} custom spread` : 'spreads on default', pinnedCount ? `${pinnedCount} spot pinned` : ''].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement("table", {
+    }, [customCount ? `${customCount} custom spread` : 'spreads on default', pinnedCount ? `${pinnedCount} spot pinned` : ''].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement("p", {
+      className: "price-spread-cue"
+    }, "Swipe sideways for more columns"), /*#__PURE__*/React.createElement("div", {
+      className: "price-spread"
+    }, /*#__PURE__*/React.createElement("table", {
       className: "w-full",
       style: {
         borderCollapse: 'collapse'
@@ -60968,8 +61199,8 @@ ${snap}`;
           fontWeight: 600
         }
       }, (home === 'CAD' ? '$' : '') + perUnit.toFixed(3)));
-    }))), /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center gap-4 text-[11px]",
+    })))), /*#__PURE__*/React.createElement("div", {
+      className: "price-legend flex items-center gap-4 text-[11px]",
       style: {
         padding: '10px 16px',
         borderTop: `1px solid ${CD.lineSoft}`,
@@ -71290,7 +71521,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         background: 'var(--cd-panel)'
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center justify-between"
+      className: "app-phone-head flex items-center justify-between"
     }, /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5"
     }, /*#__PURE__*/React.createElement("span", {
@@ -71701,7 +71932,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 .cd-si .hold{margin-top:14px;font-size:14px;color:var(--flag,#8A5A0E)}
 .cd-si .cancel-row{margin-top:16px}
 .cd-si .linkish{color:var(--ink);font-weight:600;font-size:14px;background:none;border:0;border-bottom:1px solid var(--hair);padding:0 0 2px;cursor:pointer}
-.cd-si.is-phone{height:844px;min-height:844px;overflow:hidden}
+.cd-si.is-phone{height:auto;min-height:100vh;overflow:auto}
 .cd-si.is-phone .left{position:relative;left:auto;top:auto;width:auto;padding:12px 0 0}
 .cd-si.is-phone h1.display{font-size:56px;line-height:.9;margin-top:8px}
 .cd-si.is-phone h1.display .dot{width:12px;height:12px;margin-left:6px}
@@ -71796,8 +72027,9 @@ html[data-cdtheme="dark"] .cd-set.is-live{background:transparent}
 .cd-set .spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;flex:none;animation:cdSpin .7s linear infinite}
 @keyframes cdSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){.cd-set .spin{animation:none}}
-.cd-si .staging{position:absolute;left:64px;bottom:64px;display:grid;gap:8px;width:280px}
-.cd-si.is-phone .staging{position:relative;left:auto;bottom:auto;width:auto;margin:12px 0 24px}
+.cd-si .staging{position:absolute;left:64px;bottom:64px;display:grid;gap:8px;width:280px;z-index:3}
+.cd-si .staging-label{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--mute,#6E675E)}
+.cd-si.is-phone .staging{position:relative;left:auto;bottom:auto;width:auto;margin:8px 0 16px}
 `;
   function DeskMark({
     h = 44
@@ -72899,7 +73131,27 @@ html[data-cdtheme="dark"] .cd-set.is-live{background:transparent}
       className: "nh-prefix"
     }, "New here? "), /*#__PURE__*/React.createElement("b", null, "Create your desk", /*#__PURE__*/React.createElement("span", {
       className: "arr"
-    }, "\u2192")))), /*#__PURE__*/React.createElement("section", {
+    }, "\u2192")))), quick && !preview ? /*#__PURE__*/React.createElement("div", {
+      className: "staging"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "staging-label"
+    }, "Staging only"), window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
+      key: b.role,
+      type: "button",
+      className: "btn sec",
+      onClick: () => fetch("/api/staging/enter", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json"
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          role: b.role
+        })
+      }).then(r => r.json()).then(d => {
+        if (d && d.user && props.onComplete) props.onComplete(adopt(d.user), d.user.plan || null, d.user);
+      })
+    }, b.label))) : null, /*#__PURE__*/React.createElement("section", {
       className: "left",
       "data-cd-left": "1"
     }, /*#__PURE__*/React.createElement("div", {
@@ -72921,25 +73173,7 @@ html[data-cdtheme="dark"] .cd-set.is-live{background:transparent}
       className: "footline"
     }, /*#__PURE__*/React.createElement("span", {
       className: "line"
-    }, "Every exchange, on the record.")), quick && !preview ? /*#__PURE__*/React.createElement("div", {
-      className: "staging"
-    }, window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
-      key: b.role,
-      type: "button",
-      className: "btn sec",
-      onClick: () => fetch("/api/staging/enter", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json"
-        },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          role: b.role
-        })
-      }).then(r => r.json()).then(d => {
-        if (d && d.user && props.onComplete) props.onComplete(adopt(d.user), d.user.plan || null, d.user);
-      })
-    }, b.label))) : null);
+    }, "Every exchange, on the record.")));
   }
   function SignInMethods(props) {
     return /*#__PURE__*/React.createElement(SignInScreen, _extends({}, props, {
@@ -74371,9 +74605,43 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         fontSize: 10.5,
         letterSpacing: '0.18em',
         color: 'var(--si-mute)',
-        marginBottom: 18
+        marginBottom: quick ? 10 : 18
       }
-    }, "CURRENCYDESK OS"), /*#__PURE__*/React.createElement("div", {
+    }, "CURRENCYDESK OS"), quick ? /*#__PURE__*/React.createElement("div", {
+      "data-staging-roles": "1",
+      style: {
+        display: 'grid',
+        gap: 8,
+        marginBottom: 14
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontFamily: MONO,
+        fontSize: 10,
+        letterSpacing: '0.14em',
+        color: 'var(--si-mute)',
+        textAlign: 'center'
+      }
+    }, "Staging only"), window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
+      key: b.role,
+      type: "button",
+      disabled: busy,
+      onClick: () => enterAs(b.role),
+      style: {
+        width: '100%',
+        height: 44,
+        minHeight: 44,
+        boxSizing: 'border-box',
+        borderRadius: 12,
+        border: '1px solid var(--si-mute)',
+        background: 'var(--si-panel)',
+        color: 'var(--si-ink)',
+        fontFamily: 'Archivo, system-ui, sans-serif',
+        fontSize: 15,
+        fontWeight: 600,
+        cursor: busy ? 'default' : 'pointer'
+      }
+    }, b.label))) : null, /*#__PURE__*/React.createElement("div", {
       style: {
         fontFamily: MONO,
         fontSize: 10,
@@ -74488,26 +74756,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         gap: 8,
         marginTop: 16
       }
-    }, window.CDOS.stagingEnterButtons(true).map(b => /*#__PURE__*/React.createElement("button", {
-      key: b.role,
-      type: "button",
-      disabled: busy,
-      onClick: () => enterAs(b.role),
-      style: {
-        width: '100%',
-        height: 44,
-        minHeight: 44,
-        boxSizing: 'border-box',
-        borderRadius: 12,
-        border: '1px solid var(--si-mute)',
-        background: 'var(--si-panel)',
-        color: 'var(--si-ink)',
-        fontFamily: 'Archivo, system-ui, sans-serif',
-        fontSize: 15,
-        fontWeight: 600,
-        cursor: busy ? 'default' : 'pointer'
-      }
-    }, b.label)), window.CDOS.freshShopButton(true).map(b => /*#__PURE__*/React.createElement("button", {
+    }, window.CDOS.freshShopButton(true).map(b => /*#__PURE__*/React.createElement("button", {
       key: b.key,
       type: "button",
       "data-fresh-shop": b.mark,
@@ -77501,11 +77750,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const path = String(window.location.pathname || '').replace(/\/+$/, '').toLowerCase();
       return {
         signup: path === '/signup' || q.get('signup') !== null || String(window.location.hash || '').toLowerCase() === '#signup',
+        login: path === '/login',
         plan: ['basic', 'pro', 'premium'].indexOf(plan) >= 0 ? plan : null
       };
     } catch (e) {
       return {
         signup: false,
+        login: false,
         plan: null
       };
     }
@@ -79238,12 +79489,47 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
      expands its open tills — the employee's default till (the one they're
      posted to) is pre-selected. Single-destination cases never reach this
      screen at all (routeAfterAuth skips it). */
+  /* /login with a live session. Continue uses the same route a fresh
+     sign-in uses. Sign out is the desk's own logout. */
+  function SessionHold({
+    rec,
+    onContinue,
+    onSignOut
+  }) {
+    const who = rec && (rec.name || rec.code) || 'Signed in';
+    return /*#__PURE__*/React.createElement("div", {
+      id: "lock"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "lock-card",
+      "data-session-hold": "1"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "lock-mark"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "yk"
+    }, "CurrencyDesk"), /*#__PURE__*/React.createElement("span", {
+      className: "sub"
+    }, "Already signed in")), /*#__PURE__*/React.createElement("h1", null, who), /*#__PURE__*/React.createElement("div", {
+      className: "station"
+    }, rec && rec.role ? rec.role : 'This browser still has a session'), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "go",
+      style: {
+        width: '100%'
+      },
+      onClick: onContinue
+    }, "Continue"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "lock-back",
+      onClick: onSignOut
+    }, "Sign out")));
+  }
   function StationPicker({
     branches,
     station,
     rec,
     onBack,
-    onPick
+    onPick,
+    onSignOut
   }) {
     const isOwner = !rec || rec.role === 'Owner' || rec.branches === '*';
     const allowedIds = isOwner ? branches.map(b => b.id) : Array.isArray(rec.branches) ? rec.branches : [];
@@ -79364,6 +79650,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       },
       onClick: confirm
     }, "Open workspace"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "lock-back",
+      "data-sign-out": "station",
+      onClick: onSignOut || onBack
+    }, "Not you? Sign out"), /*#__PURE__*/React.createElement("button", {
       className: "lock-back",
       onClick: onBack
     }, /*#__PURE__*/React.createElement(Ic, {
@@ -83345,6 +83636,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setStage('signup-welcome');
             return;
           }
+          /* Opening /login must not walk straight back into the desk.
+             The person sees who the session is, then continues or signs out. */
+          if (ENTRY.login) {
+            applyRole(rec);
+            setStage('held');
+            return;
+          }
           routeAfterAuth(rec);
         }).catch(() => {});
       };
@@ -84520,6 +84818,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       if (activePlan === 'pro') return id !== 'assistant';
       return id === 'rates' || id === 'telegraph'; // basic — rate board + Texts
     };
+    if (stage === 'held') return /*#__PURE__*/React.createElement(SessionHold, {
+      rec: authRec,
+      onContinue: () => routeAfterAuth(authRec),
+      onSignOut: logout
+    });
     if (stage === 'lock') return /*#__PURE__*/React.createElement(SignIn, {
       employees: settings.employees || [],
       onSignup: () => setStage('signup'),
@@ -84638,6 +84941,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       station: station,
       rec: authRec,
       onBack: () => setStage('lock'),
+      onSignOut: logout,
       onPick: st => {
         setStation(st);
         enterDesktop();
@@ -85178,7 +85482,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, "View profile")), canSettings && /*#__PURE__*/React.createElement("button", {
       className: "mb-menu-row",
       onClick: () => {
-        openApp('settings');
+        openSettingsTab('account');
         setAcctMenu(false);
       }
     }, /*#__PURE__*/React.createElement(Ic, {
@@ -85186,7 +85490,42 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 16
     }), " ", /*#__PURE__*/React.createElement("span", {
       className: "mb-menu-lbl"
-    }, "Account settings")), /*#__PURE__*/React.createElement("div", {
+    }, "My account")), /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), can('canCloseDay') && /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      onClick: () => {
+        openApp('till');
+        setAcctMenu(false);
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "coins",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Close out the day")), /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      onClick: () => {
+        setAcctMenu(false);
+        setDeskLocked(true);
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "lock",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Lock desk")), /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row danger",
+      onClick: () => {
+        setAcctMenu(false);
+        logout();
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "logout",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Sign out")), /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-div"
     }), !peopleOk && /*#__PURE__*/React.createElement("button", {
       className: "mb-menu-row",
@@ -86200,7 +86539,49 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 22
     })), /*#__PURE__*/React.createElement("span", {
       className: "phone-more-name"
-    }, a.label))))), /*#__PURE__*/React.createElement("div", {
+    }, a.label))), can('canCloseDay') && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "phone-more-row",
+      onClick: () => {
+        setPhoneMore(false);
+        openApp('till');
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-ico"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "coins",
+      s: 22
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-name"
+    }, "Close out the day")), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "phone-more-row",
+      onClick: () => {
+        setPhoneMore(false);
+        setDeskLocked(true);
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-ico"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "lock",
+      s: 22
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-name"
+    }, "Lock desk")), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "phone-more-row phone-more-signout",
+      onClick: () => {
+        setPhoneMore(false);
+        logout();
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-ico"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "logout",
+      s: 22
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "phone-more-name"
+    }, "Sign out")))), /*#__PURE__*/React.createElement("div", {
       id: "phone-dock"
     }, /*#__PURE__*/React.createElement("nav", {
       id: "phonebar",

@@ -958,6 +958,7 @@
               {badge > 0 && <span className="text-[9px] px-1 py-0.5" style={{ background: id === 'screening' ? CD.flag : CD.amber, color: 'var(--cd-on-ink)', borderRadius: 4, fontFamily: 'Space Mono', marginLeft: 2 }}>{badge}</span>}
             </button>))}
         </div>
+        <p className="phone-swipe-hint">Swipe for more tabs</p>
       </div>
       <div className="flex-1 overflow-auto">
         {tab === 'screening' && <Screening clients={clients} setClients={setClients} beneficiaries={beneficiaries} me={me} settings={settings} onOpenSettings={onOpenSettings} />}

@@ -116,7 +116,7 @@ currencies. A remittance face amount in one of them is still accepted
 at two decimal places, which is what the column holds, and a third
 decimal is refused. An exchange in that currency is still refused.
 
-An exchange shows the frozen server rate at six places (`1 CAD = 0.722104 USD`). The ledger keeps `0.722103704355`. Preview runs the same terms and writes nothing. A held text rate is sent as the customer rate. A remittance still uses `os-src/effective-rate.js`.
+An exchange line under the amounts is home per one foreign unit, at the board face (`1 USD = 1.3848 CAD`, `1 IDR = 0.00008570 CAD`). The ledger keeps `0.722103704355`, and that full customer rate is what posts. Preview runs the same terms and writes nothing. A held text rate is sent as the customer rate. A remittance still uses `os-src/effective-rate.js`.
 
 
 A closed day's report shows the units that were stored. An open day

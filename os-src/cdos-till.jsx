@@ -1402,7 +1402,7 @@
                     <div key={h.id} className="flex items-center gap-2.5 px-3 py-2.5" style={{ borderTop: i ? `1px solid ${CD.lineSoft}` : 'none', background: 'var(--cd-panel)' }}>
                       <span className="grid place-items-center flex-none" style={{ width: 26, height: 26, borderRadius: 7, background: h.counted ? (Math.abs(h.variance || 0) < 0.005 ? CD.greenSoft : CD.flagSoft) : CD.lineSoft }}><Ic n={h.counted ? (Math.abs(h.variance || 0) < 0.005 ? 'check' : 'alert') : 'arrowright'} s={13} c={h.counted ? (Math.abs(h.variance || 0) < 0.005 ? CD.green : CD.flag) : CD.mute} /></span>
                       <div className="flex-1 min-w-0 leading-tight">
-                        <div className="text-[12.5px]" style={{ color: CD.ink }}><b>{h.from}</b> <span style={{ color: CD.faint }}>→</span> <b>{h.to}</b>{h.tillName ? <span className="text-[11px]" style={{ color: CD.faint }}> · {h.tillName}</span> : null}</div>
+                        <div className="text-[12.5px]" style={{ color: CD.ink }}><b>{window.CDOS.deskPerson ? window.CDOS.deskPerson(h.from) : h.from}</b> <span style={{ color: CD.faint }}>→</span> <b>{window.CDOS.deskPerson ? window.CDOS.deskPerson(h.to) : h.to}</b>{h.tillName ? <span className="text-[11px]" style={{ color: CD.faint }}> · {h.tillName}</span> : null}</div>
                         <div className="text-[10.5px]" style={{ color: CD.faint }}>{h.at} · by {h.by}</div>
                       </div>
                       <span className="text-[11px] flex-none text-right" style={{ fontFamily: 'Space Mono, monospace', color: h.counted ? (Math.abs(h.variance || 0) < 0.005 ? CD.green : CD.flag) : CD.mute }}>{h.counted ? (Math.abs(h.variance || 0) < 0.005 ? '✓ balanced' : (h.variance > 0 ? '+' : '') + fmtHome(h.variance)) : 'no count'}</span>
@@ -1475,7 +1475,8 @@
   }
 
   function HistChart({ data, h = 70 }) {
-    if (!data || data.length < 2) return <div style={{ height: h, display: 'grid', placeItems: 'center', color: CD.faint, fontSize: 11 }}>No history</div>;
+    if (!data || data.length === 0) return <div style={{ height: h, display: 'grid', placeItems: 'center', color: CD.faint, fontSize: 11 }}>No counts in the last 90 days</div>;
+    if (data.length < 2) return <div style={{ height: h, display: 'grid', placeItems: 'center', color: CD.faint, fontSize: 11 }}>One count on file</div>;
     const w = 600, max = Math.max(...data), min = Math.min(...data), rng = max - min || 1;
     const X = (i) => (i / (data.length - 1)) * w, Y = (v) => h - ((v - min) / rng) * (h - 8) - 4;
     const line = data.map((v, i) => `${i === 0 ? 'M' : 'L'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');

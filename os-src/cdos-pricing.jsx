@@ -141,7 +141,7 @@
 
           {/* hero band */}
           <fieldset aria-label="Pricing" disabled={!canPrice} style={FS}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
+          <div className="price-hero" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
             <div style={{ ...card, padding: 16 }}>
               <Eyebrow icon="globe">Rate source</Eyebrow>
               <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', width: '100%' }}>
@@ -181,7 +181,7 @@
           <fieldset aria-label="Margin guardrails" disabled={!owns} style={FS}>
           <div style={{ ...card, padding: 16, marginBottom: 12 }}>
             <Eyebrow icon="activity" right={<Seg value={settings.marginEnforce || 'block'} onPick={v => set('marginEnforce', v, `margin enforce ${v}`)} opts={[['warn', 'Warn only'], ['block', 'Require override']]} />}>Margin guardrails</Eyebrow>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 2fr', gap: 16, alignItems: 'center' }}>
+            <div className="price-guard" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 2fr', gap: 16, alignItems: 'center' }}>
               <div>
                 <div className="text-[11px] mb-1" style={{ color: CD.mute }}>Healthy target</div>
                 <PctInput value={settings.marginTargetPct ?? 1.0} onChange={v => set('marginTargetPct', +v || 0, `margin target ${v}%`)} />
@@ -211,11 +211,13 @@
 
           {/* per-currency matrix */}
           <fieldset aria-label="Spread by currency" disabled={!canPrice} style={FS}>
-          <div style={{ ...card, padding: 0, marginBottom: 12, overflow: 'hidden' }}>
+          <div style={{ ...card, padding: 0, marginBottom: 12 }}>
             <div className="flex items-center justify-between" style={{ padding: '14px 16px 10px' }}>
               <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}><Ic n="bars" s={13} c={CD.mute} /> Spread by currency</span>
               <span className="text-[11px]" style={{ color: pinnedCount ? CD.amber : CD.mute }}>{[customCount ? `${customCount} custom spread` : 'spreads on default', pinnedCount ? `${pinnedCount} spot pinned` : ''].filter(Boolean).join(' · ')}</span>
             </div>
+            <p className="price-spread-cue">Swipe sideways for more columns</p>
+            <div className="price-spread">
             <table className="w-full" style={{ borderCollapse: 'collapse' }}>
               <thead><tr style={{ background: 'var(--cd-chip)', color: CD.mute }} className="text-[10px] uppercase tracking-wide text-left">
                 <th style={{ padding: '8px 16px' }}>Currency</th>
@@ -265,7 +267,8 @@
                   <td style={{ padding: '8px 16px', textAlign: 'right', fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', color: CD.ink, fontWeight: 600 }}>{(home === 'CAD' ? '$' : '') + perUnit.toFixed(3)}</td>
                 </tr>); })}</tbody>
             </table>
-            <div className="flex items-center gap-4 text-[11px]" style={{ padding: '10px 16px', borderTop: `1px solid ${CD.lineSoft}`, color: CD.faint }}>
+            </div>
+            <div className="price-legend flex items-center gap-4 text-[11px]" style={{ padding: '10px 16px', borderTop: `1px solid ${CD.lineSoft}`, color: CD.faint }}>
               <span className="flex items-center gap-1.5"><span style={{ width: 8, height: 8, borderRadius: 2, background: CD.flag }}></span> We buy — {home} we pay per unit acquired</span>
               <span className="flex items-center gap-1.5"><span style={{ width: 8, height: 8, borderRadius: 2, background: CD.green }}></span> We sell — {home} we charge per unit released</span>
               <span className="flex items-center gap-1.5"><span style={{ width: 8, height: 8, borderRadius: 2, background: CD.amber }}></span> Amber spot = manual (feed paused)</span>

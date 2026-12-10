@@ -399,7 +399,10 @@ test("a staged deal runs the sandbox check, then the counter path", async ({ pag
     await expect(page.getByTestId("id-check-primary")).toContainText("ID and selfie");
     await expect(page.getByText("in the sandbox")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /ID, selfie and database/ })).toHaveCount(0);
-    await expect(page.getByText("More options")).toBeVisible();
+    /* In person is its own button. More options stays shut until there
+       is another choice, and a new file has none. */
+    await expect(page.getByTestId("id-check-in-person")).toContainText("In person");
+    await expect(page.getByText("More options")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Returning client" })).toHaveCount(0);
     await expect(page.locator(".cd-tx-go")).toBeHidden();
     await themeShot(page, "chooser");
@@ -408,8 +411,6 @@ test("a staged deal runs the sandbox check, then the counter path", async ({ pag
       (window as unknown as { CDOS: { theme: { set: (v: string) => void } } }).CDOS.theme.set("light");
     });
     await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute("data-cdtheme"))).toBe("light");
-    await page.getByRole("button", { name: "More options" }).click();
-    await expect(page.getByRole("button", { name: "More options" })).toHaveAttribute("aria-expanded", "true");
     if (process.env.PR2B_SHOTS === "1") {
       await page.screenshot({ path: path.join(ARTIFACTS, "pr2-chooser-1280-light.png") });
     }

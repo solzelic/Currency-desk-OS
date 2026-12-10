@@ -309,9 +309,12 @@
       return { tInProg, tHold, tVol, chRisk, chOverdue, chLoss, vaultTotals, vaultTracked, agg, eftr, regime, limit };
     }, [rows, clients, settings, range, book.position, deskFacts]);
 
-    const hour = parseInt(window.CDOS.deskTime(Date.now(), '24h', (window.CDOS.branchZone && window.CDOS.branchZone()) || 'America/Toronto'), 10);
+    const zone = (window.CDOS.branchZone && window.CDOS.branchZone()) || 'America/Toronto';
+    const hour = parseInt(window.CDOS.deskTime(Date.now(), '24h', zone), 10);
     const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    const firstName = (me && me.name ? me.name.split(/[ .]/).filter(Boolean).pop() : '') || 'there';
+    const nameParts = String(me && me.name || '').trim().split(/\s+/).filter(Boolean);
+    const given = nameParts.find(part => part.replace(/\.$/, '').length > 1) || nameParts[0] || 'there';
+    const firstName = given.replace(/\.$/, '');
     const maxTeller = Math.max(1, ...D.tellers.map(t => t[1]));
     const maxCorr = Math.max(1, ...D.corridors.map(c => c.vol));
     const headLabel = HEAD[range] || 'Period';

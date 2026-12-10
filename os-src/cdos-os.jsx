@@ -45,10 +45,11 @@
       return {
         signup: path === '/signup' || q.get('signup') !== null ||
                 String(window.location.hash || '').toLowerCase() === '#signup',
+        login: path === '/login',
         plan: ['basic', 'pro', 'premium'].indexOf(plan) >= 0 ? plan : null,
       };
     } catch (e) {
-      return { signup: false, plan: null };
+      return { signup: false, login: false, plan: null };
     }
   })();
 
@@ -641,7 +642,20 @@
      expands its open tills — the employee's default till (the one they're
      posted to) is pre-selected. Single-destination cases never reach this
      screen at all (routeAfterAuth skips it). */
-  function StationPicker({ branches, station, rec, onBack, onPick }) {
+  /* /login with a live session. Continue uses the same route a fresh
+     sign-in uses. Sign out is the desk's own logout. */
+  function SessionHold({ rec, onContinue, onSignOut }) {
+    const who = (rec && (rec.name || rec.code)) || 'Signed in';
+    return (<div id="lock"><div className="lock-card" data-session-hold="1">
+      <div className="lock-mark"><span className="yk">CurrencyDesk</span><span className="sub">Already signed in</span></div>
+      <h1>{who}</h1>
+      <div className="station">{rec && rec.role ? rec.role : 'This browser still has a session'}</div>
+      <button type="button" className="go" style={{ width: '100%' }} onClick={onContinue}>Continue</button>
+      <button type="button" className="lock-back" onClick={onSignOut}>Sign out</button>
+    </div></div>);
+  }
+
+  function StationPicker({ branches, station, rec, onBack, onPick, onSignOut }) {
     const isOwner = !rec || rec.role === 'Owner' || rec.branches === '*';
     const allowedIds = isOwner ? branches.map(b => b.id) : (Array.isArray(rec.branches) ? rec.branches : []);
     const list = branches.filter(b => allowedIds.includes(b.id));
@@ -694,6 +708,7 @@
         })}
       </div>
       <button className="go" disabled={!effTill} style={{ width: '100%', opacity: effTill ? 1 : 0.4, cursor: effTill ? 'pointer' : 'not-allowed' }} onClick={confirm}>Open workspace</button>
+      <button type="button" className="lock-back" data-sign-out="station" onClick={onSignOut || onBack}>Not you? Sign out</button>
       <button className="lock-back" onClick={onBack}><Ic n="arrowleft" s={13} c="currentColor" /> Back</button>
     </div></div>);
   }
@@ -2692,6 +2707,9 @@
             await hydrateTenant();
             const welcome = window.CDOS.signupHomeFromSession && await window.CDOS.signupHomeFromSession(u);
             if (welcome) { signupHomeRef.current = welcome; applyRole(rec); setWins([]); setStage('signup-welcome'); return; }
+            /* Opening /login must not walk straight back into the desk.
+               The person sees who the session is, then continues or signs out. */
+            if (ENTRY.login) { applyRole(rec); setStage('held'); return; }
             routeAfterAuth(rec);
           })
           .catch(() => {});
@@ -3348,6 +3366,7 @@
       return id === 'rates' || id === 'telegraph'; // basic — rate board + Texts
     };
 
+    if (stage === 'held') return <SessionHold rec={authRec} onContinue={() => routeAfterAuth(authRec)} onSignOut={logout} />;
     if (stage === 'lock') return <SignIn
       employees={settings.employees || []}
       onSignup={() => setStage('signup')}
@@ -3382,7 +3401,7 @@
     }} />;
     if (stage === 'setpass') return <SetPassword staffId={user} current={pwTemp && pwTemp.current} onDone={async () => { setPwTemp(null); markPersistRole(authRec && authRec.role); await hydrateTenant(); routeAfterAuth(authRec); }} onBack={() => { setPwTemp(null); setStage('lock'); }} />;
     if (stage === 'noassign') { const mgr = (settings.employees || []).find(e => e.role === 'Manager' && e.active !== false) || (settings.employees || []).find(e => e.role === 'Owner'); return <NoAssign rec={authRec} manager={mgr && mgr.name} onBack={() => setStage('lock')} />; }
-    if (stage === 'station') return <StationPicker branches={branches} station={station} rec={authRec} onBack={() => setStage('lock')} onPick={(st) => { setStation(st); enterDesktop(); }} />;
+    if (stage === 'station') return <StationPicker branches={branches} station={station} rec={authRec} onBack={() => setStage('lock')} onSignOut={logout} onPick={(st) => { setStation(st); enterDesktop(); }} />;
 
     const topWin = wins.filter(w => !w.min).sort((a, b) => b.z - a.z)[0];
     const activeId = topWin ? topWin.id : null;
@@ -3528,7 +3547,11 @@
               <span className="mb-menu-id"><b>{me.name}</b><span>{me.role} · {stationName}{stationTill ? ' · ' + stationTill.replace(/\s+—.*/, '') : ''}</span></span>
             </div>
             <button className="mb-menu-row" onClick={() => { openSettingsTab('account'); setAcctMenu(false); }}><Ic n="id" s={16} /> <span className="mb-menu-lbl">View profile</span></button>
-            {canSettings && <button className="mb-menu-row" onClick={() => { openApp('settings'); setAcctMenu(false); }}><Ic n="gear" s={16} /> <span className="mb-menu-lbl">Account settings</span></button>}
+            {canSettings && <button className="mb-menu-row" onClick={() => { openSettingsTab('account'); setAcctMenu(false); }}><Ic n="gear" s={16} /> <span className="mb-menu-lbl">My account</span></button>}
+            <div className="mb-menu-div"></div>
+            {can('canCloseDay') && <button className="mb-menu-row" onClick={() => { openApp('till'); setAcctMenu(false); }}><Ic n="coins" s={16} /> <span className="mb-menu-lbl">Close out the day</span></button>}
+            <button className="mb-menu-row" onClick={() => { setAcctMenu(false); setDeskLocked(true); }}><Ic n="lock" s={16} /> <span className="mb-menu-lbl">Lock desk</span></button>
+            <button className="mb-menu-row danger" onClick={() => { setAcctMenu(false); logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
             <div className="mb-menu-div"></div>
             {!peopleOk && <button className="mb-menu-row" onClick={() => { setAcctMenu(false); proveMe(() => { setPeopleOk(true); setAcctMenu(true); }); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch person</span></button>}
             {peopleOk && <div className="mb-menu-cap">Switch account</div>}
@@ -3887,6 +3910,18 @@
                 <span className="phone-more-name">{a.label}</span>
               </button>
             ))}
+            {can('canCloseDay') && <button type="button" className="phone-more-row" onClick={() => { setPhoneMore(false); openApp('till'); }}>
+              <span className="phone-more-ico"><Ic n="coins" s={22} /></span>
+              <span className="phone-more-name">Close out the day</span>
+            </button>}
+            <button type="button" className="phone-more-row" onClick={() => { setPhoneMore(false); setDeskLocked(true); }}>
+              <span className="phone-more-ico"><Ic n="lock" s={22} /></span>
+              <span className="phone-more-name">Lock desk</span>
+            </button>
+            <button type="button" className="phone-more-row phone-more-signout" onClick={() => { setPhoneMore(false); logout(); }}>
+              <span className="phone-more-ico"><Ic n="logout" s={22} /></span>
+              <span className="phone-more-name">Sign out</span>
+            </button>
           </div>
         )}
       </div>

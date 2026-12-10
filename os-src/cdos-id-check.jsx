@@ -526,9 +526,11 @@
         setSendError((err && err.message) || "The text was not copied. Try again.");
       }
     };
+    /* The client file is 11000 so it can close over a deal. This sheet
+       opens from that file, so it paints above the file. */
     const shell = (testid, title, body) => (
       <Portal>
-        <div data-testid="id-check-flow" tabIndex={-1} className="fixed inset-0 flex items-center justify-center overflow-auto p-3 md:p-6" style={{ background: "var(--cd-scrim)", zIndex: 9400 }}>
+        <div data-testid="id-check-flow" tabIndex={-1} className="fixed inset-0 flex items-center justify-center overflow-auto p-3 md:p-6" style={{ background: "var(--cd-scrim)", zIndex: 12000 }}>
           <div className="id-check-sheet w-full" style={{ maxWidth: 560, background: CD.paper, border: `1px solid ${CD.line}`, borderRadius: 16, boxShadow: "0 30px 70px -20px var(--cd-scrim)", fontFamily: '"Archivo", system-ui, sans-serif', color: CD.ink }}>
             <div className="flex items-center justify-between gap-3 px-5 py-4" style={{ borderBottom: `1px solid ${CD.line}` }}>
               <div className="id-check-kicker text-[10px] uppercase tracking-widest" style={{ color: CD.faint, fontFamily: '"Space Mono", monospace' }}>{title}</div>
@@ -549,8 +551,8 @@
       const primary = counter
         ? { id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." }
         : { id: "3", label: "ID and selfie", note: "Document check and a selfie." };
+      const inPerson = { id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." };
       const more = [];
-      if (!counter && primary.id !== "1") more.push({ id: "1", label: "In person", note: "Staff inspect the original ID. No photo is taken." });
       if (!counter && full) more.push({ id: "2", label: "Returning client", note: "Reuse the check on file." });
       const tier4Off = !counter && copy.tier4 === "unavailable";
       return shell(counter ? (copy.quebec ? "id-check-quebec" : "id-check-counter") : "id-check-chooser", "Choose the check", (<div className="space-y-3" style={{ paddingBottom: 16 }}>
@@ -559,6 +561,12 @@
           <div className="text-[16px] font-semibold">{primary.label}</div>
           <div className="text-[13px] mt-1" style={{ color: "var(--cd-on-ink)", opacity: 0.82 }}>{primary.note}</div>
         </button>
+        {!counter && primary.id !== "1" && (
+          <button type="button" data-testid="id-check-in-person" onClick={() => pick(inPerson.id)} className="w-full text-left" style={{ minHeight: 72, padding: "14px 16px", borderRadius: 12, border: `1px solid ${CD.line}`, background: CD.paper, color: CD.ink }}>
+            <div className="text-[16px] font-semibold">{inPerson.label}</div>
+            <div className="text-[13px] mt-1" style={{ color: CD.mute }}>{inPerson.note}</div>
+          </button>
+        )}
         {customerSteps(copy, counter)}
         {(more.length > 0 || tier4Off) && <div data-testid="id-check-more">
           <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)} className="w-full" style={{ minHeight: 44, padding: "0 16px", borderRadius: 10, border: `1px solid ${CD.line}`, background: "transparent", color: CD.ink, display: "flex", alignItems: "center", justifyContent: "space-between", fontFamily: '"Archivo", system-ui, sans-serif', fontSize: 14, fontWeight: 600 }}>
@@ -733,7 +741,7 @@
       setBusy(false);
     };
     return (<Portal>
-      <div className="fixed inset-0 overflow-auto" style={{ background: "rgba(0,0,0,.45)", zIndex: 9600 }} onClick={onClose}>
+      <div className="fixed inset-0 overflow-auto" style={{ background: "rgba(0,0,0,.45)", zIndex: 12100 }} onClick={onClose}>
         <div data-testid="id-check-reveal" className="mx-auto my-8 p-4" style={{ ...card, maxWidth: 480, background: CD.paper }} onClick={(e) => e.stopPropagation()}>
           <div className="text-sm font-semibold mb-2" style={{ color: CD.ink }}>Show the document number</div>
           <div className="text-[12.5px] mb-2" style={{ color: CD.mute }}>Each time someone shows the full number, it is written to the audit. The number itself is never written there.</div>

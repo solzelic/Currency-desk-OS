@@ -23,6 +23,9 @@
     button { font-family: inherit; }
     /* Small label on a public rule. 12px in the mute ink, which clears 4.5:1 on the white card. */
     .cd-rule-meta { font-family: var(--m); font-size: 12px; color: var(--mute); }
+    /* The tilted rate card is decoration. It used to sit over the
+       early-access button and take the tap. */
+    [data-hero-stage] { pointer-events: none; }
     [data-rail] [data-more] { opacity: 0; transform: translateY(4px); max-height: 0; margin-top: 0; overflow: hidden; transition: opacity .25s ease, transform .25s ease, max-height .3s ease, margin-top .3s ease; pointer-events: none; }
     [data-rail]:hover [data-more] { opacity: 1; transform: translateY(0); max-height: 42px; margin-top: 9px; pointer-events: auto; }
     [data-rail][data-active="true"] [data-more] { opacity: 1; transform: translateY(0); max-height: 42px; margin-top: 9px; pointer-events: auto; }
@@ -66,9 +69,31 @@
       [data-scene="oldway"] { height: auto !important; }
       [data-scene="oldway"] [data-sticky] { position: relative !important; height: auto !important; overflow: visible !important; }
       [data-hero-chrome] { display: none !important; }
-      [data-hero-stage] { height: auto !important; }
+      /* The 760px rings and the scroll tilt used to cover the button
+         and leave a gap under the hero. Clip the stage and keep it flat. */
+      [data-hero-stage] { height: auto !important; overflow: hidden; margin-top: 20px !important; transform: none !important; }
+      [data-hero-stage] > [aria-hidden="true"] { display: none !important; }
       [data-hero-rates="card"] { position: relative !important; width: 100% !important; max-width: 100% !important; left: auto !important; top: auto !important; transform: none !important; animation: none !important; margin: 24px auto 0 !important; }
-      [data-hero-note] { max-width: 168px !important; right: 8px !important; box-sizing: border-box !important; }
+      /* The desktop chips (the sample figures and the margin chart)
+         are positioned over the stage. On a phone they land on the
+         rate rows and on the compliance card. The card and the note
+         are the two things this screen is showing. */
+      [data-hero-stage] > :not([data-hero-rates="card"]):not([data-hero-note]) { display: none !important; }
+      /* The note used to float over the rate rows at 112px, so the
+         sentence stacked into five lines and covered the table. It sits
+         under the card, about as wide as it is on the desktop, and the
+         float is off so a shot is not taken mid-rise. */
+      [data-hero-note] {
+        position: relative !important;
+        top: auto !important;
+        right: auto !important;
+        left: auto !important;
+        width: 168px !important;
+        max-width: 168px !important;
+        margin: 16px 12px 8px auto !important;
+        animation: none !important;
+        box-sizing: border-box !important;
+      }
       [data-hero-note] span { min-width: 0 !important; white-space: normal !important; overflow-wrap: break-word !important; }
       [data-hero-margin] { bottom: 8px !important; right: 8px !important; animation: none !important; }
       [data-founding] { grid-template-columns: minmax(0, 1fr) !important; padding: 32px 18px !important; }
@@ -84,9 +109,9 @@
       [data-nav-actions] { gap: 0 !important; flex-wrap: nowrap !important; }
       [data-nav-brand] { gap: 8px !important; min-width: 0 !important; white-space: nowrap !important; }
       [data-nav-brand] svg { width: 32px !important; height: 22px !important; }
-      [data-nav-word] { font-size: 12px !important; letter-spacing: 0.02em !important; white-space: nowrap !important; }
-      [data-nav-signin] { display: none !important; }
-      [data-nav-cta] { height: 44px !important; white-space: nowrap !important; flex: none !important; padding: 0 10px !important; letter-spacing: 0.04em !important; }
+      [data-nav-word] { font-size: 11px !important; letter-spacing: 0 !important; white-space: nowrap !important; }
+      [data-nav-signin] { display: inline-flex !important; font-size: 12px !important; white-space: nowrap !important; padding-right: 8px !important; }
+      [data-nav-cta] { height: 44px !important; white-space: nowrap !important; flex: none !important; padding: 0 8px !important; letter-spacing: 0 !important; font-size: 9px !important; }
     }
   </style>
   <meta name="ext-resource-dependency" content="../photos/rate-board-storefront.jpg">
@@ -323,7 +348,7 @@
             <sc-for list="{{ panels }}" as="p" hint-placeholder-count="4">
               <div style="{{ p.layerStyle }}">
                 <sc-if value="{{ p.hasImg }}" hint-placeholder-val="{{ false }}">
-                  <img src="{{ p.src }}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;" />
+                  <img alt="" data-src="{{ p.src }}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;" />
                 </sc-if>
                 <sc-if value="{{ p.noImg }}" hint-placeholder-val="{{ true }}">
                   <image-slot id="{{ p.slot }}" style="display: block; width: 100%; height: 100%;" shape="rect" placeholder="{{ p.ph }}"></image-slot>
@@ -814,6 +839,13 @@ class Component extends DCLogic {
 
   state = { showAll: false, detected: '', term: 'monthly', claimed: 0, feat: 0, featTick: 0, detail: null, panel: 0, till: 0, jur: 0, ruleN: 0, faq: 0 };
 
+  liftLiveSrc() {
+    document.querySelectorAll('img[data-src]').forEach((img) => {
+      const live = img.getAttribute('data-src') || '';
+      if (!live || live.indexOf('{{') !== -1) return;
+      if (img.getAttribute('src') !== live) img.setAttribute('src', live);
+    });
+  }
   componentDidMount() {
     this._pJur = this.state.jur; this._pShow = this.state.showAll;
     try { this.detectJur(); } catch (e) { console.warn('detectJur', e); }
@@ -828,7 +860,7 @@ class Component extends DCLogic {
       this._ro.observe(document.documentElement);
     }
   }
-  INIT_STEPS = ['initReveal', 'initExit', 'initCard3d', 'signOffInit', 'fixNav', 'startFeature', 'startHero', 'scrubInit', 'scrubStory', 'tillInit', 'jurInit', 'fitFeatures'];
+  INIT_STEPS = ['liftLiveSrc', 'initReveal', 'initExit', 'initCard3d', 'signOffInit', 'fixNav', 'startFeature', 'startHero', 'scrubInit', 'scrubStory', 'tillInit', 'jurInit', 'fitFeatures'];
   runInit() {
     if (!this._done) this._done = {};
     this.INIT_STEPS.forEach((n) => {
@@ -1119,8 +1151,12 @@ class Component extends DCLogic {
   startHero(reduce) {
     this._heroEls = Array.from(document.querySelectorAll('[data-hero]'));
     if (!this._heroEls.length) return false;
+    const narrow = () => (window.innerWidth || 0) < 640;
+    const clear = () => this._heroEls.forEach(el => { el.style.transform = ''; el.style.opacity = ''; });
     this._heroEls.forEach(el => { el.style.willChange = 'transform,opacity'; el.style.transition = 'transform .12s linear, opacity .12s linear'; });
-    if (reduce) return;
+    /* On a phone the tilt lifts the stage over the button and the
+       upward slide opens a gap. Leave the hero where it was drawn. */
+    if (reduce || narrow()) { clear(); return; }
     const num = (o, k, d) => (k in o ? parseFloat(o[k]) : d);
     const specs = this._heroEls.map(el => {
       const o = {}; (el.dataset.hero || '').split(';').forEach(kv => { const parts = kv.split(':'); if (parts[0]) o[parts[0].trim()] = parts[1]; });
@@ -1129,6 +1165,7 @@ class Component extends DCLogic {
     let ticking = false;
     const apply = () => {
       ticking = false;
+      if (narrow()) { clear(); return; }
       const vh = window.innerHeight || 800;
       const p = Math.max(0, Math.min(1, window.scrollY / (vh * 0.82)));
       specs.forEach(c => {

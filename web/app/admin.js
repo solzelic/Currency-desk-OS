@@ -316,12 +316,18 @@ function Login({
       minHeight: '100vh',
       display: 'grid',
       placeItems: 'center',
-      padding: 24
+      padding: 16,
+      boxSizing: 'border-box',
+      width: '100%',
+      maxWidth: '100vw',
+      overflowX: 'hidden'
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      width: step === 'enroll' ? 480 : 380,
-      maxWidth: '100%'
+      width: '100%',
+      maxWidth: step === 'enroll' ? 480 : 380,
+      minWidth: 0,
+      boxSizing: 'border-box'
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
