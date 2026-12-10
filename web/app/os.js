@@ -81028,7 +81028,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     me,
     gate,
     ledgerScope,
-    onSelectLedgerTill
+    onSelectLedgerTill,
+    onHandover,
+    onOpenDrawer
   }) {
     const [open, setOpen] = useState(false);
     const [pending, setPending] = useState(null); // option key awaiting confirmation
@@ -81198,7 +81200,73 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       n: "check",
       s: 13,
       c: CD.ink
-    }))), /*#__PURE__*/React.createElement("div", {
+    }))), onHandover && at || onOpenDrawer ? /*#__PURE__*/React.createElement("div", {
+      "data-till-actions": true,
+      style: {
+        borderTop: `1px solid ${CD.lineSoft}`,
+        padding: '4px 0'
+      }
+    }, onHandover && at && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-till-handover": true,
+      onClick: () => {
+        setOpen(false);
+        onHandover();
+      },
+      style: {
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '8px 12px',
+        background: 'transparent',
+        border: 0,
+        cursor: 'pointer',
+        textAlign: 'left',
+        fontSize: 12,
+        color: CD.ink
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "users",
+      s: 13,
+      c: CD.mute
+    }), " Hand ", at.name.replace(/\s+—.*/, ''), " over", /*#__PURE__*/React.createElement("span", {
+      style: {
+        marginLeft: 'auto',
+        color: CD.faint,
+        fontSize: 10.5
+      }
+    }, "PIN")), onOpenDrawer && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-till-open": true,
+      onClick: () => {
+        setOpen(false);
+        onOpenDrawer();
+      },
+      style: {
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '8px 12px',
+        background: 'transparent',
+        border: 0,
+        cursor: 'pointer',
+        textAlign: 'left',
+        fontSize: 12,
+        color: CD.ink
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "plus",
+      s: 13,
+      c: CD.mute
+    }), " Open a till", /*#__PURE__*/React.createElement("span", {
+      style: {
+        marginLeft: 'auto',
+        color: CD.faint,
+        fontSize: 10.5
+      }
+    }, "Cash drawer"))) : null, /*#__PURE__*/React.createElement("div", {
       style: {
         padding: '8px 12px',
         borderTop: `1px solid ${CD.lineSoft}`,
@@ -86324,7 +86392,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       gate: tillGate,
       lockTill: (ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner',
       ledgerScope: ledgerScope,
-      onSelectLedgerTill: selectLedgerTill
+      onSelectLedgerTill: selectLedgerTill,
+      onHandover: () => proveMe(() => setHandover(true)),
+      onOpenDrawer: () => openApp('till')
     }))), /*#__PURE__*/React.createElement("div", {
       className: "tenant-right"
     }, stage !== 'signup-welcome' && /*#__PURE__*/React.createElement(Ticker, {
