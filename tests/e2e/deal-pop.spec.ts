@@ -259,3 +259,50 @@ test("Hold in the pop-up, or the H key outside a field, puts the deal on hold; t
   await expect(pop).toHaveCount(0);
   await expect((await toolsBar(page)).getByRole("button", { name: "2 deals on hold" })).toBeVisible();
 });
+
+test("over the desk the form is v2.8: the kind is one chip (T), the dot flips the deal (F), what the amount needs, and the strip", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await signInAtDesk(page, "j.masri");
+  await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
+  const pop = page.locator('[data-deal-pop="open"]');
+  await expect(pop.locator(".cd-v28-title")).toHaveText("New transaction");
+  await expect(pop.locator(".cd-tx-types-bar")).toHaveCount(0);
+  const kind = pop.locator("[data-v28-kind]");
+  await expect(kind).toContainText("Exchange");
+  await expect(pop.locator("[data-v28-strip]")).toContainText("Draft");
+  await expect(pop.locator("[data-v28-needs]")).toBeVisible();
+  await expect(pop.locator("[data-v28-needs]")).toHaveAttribute("data-stage", "under");
+
+  /* F flips the deal when no field has the cursor. */
+  const give = pop.locator(".cd-v28-gg .gg-side").first().locator(".cd-v28-ccy");
+  const get = pop.locator(".cd-v28-gg .gg-side.right .cd-v28-ccy");
+  const [g0, r0] = [(await give.textContent())!.trim(), (await get.textContent())!.trim()];
+  await pop.locator(".cd-v28-title").click();
+  await page.keyboard.press("f");
+  await expect(give).toHaveText(r0);
+  await expect(get).toHaveText(g0);
+  await pop.locator(".cd-tx-swap").click();
+  await expect(give).toHaveText(g0);
+
+  /* T opens the kinds; picking one changes the form. */
+  await page.keyboard.press("t");
+  const kinds = pop.locator("[data-v28-kinds]");
+  await expect(kinds).toBeVisible();
+  await expect(kinds.getByRole("menuitem")).toHaveCount(6);
+  await kinds.getByRole("menuitem", { name: /Money order/ }).click();
+  await expect(kinds).toHaveCount(0);
+  await expect(kind).toContainText("Money order");
+  await expect(pop.locator("[data-v28-exchange]")).toHaveCount(0);
+  await kind.click();
+  await kinds.getByRole("menuitem", { name: /Exchange/ }).click();
+  await expect(pop.locator("[data-v28-exchange]")).toBeVisible();
+
+  /* Typing an F or a T in a field is typing. */
+  const who = pop.locator(".cd-tx-customer input");
+  await who.fill("");
+  await who.pressSequentially("Taft");
+  await expect(who).toHaveValue("Taft");
+  await expect(kinds).toHaveCount(0);
+  await expect(give).toHaveText(g0);
+  await pop.locator(".cd-tx-x").click();
+});
