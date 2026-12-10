@@ -317,6 +317,7 @@ export const branches = pgTable(
        board and the market sync leaves it alone. Migration 067; null is
        unlocked. Who locked it is a staff id, for the screen and the log. */
     ratesLockedAt: timestamp("rates_locked_at", { withTimezone: true }),
+    ratesLockedUntil: timestamp("rates_locked_until", { withTimezone: true }),
     ratesLockedBy: text("rates_locked_by"),
     /* Branch province. Unknown means the counter path only. Quebec is counter only. Migration 081. */
     province: text("province"),

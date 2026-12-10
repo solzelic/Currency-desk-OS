@@ -13,7 +13,7 @@
    server dutifully wrote zero over real money. That bug passed every test
    in the repository.
    ============================================================ */
-import { seamTest as test, expect, hasLedger, signInAtDesk, ledger } from "./fixtures";
+import { seamTest as test, expect, hasLedger, signInAtDesk, ledger, openCashDrawer as openDrawerFromDesk } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
@@ -74,7 +74,7 @@ async function saveDrawerCount(page: Page) {
 }
 
 async function openCashDrawer(page: Page) {
-  await page.getByText(/Cash Drawer/i).first().click();
+  await openDrawerFromDesk(page);
   await expect(page.getByText(/Cash drawer/i).first()).toBeVisible();
   await settleCashDrawerChrome(page);
 }

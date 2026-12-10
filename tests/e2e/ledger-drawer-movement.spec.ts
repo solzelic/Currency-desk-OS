@@ -11,7 +11,7 @@
    Toronto window. */
 import { createRequire } from "node:module";
 import path from "node:path";
-import { test, expect, hasLedger, signInAtDesk, landOnDesktop } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, landOnDesktop, openCashDrawer } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 const ISRAEL = "Asia/Jerusalem";
@@ -204,7 +204,7 @@ async function openSummary(page: Page, till = TILL) {
   await signInAtDesk(page, "j.masri");
   const skip = page.locator(".cdos-tour-skip");
   if (await skip.isVisible().catch(() => false)) await skip.click();
-  await page.locator('#appbar [data-app="till"]').click();
+  await openCashDrawer(page);
   const switcher = page.locator('xpath=//button[@title="Switch till at this location" and not(ancestor::*[@id="tenantbar"])]');
   await switcher.click();
   await page.getByRole("button", { name: till }).click();
@@ -244,7 +244,7 @@ test("an unread book says so, and a read book shows the rounded drawer", async (
   await landOnDesktop(page);
   const skip = page.locator(".cdos-tour-skip");
   if (await skip.isVisible().catch(() => false)) await skip.click();
-  await page.locator('#appbar [data-app="till"]').click();
+  await openCashDrawer(page);
   await expect(page.getByText(new RegExp("ledger till\\s+" + TILL)).first()).toBeVisible({ timeout: 20_000 });
   await page.locator('#appbar [data-app="reports"]').click();
   await page.getByText("Period Summary").first().click();

@@ -199,19 +199,25 @@ test("a manager locks the rates, the board stops taking changes, and Unlock open
 /* One lock. The desk's top bar had its own lock, kept in this browser
    only: it held this desk's prices and nobody else knew. Both buttons
    now lock the branch on the server, and each shows what the other did. */
-test("the desk's top-bar lock and the Rates lock are the same lock", async ({ page }) => {
+test("the desk's session-menu lock and the Rates lock are the same lock", async ({ page }) => {
   await openRates(page, "r.haddad");
   await expect(page.getByTitle(HANDLE).first()).toBeVisible();
-  const top = page.getByTitle("Lock rates for this branch", { exact: true });
+  /* The lock left the top bar of a desktop with the other tools. The
+     session menu's row is the same toggle. */
+  const menuLock = async () => {
+    await page.locator(".mb-op-power:visible").click();
+    return page.locator(".mb-menu").getByRole("button", { name: "Lock rates", exact: true });
+  };
   try {
     const locked = page.waitForResponse((r) => r.url().endsWith("/api/rates/lock") && r.request().method() === "PUT");
-    await top.click();
+    await (await menuLock()).click();
     expect((await locked).status()).toBe(200);
     await expect(page.getByRole("button", { name: "Locked", exact: true })).toBeVisible();
     await expect(page.getByText("Rates are locked. Unlock them to make changes.")).toBeVisible();
 
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
-    await expect(page.getByTitle("Lock rates for this branch", { exact: true })).toBeVisible();
+    await expect(await menuLock()).toBeVisible();
+    await page.locator(".mb-op-power:visible").click();
     expect((await page.evaluate(async () => (await fetch("/api/rates")).json())).locked).toBeNull();
   } finally {
     await page.evaluate(() => fetch("/api/rates/lock", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ locked: false }) }));

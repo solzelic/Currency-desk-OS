@@ -1503,7 +1503,7 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
   /* =====================================================================
      LEDGER — immutable record list
   ===================================================================== */
-  function Ledger({ rows, setRows, clients, setClients, settings, me, perms, log, setReceipt, client, setClient, newSignal, onNewConsumed, openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal, focusSignal, rateVersion, dayClosed, onOpenDayClose, cheques, setCheques, chequeSchedule, onOpenCheques, onOpenCompliance, registerNav, winId, onFileLCTR, serverBacked, onTillChanged, subs, beneficiaries }) {
+  function Ledger({ rows, setRows, clients, setClients, settings, me, perms, log, setReceipt, client, setClient, newSignal, onNewConsumed, searchSignal, openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal, focusSignal, rateVersion, dayClosed, onOpenDayClose, cheques, setCheques, chequeSchedule, onOpenCheques, onOpenCompliance, registerNav, winId, onFileLCTR, serverBacked, onTillChanged, subs, beneficiaries , onNewDeal }) {
     const can = (k) => me.role === 'Owner' ? true : !!perms.Teller[k];
     /* One list in the document. A hidden copy of the same date made
        getByText land on the invisible one. */
@@ -1588,6 +1588,12 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
 
     // menu-bar "New" signal opens the modal — works whether the Ledger was
     // already open or is being mounted fresh by the same click (timestamped intent)
+    /* The desk's search hands its words over: the Ledger shows the same
+       deals the search counted. */
+    const lastSearch = useRef(0);
+    useEffect(() => {
+      if (searchSignal && searchSignal.n && searchSignal.n !== lastSearch.current) { lastSearch.current = searchSignal.n; setQ(searchSignal.q || ''); }
+    }, [searchSignal]);
     const lastNew = useRef(0);
     useEffect(() => {
       if (newSignal && newSignal.n && newSignal.n !== lastNew.current) {
@@ -1612,7 +1618,16 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
     useEffect(() => { if (focusSignal && focusSignal.n && focusSignal.n !== lastFocus.current) { lastFocus.current = focusSignal.n; setFocusRefs((focusSignal.refs && focusSignal.refs.length) ? focusSignal.refs : null); setFocusLabel(focusSignal.label || ''); } }, [focusSignal]);
 
     // day-closed guard: block opening the New-Transaction modal
-    const openNew = () => { if (dayClosed) { onOpenDayClose && onOpenDayClose(); return; } setModal(true); };
+    /* On a desktop the desk owns New transaction: it opens the same form as
+       a pop-up over the desk and keeps a started deal on hold if it is
+       left. A phone, a Ledger mounted without the desk, and a desk without
+       the guided form (this file's own sheet is the fallback) open the
+       form here as before. */
+    const openNew = () => {
+      if (dayClosed) { onOpenDayClose && onOpenDayClose(); return; }
+      if (onNewDeal && window.CDOS && window.CDOS.TxModal && window.innerWidth > 430) { onNewDeal(client || ''); return; }
+      setModal(true);
+    };
 
     const flags = useMemo(() => computeFlags(rows, clients, settings), [rows, clients, settings, deskFacts]);
     const detail = detailId != null ? rows.find(r => r.id === detailId) : null;

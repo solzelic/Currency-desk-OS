@@ -1017,7 +1017,7 @@
     </div>);
   }
 
-  function SettingsView({ perms, setPerms, settings, setSettings, me, serverRole, serverStaffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump, rows, setRows, clients, setClients, onOpenLedger, askPin, reqPin }) {
+  function SettingsView({ perms, setPerms, settings, setSettings, me, serverRole, serverStaffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump, rows, setRows, clients, setClients, onOpenLedger, askPin, reqPin, station, onSignOut , moreRoom, setMoreRoom}) {
     const idvShop = window.CDOS.useIdvShop();
     const idvLeadText = window.CDOS.idvLead(idvShop);
     /* Re-render when the ledger's pack and lines arrive. Without this the
@@ -1028,6 +1028,15 @@
     const canSys = me.role === 'Owner' || me.role === 'Manager' || perms.Teller.canSettings;
     const pinOwner = serverRole ? serverRole === 'administrator' : me.role === 'Owner';
     const [tab, setTab] = useState(canSys ? 'business' : 'account');
+    /* Where this session is signed in, for My account. An owner may sign
+       in at any location; anyone else only at the ones on their record. */
+    const [locAsk, setLocAsk] = useState(false);
+    const hereBranch = station && (branches || []).find(b => b.id === station.branchId);
+    const hereTill = hereBranch && (hereBranch.tills || []).find(t => t.id === station.tillId);
+    const hereText = hereBranch ? hereBranch.name + (hereTill ? ' · ' + String(hereTill.name || '').replace(/\s+—.*/, '') : '') : '';
+    const myRecord = (settings.employees || []).find(e => e.name === me.name);
+    const myPlaces = me.role === 'Owner' ? (branches || []) : (branches || []).filter(b => myRecord && Array.isArray(myRecord.branches) && myRecord.branches.includes(b.id));
+    const canChangeLocation = myPlaces.length > 1;
     const [packRev, setPackRev] = useState(0);
     const [addingLoc, setAddingLoc] = useState(false);   // enterprise Add-location modal (shared with Branch Network's rail)
     const [importing, setImporting] = useState(false);
@@ -1452,6 +1461,9 @@
             <span className="block text-[10.5px] truncate" style={{ color: tab === 'account' ? 'var(--cd-on-ink-soft)' : CD.faint }}>{me.role} · My account</span>
           </span>
         </button>
+        <button onClick={() => setTab('desk')} data-settings-desk className="w-full flex items-center gap-2.5 px-2.5 py-2 mb-3 text-left text-sm" style={{ borderRadius: 8, background: tab === 'desk' ? CD.ink : 'transparent', color: tab === 'desk' ? 'var(--cd-on-ink)' : CD.text }}>
+          <Ic n="grid4" s={15} c={tab === 'desk' ? 'var(--cd-on-ink)' : CD.mute} /> Desk layout
+        </button>
         {canSys && <div className="flex items-center gap-2 px-2.5 py-2 mb-2" style={{ background: CD.panel, border: `1px solid ${CD.line}`, borderRadius: 9 }}>
           <Ic n="search" s={14} c={CD.faint} />
           <input value={navQ} onChange={e => setNavQ(e.target.value)} placeholder="Search settings…" className="outline-none text-[12.5px] bg-transparent w-full" />
@@ -1476,6 +1488,8 @@
       {/* panels */}
       <div className="flex-1 overflow-auto p-5" style={{ maxWidth: 700 }}>
 
+        {tab === 'desk' && <DeskLayoutPanel settings={settings} setSettings={setSettings} me={me} moreRoom={!!moreRoom} setMoreRoom={setMoreRoom} onTicker={canSys ? () => setTab('ticker') : null} />}
+
         {tab === 'account' && (<div>
           <SectionTitle icon="id" title="My account" sub="Your personal details and preferences. Every staff member manages their own here — no system access needed." />
           <div className="flex items-center gap-4 mb-5 p-4" style={{ border: `1px solid ${CD.line}`, borderRadius: 14, background: CD.panel }}>
@@ -1488,6 +1502,15 @@
             <Field label="Work email"><input value={myProf.email || ''} onChange={e => setProf('email', e.target.value)} placeholder="you@business.com" className="w-full text-sm px-2.5 py-2 outline-none" style={inSty} /></Field>
             <Field label="Mobile phone"><input value={myProf.phone || ''} onChange={e => setProf('phone', e.target.value)} placeholder="(416) 555-0000" className="w-full text-sm px-2.5 py-2 outline-none" style={inSty} /></Field>
           </div>
+          {hereText && <div data-signed-in-at className="mt-5 pt-3 flex items-center justify-between gap-3" style={{ borderTop: `1px solid ${CD.line}` }}>
+            <div className="min-w-0">
+              <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Signed in at</div>
+              <div className="text-sm truncate" style={{ color: CD.ink }}>{hereText}</div>
+              {!canChangeLocation && <div className="text-[11px] mt-0.5" style={{ color: CD.mute }}>{me.role === 'Owner' ? 'This business has one location.' : 'This is the one location you are assigned to.'}</div>}
+            </div>
+            {canChangeLocation && onSignOut && <button type="button" onClick={() => setLocAsk(true)} className="text-[12.5px] font-semibold flex-none" style={{ minHeight: 36, padding: '0 14px', borderRadius: 10, border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', color: CD.ink, cursor: 'pointer' }}>Change location…</button>}
+          </div>}
+          {locAsk && <ChangeLocationAsk here={hereText} onCancel={() => setLocAsk(false)} onSignOut={() => { setLocAsk(false); onSignOut(); }} />}
           <div className="mt-5 pt-3" style={{ borderTop: `1px solid ${CD.line}` }}>
             <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Appearance</div>
             <div className="text-sm" style={{ color: CD.ink }}>Theme</div>
@@ -2096,6 +2119,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
             <Field label="Legal business name"><Inp k="bizName" placeholder="York Foreign Exchange Inc." /></Field>
             <Field label="Operating / trade name"><Inp k="operatingName" placeholder="York Currency Exchange" /></Field>
             <Field label={showsFintracIdentity(settings) ? "FINTRAC MSB registration #" : "MSB registration #"} desc="Your money-services-business registration number."><Inp k="msbNumber" placeholder="M21-0000000" /></Field>
+            <Field label="Registration expires" desc="When the registration runs out. Home reminds you sixty days before."><Inp k="msbExpiry" type="date" /></Field>
             <Field label="Desk name" desc="The desk shown under your branch in the header — e.g. Desk 1."><Inp k="deskName" placeholder="Desk 1" /></Field>
             <Field label="Phone"><Inp k="bizPhone" placeholder="(416) 555-0100" /></Field>
             <Field label="Email"><Inp k="bizEmail" placeholder="desk@business.com" /></Field>
@@ -2560,6 +2584,64 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         </div>
       )}
     </div></SettingsCtx.Provider>);
+  }
+
+  /* Changing location is not a switch. A person signs in to one location
+     (the Branch and Access Model in cdos-os.jsx), so the way to another
+     one is to sign out and choose it at sign-in. This says so before it
+     happens. Cancel and Escape leave the session alone. */
+  /* Desk layout. Built to the Desk layout section in the Settings design
+     file. Just you: where the dock sits, how long the rate ticker runs,
+     how big the words are. The same choices sit under the CurrencyDesk
+     mark on the desk, and both read and write one place: this person's
+     own profile in the shop's settings (settings.staff[name].desk), so
+     the layout follows them to any till. More room is the one that is
+     not kept; it lasts until the desk is left. */
+  const DeskGroup = ({ title, children }) => (<div className="mb-5"><div className="text-[11px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>{title}</div>{children}</div>);
+  function DeskLayoutPanel({ settings, setSettings, me, moreRoom, setMoreRoom, onTicker }) {
+    const lay = window.CDOS.deskLayoutOf(settings, me.name);
+    const setLay = (k, v) => setSettings(s0 => { const st = s0.staff || {}; const mine = st[me.name] || {}; return { ...s0, staff: { ...st, [me.name]: { ...mine, desk: { ...(mine.desk || {}), [k]: v } } } }; });
+    return (<div data-desk-layout>
+      <SectionTitle icon="grid4" title="Desk layout" sub="Just you. Where things sit on your home screen and how big the words are. It follows you to any till you sign in at, and the same choices sit under the CurrencyDesk logo on the desk." />
+      <DeskGroup title="Dock">
+        <Row title="Dock position" desc="Where your apps sit. Left or Bottom leaves two bars across the top instead of three."><Seg value={lay.dock} onPick={v => setLay('dock', v)} opts={[['top', 'Top'], ['left', 'Left'], ['bottom', 'Bottom']]} /></Row>
+      </DeskGroup>
+      <DeskGroup title="Rate ticker">
+        <Row title="Length" desc="Half shares the second bar with your shop name. Full length gives rates the whole bar, and your till moves up beside the clock."><Seg value={lay.tick} onPick={v => setLay('tick', v)} opts={[['off', 'Off'], ['half', 'Half'], ['full', 'Full length']]} /></Row>
+        <Row title="Shows" desc="The spot rate from the Rate Board, or your own sell or buy rate as published. Also one click away on the rate badge."><Seg value={lay.shows} onPick={v => setLay('shows', v)} opts={[['spot', 'Spot'], ['sell', 'We sell'], ['buy', 'We buy']]} /></Row>
+        {onTicker && <Row title="What the ticker shows" desc="Which currencies, the speed and the direction, for the whole shop."><button type="button" onClick={onTicker} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.ink }}>Ticker tape</button></Row>}
+      </DeskGroup>
+      <DeskGroup title="Top of the screen">
+        <Row title="Fold the CurrencyDesk logo to its mark" desc="The full name shows for a few seconds, then tucks away. Click the mark for Home, the App Store and this layout."><Sw on={lay.fold} click={() => setLay('fold', !lay.fold)} /></Row>
+        <Row title="Show my till beside the clock" desc="Whenever the second bar is not showing it: with the ticker at full length, or with More room on."><Sw on={lay.chip} click={() => setLay('chip', !lay.chip)} /></Row>
+        <Row title="More room" desc="Hides the shop bar and the dock until you bring them back from the logo. Lasts until you leave the desk."><Sw on={moreRoom} click={() => setMoreRoom && setMoreRoom(!moreRoom)} /></Row>
+      </DeskGroup>
+      <DeskGroup title="Reading">
+        <Row title="Text size" desc="Makes the words bigger across your desk: the bars, menus, search, cards and alerts. The bars keep their height."><Seg value={lay.text} onPick={v => setLay('text', v)} opts={[['m', 'Standard'], ['l', 'Large'], ['xl', 'Larger']]} /></Row>
+      </DeskGroup>
+      <DeskGroup title="Search">
+        <Row title="Open search" desc="From anywhere on the desk. Names, amounts, dates, currencies and tellers all work."><span className="text-xs" style={{ fontFamily: 'Space Mono, monospace', color: CD.ink }}>Ctrl or ⌘ + K</span></Row>
+      </DeskGroup>
+    </div>);
+  }
+
+  function ChangeLocationAsk({ here, onSignOut, onCancel }) {
+    React.useEffect(() => {
+      const h = (e) => { if (e.key === 'Escape') onCancel(); };
+      document.addEventListener('keydown', h);
+      return () => document.removeEventListener('keydown', h);
+    }, []);
+    return ReactDOM.createPortal(
+      <div data-change-location="ask" onMouseDown={onCancel} style={{ position: 'fixed', inset: 0, zIndex: 100000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, background: 'var(--cd-scrim)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' }}>
+        <div role="alertdialog" aria-modal="true" aria-labelledby="cd-loc-title" onMouseDown={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 380, background: CD.paper, border: `1px solid ${CD.ink}`, borderRadius: 18, boxShadow: '0 30px 70px var(--cd-scrim)', padding: '22px 22px 18px' }}>
+          <div id="cd-loc-title" className="text-[17px] font-bold" style={{ color: CD.ink }}>You will be signed out</div>
+          <div className="text-[12.5px] mt-2" style={{ color: CD.mute, lineHeight: 1.5 }}>You are signed in at {here}. To work from another location, sign out and choose it when you sign back in.</div>
+          <div className="flex gap-2 mt-5">
+            <button type="button" autoFocus onClick={onCancel} className="flex-1 text-sm font-semibold" style={{ minHeight: 44, borderRadius: 12, border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', color: CD.ink, cursor: 'pointer' }}>Stay here</button>
+            <button type="button" onClick={onSignOut} className="flex-1 text-sm font-semibold" style={{ minHeight: 44, borderRadius: 12, border: `1px solid ${CD.ink}`, background: CD.ink, color: 'var(--cd-on-ink)', cursor: 'pointer' }}>Sign out</button>
+          </div>
+        </div>
+      </div>, document.body);
   }
 
   window.CDOS = Object.assign(window.CDOS || {}, { SettingsView });
