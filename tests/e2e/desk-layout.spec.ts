@@ -132,7 +132,7 @@ test("Settings, Desk layout and the desk menu write one place, and each person h
     const settings = { staff: { "A. One": { desk: { dock: "left", tick: "full", text: "xl", fold: false } }, "B. Two": { desk: { dock: "sideways", text: "huge" } } } };
     return { a: of(settings, "A. One"), b: of(settings, "B. Two"), c: of(settings, "C. Three") };
   });
-  expect(read.a).toEqual({ dock: "left", tick: "full", text: "xl", fold: false, chip: true });
-  expect(read.b).toEqual({ dock: "top", tick: "half", text: "m", fold: true, chip: true });
+  expect(read.a).toEqual({ dock: "left", tick: "full", text: "xl", shows: "spot", fold: false, chip: true });
+  expect(read.b).toEqual({ dock: "top", tick: "half", text: "m", shows: "spot", fold: true, chip: true });
   expect(read.c).toEqual(read.b);
 });

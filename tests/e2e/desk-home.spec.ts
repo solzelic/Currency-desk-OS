@@ -210,3 +210,30 @@ test("a teller's Home says it is a teller's view", async ({ page }) => {
   await expect(home.getByText(/^What a .+ handles/)).toBeVisible();
   await expect(home.getByText(/^Everything on the desk/)).toHaveCount(0);
 });
+
+test("cash under its reorder point, a stale board and a registration running out each become a card", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  const cards = await page.evaluate(() => {
+    const build = (window as any).CDOS.buildHomeCards;
+    const day = Date.parse("2026-12-10T12:00:00Z");
+    return build({
+      today: "2026-12-10", alertList: { rpt: [], str: [], kyc: [] }, jViol: [], clients: {}, cheques: [],
+      homeCcy: "CAD", floors: { USD: 5000, EUR: 2000, GBP: 0 },
+      position: { byCode: { USD: { qty: 1200, vault: 1000, till: 200 }, EUR: { qty: 2500, vault: 2500, till: 0 }, GBP: { qty: 10, vault: 10, till: 0 } } },
+      board: { publishedAt: day - 3 * 86400000 }, marketAt: day - 3600000, autoPublish: false, now: day, dayText: () => "Mon 7 Dec",
+      msbExpiry: "2027-01-20", msbNumber: "M21-0098765", isOwner: true,
+      can: () => true,
+    }).map((c: any) => ({ id: c.id, title: c.title, keep: !!c.keep, ch: c.ch }));
+  });
+  expect(cards.map((c: any) => c.id)).toEqual(["float:USD", "board", "reg"]);
+  expect(cards[0]).toMatchObject({ title: "USD is running low", ch: "bell" });
+  expect(cards[1]).toMatchObject({ title: "The rate board is out of date", ch: "bell" });
+  expect(cards[2]).toMatchObject({ title: "Renew your MSB registration", keep: true, ch: "alert" });
+  /* Not the owner, auto-publish on, or a lock: those cards stay away. */
+  const none = await page.evaluate(() => (window as any).CDOS.buildHomeCards({
+    today: "2026-12-10", alertList: { rpt: [], str: [], kyc: [] }, jViol: [], clients: {}, cheques: [],
+    board: { publishedAt: 1 }, marketAt: 2, autoPublish: true, now: 1e13, msbExpiry: "2026-12-20", isOwner: false, can: () => true,
+  }).length);
+  expect(none).toBe(0);
+});

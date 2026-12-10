@@ -2119,6 +2119,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
             <Field label="Legal business name"><Inp k="bizName" placeholder="York Foreign Exchange Inc." /></Field>
             <Field label="Operating / trade name"><Inp k="operatingName" placeholder="York Currency Exchange" /></Field>
             <Field label={showsFintracIdentity(settings) ? "FINTRAC MSB registration #" : "MSB registration #"} desc="Your money-services-business registration number."><Inp k="msbNumber" placeholder="M21-0000000" /></Field>
+            <Field label="Registration expires" desc="When the registration runs out. Home reminds you sixty days before."><Inp k="msbExpiry" type="date" /></Field>
             <Field label="Desk name" desc="The desk shown under your branch in the header — e.g. Desk 1."><Inp k="deskName" placeholder="Desk 1" /></Field>
             <Field label="Phone"><Inp k="bizPhone" placeholder="(416) 555-0100" /></Field>
             <Field label="Email"><Inp k="bizEmail" placeholder="desk@business.com" /></Field>
@@ -2607,6 +2608,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       </DeskGroup>
       <DeskGroup title="Rate ticker">
         <Row title="Length" desc="Half shares the second bar with your shop name. Full length gives rates the whole bar, and your till moves up beside the clock."><Seg value={lay.tick} onPick={v => setLay('tick', v)} opts={[['off', 'Off'], ['half', 'Half'], ['full', 'Full length']]} /></Row>
+        <Row title="Shows" desc="The spot rate from the Rate Board, or your own sell or buy rate as published. Also one click away on the rate badge."><Seg value={lay.shows} onPick={v => setLay('shows', v)} opts={[['spot', 'Spot'], ['sell', 'We sell'], ['buy', 'We buy']]} /></Row>
         {onTicker && <Row title="What the ticker shows" desc="Which currencies, the speed and the direction, for the whole shop."><button type="button" onClick={onTicker} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.ink }}>Ticker tape</button></Row>}
       </DeskGroup>
       <DeskGroup title="Top of the screen">

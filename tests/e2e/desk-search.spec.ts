@@ -168,3 +168,32 @@ test("before anything is typed, Search lists the customers of the newest deals",
     await takeOut(page);
   }
 });
+
+test("the summary row totals the deals it found the way the Ledger does", async ({ page }) => {
+  test.skip(hasLedger, "with a real book the deals come from the ledger, not from this browser");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await page.evaluate(() => {
+    const rows = JSON.parse(localStorage.getItem("cdos_rows_v1") || "[]");
+    rows.push(
+      { id: "t-recent-4", ref: "T-4", date: "2026-12-08", time: "10:00", customer: "Zyx Total", type: "Currency Exchange", inAmt: 1000, inCcy: "CAD", outAmt: 720, outCcy: "USD", status: "posted" },
+      { id: "t-recent-5", ref: "T-5", date: "2026-12-09", time: "11:00", customer: "Zyx Total", type: "Currency Exchange", inAmt: 250.5, inCcy: "CAD", outAmt: 180, outCcy: "USD", status: "posted" },
+    );
+    localStorage.setItem("cdos_rows_v1", JSON.stringify(rows));
+  });
+  await page.reload();
+  await landOnDesktop(page);
+  try {
+    const expected = await page.evaluate(() => {
+      const rows = JSON.parse(localStorage.getItem("cdos_rows_v1") || "[]").filter((r: any) => r.customer === "Zyx Total");
+      return (window as any).CDOS.sumDealHome(rows, "CAD").total;
+    });
+    await page.keyboard.press("Control+k");
+    const box = page.getByRole("dialog", { name: "Search this desk" });
+    await box.locator("input").fill("zyx");
+    await expect(box.getByText("2 deals match", { exact: true })).toBeVisible();
+    await expect(box.getByText(/^CAD [\d,.]+ paid in/)).toContainText(Number(expected).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  } finally {
+    await takeOut(page);
+  }
+});

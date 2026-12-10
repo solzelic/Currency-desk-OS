@@ -716,8 +716,8 @@
      apps and actions. Deals are read with the Ledger's own search
      (window.CDOS.makeSearch), over the same rows the Ledger shows this
      person, and only when their dock has the Ledger; customers only when
-     it has Clients. It counts deals and does not add them up: a total
-     across currencies is the ledger's to give, not this box's.
+     it has Clients. The summary row adds them up with the Ledger's own
+     sumDealHome, so its total is the Ledger's for the same deals.
      "Needs attention" is the list Home and the bell show, nothing new.
      Before anything is typed it lists the customers of the newest deals.
      Not here yet, from the design file: totals by teller and by kind. */
@@ -748,7 +748,13 @@
         live.slice().sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))).forEach(r => { if (r.customer && (clients || {})[r.customer] && !seen.includes(r.customer) && seen.length < 5) seen.push(r.customer); });
         seen.forEach((n, i) => { const c = live.filter(r => r.customer === n).length; out.push({ k: 'customer', name: n, title: n, sub: c === 1 ? '1 deal' : c + ' deals', group: i ? '' : 'Recent customers' }); });
       }
-      if (deals.length && want('deal')) out.push({ k: 'sum', title: deals.length === 1 ? '1 deal matches' : deals.length + ' deals match', sub: 'See them in the Ledger', group: 'Summary' });
+      /* The total is the Ledger's own (window.CDOS.sumDealHome): the home
+         leg of each deal, in the desk's money. A deal with no home leg is
+         counted apart, never guessed. */
+      const home = deskHome() || 'CAD';
+      const vol = deals.length && window.CDOS.sumDealHome ? window.CDOS.sumDealHome(deals, home) : null;
+      const totalText = vol && vol.total != null ? home + ' ' + Number(vol.total).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+      if (deals.length && want('deal')) out.push({ k: 'sum', title: deals.length === 1 ? '1 deal matches' : deals.length + ' deals match', sub: totalText ? totalText + ' paid in' + (vol.unvalued ? ' \u00b7 ' + vol.unvalued + ' with no ' + home + ' leg' : '') : 'See them in the Ledger', total: totalText, unvalued: vol ? vol.unvalued : 0, group: 'Summary' });
       if (want('customer')) custs.slice(0, 5).forEach((n, i) => { const c = live.filter(r => r.customer === n).length; out.push({ k: 'customer', name: n, title: n, sub: seeDeals ? (c === 1 ? '1 deal' : c + ' deals') : 'Customer', group: i ? '' : 'Customers' }); });
       if (want('deal')) deals.slice(0, 8).forEach((d, i) => out.push({ k: 'deal', d, title: (d.type || 'Deal') + ', ' + amt(d.inAmt, d.inCcy), sub: (d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), right: d.ref || '', group: i ? '' : 'Deals \u00b7 ' + deals.length, more: i === 7 && deals.length > 8 ? deals.length - 8 : 0 }));
       /* What needs attention is the same list Home and the bell show: one
@@ -793,6 +799,7 @@
         <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Ledger</button></div></>); }
       if (cur.k === 'sum') return (<>
         <div className="pv-s"><div className="big">{found.deals.length}</div><div className="bsub">{found.deals.length === 1 ? 'deal matches' : 'deals match'}{found.chips.length ? ' \u00b7 ' + found.chips.join(' \u00b7 ') : ''}</div>
+          {cur.total && <><div className="k">Paid in</div>{row('Total', cur.total)}{cur.unvalued > 0 && row('Not in the total', cur.unvalued === 1 ? '1 deal' : cur.unvalued + ' deals')}</>}
           <div className="k">Newest</div>{found.deals.slice(0, 4).map(d => <div key={d.id}>{row((d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), amt(d.inAmt, d.inCcy))}</div>)}</div>
         <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Ledger</button></div></>);
       if (cur.k === 'need') return (<>
@@ -878,6 +885,38 @@
     });
     if (x.dayClosed) out.push({ id: 'day', tone: 'info', icon: 'tilldrawer', app: 'till', tag: 'Cash drawer', cta: 'Open cash drawer', title: 'The day is closed', body: 'Nothing can be posted until the day is reopened in the Cash Drawer.' });
     if (x.ratesLocked) out.push({ id: 'rates', tone: 'info', icon: 'lock', app: 'rates', tag: 'Rates · locked', cta: 'Open rates', title: 'Rates are locked for this branch', body: 'Nobody can change the board until they are unlocked.' });
+    /* Cash running low: the ledger's position against the reorder points
+       the shop set (Settings, Cash on hand, vault floors), the same test
+       the Rates app's stock tab makes. */
+    const pos = x.position && x.position.byCode;
+    if (pos) Object.keys(x.floors || {}).forEach(code => {
+      const floor = Number((x.floors || {})[code]);
+      const h = pos[code];
+      if (!(floor > 0) || !h || !(h.qty < floor) || code === x.homeCcy) return;
+      const fmt = (v) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+      out.push({ id: 'float:' + code, tone: 'due', icon: 'coins', app: 'vault', tag: 'Cash \u00b7 running low', cta: 'Open the vault',
+        title: code + ' is running low', body: 'The desk holds ' + fmt(h.qty) + ' ' + code + ', under the reorder point of ' + fmt(floor) + '. Order more before it runs out.',
+        facts: [['Held', fmt(h.qty) + ' ' + code], ['Reorder at', fmt(floor) + ' ' + code], ['In the vault', fmt(h.vault) + ' ' + code], ['In the till', fmt(h.till) + ' ' + code]] });
+    });
+    /* A board left behind: not following the market, not locked, last
+       published over a day ago while the market has been pulled since. */
+    const pubAt = x.board && x.board.publishedAt, mktAt = x.marketAt;
+    if (pubAt && mktAt && !x.ratesLocked && !x.autoPublish && mktAt > pubAt && x.now - pubAt > 86400000) {
+      out.push({ id: 'board', tone: 'due', icon: 'percent', app: 'rates', tag: 'Rates \u00b7 board', cta: 'Open rates',
+        title: 'The rate board is out of date', body: 'It was last published ' + (x.dayText ? x.dayText(pubAt) : '') + '. The market has moved since, and customers still see the old rates.',
+        facts: [['Published', x.dayText ? x.dayText(pubAt) : ''], ['Market pulled', x.dayText ? x.dayText(mktAt) : '']].filter(f => f[1]) });
+    }
+    /* MSB registration renewal, from the expiry the owner keeps in
+       Settings, Business profile. Sixty days out it shows; a compliance
+       item, so it cannot be put off. */
+    const exp = Date.parse(String(x.msbExpiry || '') + 'T00:00:00Z');
+    if (x.isOwner && !isNaN(exp) && !isNaN(day0) && exp - day0 <= 60 * 86400000) {
+      const left = Math.round((exp - day0) / 86400000);
+      out.push({ id: 'reg', tone: 'alert', icon: 'shield', app: 'settings', open: 'settings', tab: 'business', keep: true, tag: 'Registration', cta: 'Open business profile',
+        title: left < 0 ? 'Your MSB registration has expired' : 'Renew your MSB registration',
+        body: left < 0 ? 'The registration on file lapsed ' + (-left === 1 ? 'yesterday' : -left + ' days ago') + '. Renew it with the regulator, then update the date here.' : 'The registration on file runs out ' + (left === 0 ? 'today' : left === 1 ? 'tomorrow' : 'in ' + left + ' days') + '. Renew it with the regulator, then update the date here.',
+        facts: [['Registration', x.msbNumber || ''], ['Expires', x.msbExpiry]].filter(f => f[1]) });
+    }
     /* Two signals, as the design file draws them. Compliance is the
        triangle: it cannot be put off. Everything else is the bell. */
     out.forEach(c => { c.ch = c.keep ? 'alert' : 'bell'; });
@@ -891,7 +930,7 @@
   function deskLayoutOf(settings, name) {
     const d = (((settings || {}).staff || {})[name] || {}).desk || {};
     const one = (v, list) => list.includes(v) ? v : list[0];
-    return { dock: one(d.dock, ['top', 'left', 'bottom']), tick: one(d.tick, ['half', 'off', 'full']), text: one(d.text, ['m', 'l', 'xl']), fold: d.fold !== false, chip: d.chip !== false };
+    return { dock: one(d.dock, ['top', 'left', 'bottom']), tick: one(d.tick, ['half', 'off', 'full']), text: one(d.text, ['m', 'l', 'xl']), shows: one(d.shows, ['spot', 'sell', 'buy']), fold: d.fold !== false, chip: d.chip !== false };
   }
   window.CDOS.deskLayoutOf = deskLayoutOf;
 
@@ -1322,7 +1361,7 @@
     const list = (typeof CUR !== 'undefined' ? CUR : []).filter(c => c.code !== 'CAD');
     return list.map(c => ({ code: c.code, name: c.name, flag: c.flag, mid: book[c.code] ? 1 / book[c.code] : 1 / c.perCadDefault, show: true, chg: c.chg }));
   }
-  function Ticker({ locked, cfg, book, canLock, onToggleLock, onOpenRates }) {
+  function Ticker({ locked, cfg, book, canLock, onSetLock, onOpenRates, lockUntil, shows, onShows, feedLine, timeText }) {
     /* The badge is the control, as the design file draws it. It rolls
        quietly between how rates update (HOURLY, or LOCKED) and what the
        ticker is showing, and a click opens what the desk can do about
@@ -1391,10 +1430,29 @@
     }, [foreign, frozen, frozenSig, tape, home]);
     const shown = items.filter(it => !hidden.includes(it.code) && it.code !== home);
     if (!shown.length) return <div className="mb-ticker-wrap" />;
-    const say = 'Rates ' + (locked ? 'held at the last pull' : 'update hourly') + ', showing the spot rate. Change';
+    /* What the ticker shows: the board's mid (spot), or the shop's own sell
+       or buy rate, priced the way the Rates app prices a published row
+       (window.CDOS.ratesBoard.deskPair over the row's spread or the board's
+       margin). Sell and buy need a published board in this shop's own
+       currency; without one, only spot is offered. */
+    const B = window.CDOS.ratesBoard;
+    const boardCfg = (() => { try { const r = JSON.parse(localStorage.getItem('yorkfx_rates_v1') || 'null'); return r && r.rows && r.buyMargin != null ? r : null; } catch (e) { return null; } })();
+    const canPrice = !foreign && !!boardCfg && !!(B && B.deskPair);
+    const want = canPrice && (shows === 'sell' || shows === 'buy') ? shows : 'spot';
+    const SHOWS = { spot: ['SPOT RATE', 'the spot rate', 'Mid-market, straight from the Rate Board. No margin on it.'], sell: ['WE SELL', 'our sell rate', 'What a customer pays for one unit: the published rate with your margin on it.'], buy: ['WE BUY', 'our buy rate', 'What you pay out for one unit: the published rate less your margin.'] };
+    const pairOf = (it) => {
+      const r = boardCfg && boardCfg.rows[it.code];
+      if (!r || !(r.mid > 0)) return null;
+      const pct = (m) => (r.spread != null ? r.spread : m) * 100;
+      return B.deskPair(r.mid, pct(boardCfg.buyMargin), pct(boardCfg.sellMargin));
+    };
+    const say = 'Rates ' + (locked ? 'held at the last pull' : 'update hourly') + ', showing ' + SHOWS[want][1] + '. Change';
     const SPEED = { slow: 5.2, medium: 3.4, fast: 2.0 };
     const dur = Math.max(20, shown.length * (SPEED[c0.speed] || 3.4));
-    const price = (it) => (!foreign && c0.metric === 'perCad') ? tkMid(1 / it.mid) : tkMid(it.mid);
+    const price = (it) => {
+      if (want !== 'spot') { const p = pairOf(it); return p ? tkMid(p[want]) : '\u00b7'; }
+      return (!foreign && c0.metric === 'perCad') ? tkMid(1 / it.mid) : tkMid(it.mid);
+    };
     const showChg = foreign ? !!(tape && tape.priced && c0.showChange) : c0.showChange;
     const cell = (it, i, k) => (
       <span className="tk-item" key={k + it.code + i}>
@@ -1408,19 +1466,25 @@
       <div ref={wrapRef} className={'mb-ticker-wrap' + (locked ? ' locked' : '')}>
         <button type="button" className={'tk-badge' + (locked ? ' locked' : '') + (menu ? ' open' : '')} title={say} aria-label={say} aria-haspopup="true" aria-expanded={menu} data-rate-badge onClick={() => setMenu(o => !o)}>
           {locked ? <Ic n="lock" s={10} /> : <span className="tk-pulse"></span>}
-          <span className={'tk-roll' + (flip ? ' flip' : '')}><span className="tk-word a">{locked ? 'LOCKED' : 'HOURLY'}</span><span className="tk-word b" aria-hidden="true">SPOT RATE</span></span>
+          <span className={'tk-roll' + (flip ? ' flip' : '')}><span className="tk-word a">{locked ? 'LOCKED' : 'HOURLY'}</span><span className="tk-word b" aria-hidden="true">{SHOWS[want][0]}</span></span>
         </button>
         {menu && <div className="mb-menu mb-menu-solid rate-menu" role="menu" aria-label="Rates on this desk" data-rate-menu>
           <div className="rm-hd">Rates on this desk</div>
           <div className="rm-lab">The ticker shows</div>
-          <div className="rm-fact"><b>Spot rate</b><span>Mid-market, straight from the Rate Board. No margin on it.</span></div>
+          <div className="dm-seg rm-seg" role="group" aria-label="The ticker shows">
+            {['spot', 'sell', 'buy'].map(v => <button type="button" key={v} aria-pressed={want === v} className={want === v ? 'on' : ''} disabled={v !== 'spot' && !canPrice} onClick={() => onShows(v)}>{v === 'spot' ? 'Spot' : v === 'sell' ? 'We sell' : 'We buy'}</button>)}
+          </div>
+          <div className="rm-note">{SHOWS[want][2]}{!canPrice ? ' Sell and buy show once a board is published in this shop\u2019s own currency.' : ''} Kept for you.</div>
           <div className="rm-lab">Updates</div>
-          {[[false, 'Hourly, from the Rate Board'], [true, 'Hold at the last pull']].map(([want, label]) => (
-            <button type="button" key={label} role="menuitemradio" aria-checked={locked === want} disabled={!canLock || locked === want} className={'mb-menu-row rm-opt' + (locked === want ? ' on' : '')} onClick={() => { if (locked !== want) onToggleLock(); }}>
-              <span className="mb-menu-lbl">{label}</span><small>{locked === want ? 'now' : ''}</small>
-            </button>
-          ))}
+          {[['open', 'Hourly, from the Rate Board', null], ['hold', 'Hold at the last pull', null], ['hour', 'Lock for a busy hour', 60]].map(([k, label, mins]) => {
+            const on = k === 'open' ? !locked : k === 'hold' ? (locked && !lockUntil) : (locked && !!lockUntil);
+            return (
+            <button type="button" key={k} role="menuitemradio" aria-checked={on} disabled={!canLock || (on && k !== 'hour')} className={'mb-menu-row rm-opt' + (on ? ' on' : '')} onClick={() => onSetLock(k !== 'open', mins)}>
+              <span className="mb-menu-lbl">{label}</span><small>{on ? (k === 'hour' && lockUntil ? 'until ' + timeText(lockUntil) : 'now') : (k === 'hour' ? '60 min' : '')}</small>
+            </button>);
+          })}
           {!canLock && <div className="rm-note">Only the owner and managers can hold rates.</div>}
+          {feedLine && <><div className="mb-menu-div"></div><div className="rm-prov" data-rate-feed><span>Provider</span><b>{feedLine.provider}</b><i>{feedLine.text}</i></div></>}
           <div className="mb-menu-div"></div>
           <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setMenu(false); onOpenRates(); }}><Ic n="percent" s={16} /> <span className="mb-menu-lbl">Open Pricing &amp; Rates</span><small>margins</small></button>
         </div>}
@@ -2329,6 +2393,32 @@
       document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
       return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
     }, [deskMenu]);
+    /* What Home reads from the server beyond the shell's own state: the
+       ledger's position (for cash running low), the board and its
+       publish time, and when the market was last pulled. Read on the
+       desktop, again every five minutes. A read that fails leaves its
+       card out; it never guesses. */
+    const [homeFeeds, setHomeFeeds] = useState({});
+    useEffect(() => {
+      if (stage !== 'desktop' || !srvUser) return undefined;
+      let stop = false;
+      const get = (u) => fetch(u, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).catch(() => null);
+      const pull = async () => {
+        const [pos, rates, market] = await Promise.all([get('/api/ledger/position'), get('/api/rates'), get('/api/rates/market')]);
+        if (stop) return;
+        const read = window.CDOS.ratesReadPosition;
+        setHomeFeeds({
+          position: pos && read ? read(pos) : null,
+          board: rates && rates.board ? { publishedAt: rates.board.publishedAt } : null,
+          autoPublish: !!(rates && rates.autoPublish),
+          marketAt: market && market.fetchedAt ? market.fetchedAt : null,
+          provider: market && market.provider ? market.provider : null,
+        });
+      };
+      pull();
+      const t = setInterval(pull, 300000);
+      return () => { stop = true; clearInterval(t); };
+    }, [stage, srvUser]);
     const peekTimer = useRef(null);
     useEffect(() => () => clearTimeout(peekTimer.current), []);
     const [acctMenu, setAcctMenu] = useState(false);
@@ -2953,6 +3043,30 @@
        while it is on, and tells the Rates app (a storage event) when it
        changes here. */
     const canLock = !!srvUser && ['branch_manager', 'administrator'].includes(srvUser.role);
+    /* Lock with an end time (Lock for a busy hour): the server ends it by
+       itself; the desk drops its own hold when the time passes and reads
+       the server again. */
+    const [lockUntil, setLockUntil] = useState(null);
+    useEffect(() => {
+      if (!lockUntil) return undefined;
+      const t = setTimeout(() => {
+        setLockUntil(null);
+        fetch('/api/rates', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(b => { if (b && b.locked !== undefined) { holdRates(!!b.locked, true); setLockUntil(b.locked && b.locked.until ? b.locked.until : null); } }).catch(() => {});
+      }, Math.max(1000, lockUntil - Date.now() + 1500));
+      return () => clearTimeout(t);
+    }, [lockUntil]);
+    const setRatesLock = async (want, minutes) => {
+      if (!canLock) { log('Rates not ' + (want ? 'locked' : 'unlocked'), 'Only the owner and managers can lock rates'); return; }
+      let res = null;
+      try {
+        res = await fetch('/api/rates/lock', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(minutes && want ? { locked: true, minutes } : { locked: want }) });
+      } catch (e) { log('Rates not ' + (want ? 'locked' : 'unlocked'), 'The server could not be reached'); return; }
+      if (!res.ok) { log('Rates not ' + (want ? 'locked' : 'unlocked'), 'The server answered ' + res.status); return; }
+      const body = await res.json().catch(() => ({}));
+      setLockUntil(body.locked && body.locked.until ? body.locked.until : null);
+      if (want !== locked) holdRates(want);
+      else if (minutes) log('Rates locked', 'For ' + minutes + ' minutes');
+    };
     const toggleLock = async () => {
       const next = !locked;
       if (!canLock) { log('Rates not ' + (next ? 'locked' : 'unlocked'), 'Only the owner and managers can lock rates'); return; }
@@ -2982,7 +3096,7 @@
     useEffect(() => {
       if (!srvUser) return;
       fetch('/api/rates', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(b => {
-        if (b && b.locked !== undefined) holdRates(!!b.locked, true);
+        if (b && b.locked !== undefined) { holdRates(!!b.locked, true); setLockUntil(b.locked && b.locked.until ? b.locked.until : null); }
       }).catch(e => console.warn('[desk] the rates lock could not be read', e));
     }, [srvUser && srvUser.staffId]);
     // alerts → open the Ledger pre-filtered to the most urgent flag bucket
@@ -3317,6 +3431,9 @@
     /* Home's cards are built by a plain function of what the desk already
        holds, so a test can hand it records and read the cards back. */
     const homeCards = buildHomeCards({ alertList, jViol, clients, cheques, dayClosed: !!day.closed, ratesLocked: !!locked,
+      position: homeFeeds.position, floors: settings.vaultFloors, homeCcy: deskHome(), board: homeFeeds.board, autoPublish: homeFeeds.autoPublish, marketAt: homeFeeds.marketAt,
+      now: clock.getTime(), dayText: (t) => { try { return new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: settings.timezone || 'America/Toronto' }); } catch (e) { return new Date(t).toLocaleDateString(); } },
+      msbExpiry: settings.msbExpiry, msbNumber: settings.msbNumber, isOwner: me.role === 'Owner' || (srvUser && srvUser.role === 'administrator'),
       today: window.CDOS.deskDay(clock, settings.timezone || 'America/Toronto'),
       wireCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).wireCode, largeCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).largeCode,
       can: (id) => orderedApps.includes(id) && planAllows(id) });
@@ -3332,6 +3449,7 @@
     const openHomeCard = (c) => {
       if (c.open === 'filing') openComplianceFiling(c.obligation);
       else if (c.open === 'client') openClientProfile(c.customer);
+      else if (c.open === 'settings') openSettingsTab(c.tab || 'business');
       else openApp(c.app);
     };
     // the dock only ever shows installed apps; removed ones live in the store now
@@ -3497,6 +3615,9 @@
                         </button>
                       ))}
                     </div>}
+                    {deskDrop === k && k === 'tick' && lay.tick !== 'off' && <><div className="dm-lab">Shows</div><div className="dm-seg" role="group" aria-label="Shows">
+                      {[['spot', 'Spot'], ['sell', 'We sell'], ['buy', 'We buy']].map(([v, l]) => <button type="button" key={v} aria-pressed={lay.shows === v} className={lay.shows === v ? 'on' : ''} onClick={() => setLay('shows', v)}>{l}</button>)}
+                    </div></>}
                   </React.Fragment>
                 ))}
                 <button type="button" role="menuitemcheckbox" aria-checked={chromeCollapsed} className="mb-menu-row" onClick={() => setChromeCollapsed(c => !c)}>
@@ -3667,7 +3788,10 @@
           </div>
         </div>
         <div className="tenant-right">
-          {stage !== 'signup-welcome' && <Ticker locked={locked} cfg={tickerCfg} book={lockedBook} canLock={canLock} onToggleLock={toggleLock} onOpenRates={() => openApp(planAllows('pricing') ? 'pricing' : 'rates')} />}
+          {stage !== 'signup-welcome' && <Ticker locked={locked} cfg={tickerCfg} book={lockedBook} canLock={canLock} onSetLock={setRatesLock} lockUntil={lockUntil}
+            shows={lay.shows} onShows={(v) => setLay('shows', v)} timeText={(t) => window.CDOS.deskTime(new Date(t), settings.timeFormat, settings.timezone || 'America/Toronto')}
+            feedLine={homeFeeds.marketAt ? { provider: homeFeeds.provider ? String(homeFeeds.provider).replace(/^./, c => c.toUpperCase()) : 'Rate Board feed', text: 'last pull ' + window.CDOS.deskTime(new Date(homeFeeds.marketAt), settings.timeFormat, settings.timezone || 'America/Toronto') + (homeFeeds.autoPublish ? ' \u00b7 the board follows it' : ' \u00b7 the board does not follow it') } : null}
+            onOpenRates={() => openApp(planAllows('pricing') ? 'pricing' : 'rates')} />}
         </div>
       </div>
 
