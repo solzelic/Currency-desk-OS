@@ -79261,10 +79261,12 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }
       };
     }, [folded]);
-    const tool = (label, icon, onClick, cls) => /*#__PURE__*/React.createElement("button", {
+    /* The name a screen reader and a test use stays the same; only the
+       hover text changes when the day is closed. */
+    const tool = (label, icon, onClick, cls, hover) => /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: 'fb' + (cls ? ' ' + cls : ''),
-      title: label,
+      title: hover || label,
       "aria-label": label,
       onClick: onClick
     }, /*#__PURE__*/React.createElement(Ic, {
@@ -79291,7 +79293,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       "aria-label": "Desk tools"
     }, /*#__PURE__*/React.createElement("div", {
       className: "money"
-    }, tool(dayClosed ? 'Day is closed. Reopen to post' : 'New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : '')), tool('Add a verified contact', 'id', onContact)), /*#__PURE__*/React.createElement("span", {
+    }, tool('New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''), dayClosed ? 'Day is closed. Reopen to post' : ''), tool('Add a verified contact', 'id', onContact)), /*#__PURE__*/React.createElement("span", {
       className: "fsep big"
     }), can('till') && tool('Cash drawer', 'tilldrawer', () => onOpen('till')), tool('Calculator', 'calcmono', () => onOpen('calc')), can('assistant') && /*#__PURE__*/React.createElement("span", {
       className: "fsep"
@@ -83538,28 +83540,28 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         openApp('compliance');
       }
     }, "+", alertList.kyc.length - 3, " more \u2192"))))), /*#__PURE__*/React.createElement("button", {
-      className: 'mb-op' + (day.closed ? ' mb-op-off' : ''),
+      className: 'mb-op mb-op-tool' + (day.closed ? ' mb-op-off' : ''),
       title: day.closed ? 'Day is closed — reopen to post' : 'New transaction',
       onClick: quickNewDeal
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "plus",
       s: 17
     })), /*#__PURE__*/React.createElement("button", {
-      className: "mb-op",
+      className: "mb-op mb-op-tool",
       title: "Calculator",
       onClick: () => openApp('calc')
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "calcmono",
       s: 17
     })), /*#__PURE__*/React.createElement("button", {
-      className: 'mb-op' + (locked ? ' on' : ''),
+      className: 'mb-op mb-op-tool' + (locked ? ' on' : ''),
       title: locked ? 'Unlock rates for this branch' : 'Lock rates for this branch',
       onClick: toggleLock
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "lock",
       s: 17
     })), /*#__PURE__*/React.createElement("button", {
-      className: "mb-op",
+      className: "mb-op mb-op-tool",
       title: "Settings",
       onClick: () => openApp('settings')
     }, /*#__PURE__*/React.createElement(Ic, {
