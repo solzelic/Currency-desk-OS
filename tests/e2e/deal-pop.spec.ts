@@ -155,3 +155,19 @@ test("the folded bar counts held deals, a held deal can be dropped, and signing 
   await expect((await toolsBar(page)).getByRole("button", { name: "1 deal on hold" })).toBeVisible();
   expect((await page.request.get("/api/auth/me")).status()).toBe(200);
 });
+
+test("a deal going on hold flies to the tools bar, and the copy is gone afterwards", async ({ page }) => {
+  test.skip(hasLedger, NEEDS_OPEN_DAY);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await page.evaluate(() => {
+    (window as any).__flies = 0;
+    new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => { if ((n as HTMLElement).classList?.contains("cd-fly")) (window as any).__flies += 1; }))).observe(document.body, { childList: true });
+  });
+  await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
+  const pop = page.locator('[data-deal-pop="open"]');
+  await pop.locator(".cd-tx-customer input").fill("R. Mensah");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => (window as any).__flies)).toBe(1);
+  await expect(page.locator(".cd-fly")).toHaveCount(0, { timeout: 3_000 });
+});

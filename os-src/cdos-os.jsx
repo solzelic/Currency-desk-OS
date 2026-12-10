@@ -853,6 +853,34 @@
      to build it from yet: float running low, a till count to sign off, a
      stale rate board, registration renewal, replies to rate alerts, and
      signing a card off as done from Home. */
+  /* A small card flies from one place on the desk to another, as the design
+     file draws a deal going on hold and Home's cards going to the bell.
+     Only transform and opacity move; reduced motion skips it. The
+     element it copies is not touched. */
+  function flyTo(fromRect, toEl, label) {
+    try {
+      if (!fromRect || !toEl || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+      const to = toEl.getBoundingClientRect();
+      if (!to.width) return;
+      const g = document.createElement('div');
+      g.className = 'cd-fly';
+      g.setAttribute('aria-hidden', 'true');
+      g.textContent = label || '';
+      const w = Math.min(260, Math.max(120, fromRect.width * 0.4));
+      const x0 = fromRect.left + fromRect.width / 2 - w / 2, y0 = fromRect.top + fromRect.height / 2 - 22;
+      g.style.cssText = 'left:' + x0 + 'px;top:' + y0 + 'px;width:' + w + 'px;';
+      document.body.appendChild(g);
+      const dx = to.left + to.width / 2 - (x0 + w / 2), dy = to.top + to.height / 2 - (y0 + 22);
+      const a = g.animate([
+        { transform: 'translate(0,0) scale(1)', opacity: 1 },
+        { transform: 'translate(' + dx * 0.55 + 'px,' + (dy * 0.55 - 40) + 'px) scale(0.6)', opacity: 0.95, offset: 0.6 },
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0.18)', opacity: 0 },
+      ], { duration: 620, easing: 'cubic-bezier(.5,0,.2,1)' });
+      a.onfinish = () => { g.remove(); toEl.animate && toEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 300 }); };
+    } catch (e) {}
+  }
+  window.CDOS.flyTo = flyTo;
+
   function buildHomeCards(x) {
     const out = [];
     const n = (k, one, many) => (k === 1 ? one : k + ' ' + many);
@@ -946,6 +974,11 @@
       let reduce = false;
       try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
       if (reduce) { onSkip(ids, 0); return; }
+      if (ids.length > 1) {
+        /* Skip all: each card flies up into the bell, as the design draws it. */
+        const bell = document.querySelector('.mb-today');
+        ids.forEach((id, i) => { const el = document.querySelector('[data-home-card="' + CSS.escape(id) + '"]'); if (el) { const r = el.getBoundingClientRect(); const t = el.querySelector('h3'); setTimeout(() => flyTo(r, bell, t ? t.textContent : ''), i * 60); } });
+      }
       setLeaving(ids);
       setTimeout(() => { setLeaving([]); onSkip(ids, 0); }, 300);
     };
@@ -1055,6 +1088,18 @@
       document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
       return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
     }, [on]);
+    /* Done here today: what a quick decision did, kept for this tab. */
+    const [done, setDone] = useState([]);
+    const [busy, setBusy] = useState(null);
+    const [err, setErr] = useState(null);
+    const runQuick = async (c) => {
+      if (busy) return;
+      setBusy(c.id); setErr(null);
+      const ok = await c.quick.run().catch(() => false);
+      setBusy(null);
+      if (ok) { setDone(d => d.concat({ id: c.id, title: c.title, note: c.quick.done })); setOpen(null); }
+      else setErr(c.id);
+    };
     const left = cards.filter(c => !isSkipped(c)).length;
     const seen = useRef(left);
     const [ring, setRing] = useState(0);
@@ -1084,13 +1129,17 @@
                   {isOpen && <div className="tray-body">
                     <p>{c.body}</p>
                     {c.facts && c.facts.length > 0 && <div className="tray-facts">{c.facts.map(f => <div key={f[0]}><i>{f[0]}</i><b>{f[1]}</b></div>)}</div>}
-                    <div className="tray-acts"><button type="button" className="tray-go" onClick={() => { setOn(false); onOpen(c); }}>{c.cta}</button></div>
+                    <div className="tray-acts">{c.quick && <button type="button" className="tray-go" disabled={busy === c.id} onClick={() => runQuick(c)}>{c.quick.label}</button>}<button type="button" className={c.quick ? 'tray-b' : 'tray-go'} onClick={() => { setOn(false); onOpen(c); }}>{c.cta}</button></div>
+                    {err === c.id && <div className="tray-err" role="alert">That did not go through. Nothing changed; try it from the app.</div>}
                     <div className="tray-later"><i>Remind me</i><button type="button" onClick={() => { setOpen(null); onSkip([c.id], 3); }}>Later today</button><button type="button" onClick={() => { setOpen(null); onSkip([c.id], 0); }}>Tomorrow</button></div>
                   </div>}
                 </div>
               );
             })}
           </div>
+          {done.length > 0 && <div className="tray-list tray-done" data-tray-done>
+            {done.map(d => (<div key={d.id + d.note} className="tray-row done"><div className="tray-row-hd"><span className="tray-ico"><Ic n="check" s={14} c="#fff" /></span><span className="tray-tt"><b>{d.title}</b><i>{d.note}</i></span><span className="tray-pill">Done</span></div></div>))}
+          </div>}
           <div className="tray-ft">
             <button type="button" className="tray-cards" onClick={() => { setOn(false); onShowCards(); }}>Show as cards</button>
             <i style={{ flex: 1 }}></i>
@@ -3012,7 +3061,14 @@
       if (!shown) return exchange ? 'No amount yet' : h.type + ' \u00b7 no amount yet';
       return h.from + ' ' + shown + (exchange ? (h.to ? ' for ' + h.to : '') : ' \u00b7 ' + h.type);
     };
-    const holdDeal = (id, sum) => { setDealPops(ps => ps.map(p => p.id === id ? { ...p, held: { ...sum, at: Date.now() } } : p)); log('Deal put on hold', (sum.customer || 'No customer yet') + ' · ' + dealLabel(sum)); };
+    const holdDeal = (id, sum) => {
+      const form = document.querySelector('.cd-tx-overlay.desk-pop .cd-tx');
+      const from = form ? form.getBoundingClientRect() : null;
+      setDealPops(ps => ps.map(p => p.id === id ? { ...p, held: { ...sum, at: Date.now() } } : p));
+      log('Deal put on hold', (sum.customer || 'No customer yet') + ' · ' + dealLabel(sum));
+      /* The tools bar comes back once the form is gone; the card flies to it. */
+      requestAnimationFrame(() => requestAnimationFrame(() => flyTo(from, document.querySelector('[data-desk-tools] .fbhold') || document.querySelector('[data-desk-tools]'), (sum.customer || 'Deal') + ' \u00b7 on hold')));
+    };
     const pickUpDeal = (id) => { const p = dealPops.find(x => x.id === id); if (!p || dealOpen) return; setDealPops(ps => ps.map(x => x.id === id ? { ...x, held: null } : x)); log('Held deal picked up', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held)); };
     const dropDeal = (id, why) => { const p = dealPops.find(x => x.id === id); setDealPops(ps => ps.filter(x => x.id !== id)); if (p && p.held && why) log('Held deal dropped', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held)); };
     const refreshLedgerFromServer = async () => {
@@ -3066,6 +3122,21 @@
       setLockUntil(body.locked && body.locked.until ? body.locked.until : null);
       if (want !== locked) holdRates(want);
       else if (minutes) log('Rates locked', 'For ' + minutes + ' minutes');
+    };
+    /* Quick decisions in the bell's tray, as the design draws them: one
+       piece of work done from the row. Only where the desk already does
+       that work and this person may do it: unlocking rates, and putting
+       the board back on the market (PUT /api/rates/auto-publish). Each
+       says what happened and stays in the tray, struck through. */
+    const quickFor = (c) => {
+      if (c.id === 'rates' && canLock) return { label: 'Unlock rates', done: 'Rates unlocked. The board follows the Rate Board again.', run: async () => { await setRatesLock(false); return true; } };
+      if (c.id === 'board' && canLock) return { label: 'Follow the market', done: 'The board now follows the market and publishes at the next pull.', run: async () => {
+        let ok = false;
+        try { const r = await fetch('/api/rates/auto-publish', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: true }) }); ok = r.ok; } catch (e) {}
+        if (ok) { setHomeFeeds(f => ({ ...f, autoPublish: true })); log('Rates follow the market', 'Auto-publish on, from the bell'); }
+        return ok;
+      } };
+      return null;
     };
     const toggleLock = async () => {
       const next = !locked;
@@ -3713,7 +3784,7 @@
               )}
             </div>
             <span className="mb-sig-sep" aria-hidden="true"></span>
-            <TodayBell cards={homeCards.filter(c => c.ch === 'bell')} isSkipped={homeSkipped} backAt={homeBackAt}
+            <TodayBell cards={homeCards.filter(c => c.ch === 'bell').map(c => ({ ...c, quick: quickFor(c) }))} isSkipped={homeSkipped} backAt={homeBackAt}
               dateText={(() => { const o = { weekday: 'short', day: 'numeric', month: 'short' }; try { return clock.toLocaleDateString(undefined, { ...o, timeZone: settings.timezone || 'America/Toronto' }); } catch (e) { return clock.toLocaleDateString(undefined, o); } })()}
               onOpen={openHomeCard} onSkip={skipHome} onRestore={() => saveHomeSkips({})}
               onShowCards={() => setWins(ws => ws.map(w => w.min ? w : { ...w, min: true }))} />
