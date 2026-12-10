@@ -53,11 +53,21 @@ describe("Deals on hold", () => {
     expect(audit.map((a) => a.detail)).toContainEqual({ heldDealId: id, reason: "picked_up" });
   });
 
-  it("a hold past its keep time is gone without anything having to run", async () => {
+  it("a hold past its keep time is gone, ended as expired, and logged once with no person as the actor", async () => {
     const id = (await as("m.costa", "POST", "/api/held-deals", DEAL)).json().deal.id;
     await handle.db.update(schema.heldDeals).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(schema.heldDeals.id, id));
     expect((await as("m.costa", "GET", "/api/held-deals")).json().deals).toEqual([]);
+    expect((await as("m.costa", "GET", "/api/held-deals")).json().deals).toEqual([]);
     expect((await as("m.costa", "DELETE", `/api/held-deals/${id}`, { reason: "picked_up" })).statusCode).toBe(404);
+    const row = (await handle.db.select().from(schema.heldDeals).where(eq(schema.heldDeals.id, id)))[0]!;
+    expect(row.releaseReason).toBe("expired");
+    expect(row.releasedAt).not.toBeNull();
+    const ends = (await handle.db.select().from(schema.auditEvents)
+      .where(and(eq(schema.auditEvents.tenantId, DEMO.tenantId), eq(schema.auditEvents.action, "deal.release"))))
+      .filter((a) => (a.detail as { heldDealId?: string }).heldDealId === id);
+    expect(ends).toHaveLength(1);
+    expect(ends[0]!.actorId).toBeNull();
+    expect(ends[0]!.detail).toMatchObject({ heldDealId: id, reason: "expired" });
   });
 
   it("keeps at most eight open, and takes only a deal's shape", async () => {
