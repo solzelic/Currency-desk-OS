@@ -569,6 +569,14 @@
     useEffect(() => {
       const h = (e) => {
         if (parked) return;
+        /* H puts a started deal on hold, as the design file's pop-up says,
+           unless a field is being typed in. */
+        if ((e.key === 'h' || e.key === 'H') && onHold && dealDirty && !e.metaKey && !e.ctrlKey && !e.altKey
+          && !present && !addFlow && !quickChk && !recordId && !discardAsk) {
+          const t = e.target;
+          const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+          if (!typing) { e.preventDefault(); holdNow(); return; }
+        }
         if (e.key !== 'Escape' || present || addFlow || quickChk || recordId) return;
         if (discardAsk) { setDiscardAsk(false); return; }
         if (phoneSheet && dealDirty) { setDiscardAsk(true); return; }
@@ -1178,7 +1186,12 @@
           {/* header */}
           <div className="cd-tx-head flex-none flex items-center justify-between px-5 py-3.5" style={{ borderBottom: `1px solid ${CD.line}`, background: 'var(--cd-panel)' }}>
             <div className="flex items-center gap-2.5"><span className="grid place-items-center" style={{ width: 32, height: 32, background: CD.ink, borderRadius: 9 }}><Ic n={meta.icon} s={17} c="var(--cd-on-ink)" /></span><div><div className="font-semibold leading-tight" style={{ color: CD.ink }}>New transaction</div><div className="cd-tx-quiet text-[11px]" style={{ color: CD.mute }}>{meta.short} · {me.name} · {phoneDay(TODAY)}</div></div></div>
-            <button type="button" onClick={requestClose} aria-label="Close" className="cd-tx-x p-1.5" style={{ borderRadius: 8 }}><Ic n="x" s={18} c={CD.mute} /></button>
+            <div className="flex items-center gap-1.5">
+              {/* Hold, over the desk only: the deal goes to On hold on the
+                  tools bar. Nothing started, nothing to hold. */}
+              {deskPop && onHold && <button type="button" data-deal-hold onClick={() => dealDirty && holdNow()} disabled={!dealDirty} title={dealDirty ? 'Put this deal on hold (H)' : 'Nothing to hold yet'} className="cd-tx-hold flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-semibold" style={{ borderRadius: 8, border: `1px solid ${CD.line}`, background: 'transparent', color: dealDirty ? CD.ink : CD.faint, cursor: dealDirty ? 'pointer' : 'default' }}><Ic n="clock" s={13} c={dealDirty ? CD.ink : CD.faint} /> Hold <kbd style={{ fontFamily: 'Space Mono, monospace', fontSize: 10, color: CD.faint }}>H</kbd></button>}
+              <button type="button" onClick={requestClose} aria-label="Close" className="cd-tx-x p-1.5" style={{ borderRadius: 8 }}><Ic n="x" s={18} c={CD.mute} /></button>
+            </div>
           </div>
 
           {/* type selector. cd-tx-scroll is display:contents on a desk,

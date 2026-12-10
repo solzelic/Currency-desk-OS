@@ -231,3 +231,31 @@ test("the owner sets how long a held deal is kept, in Settings, Deals", async ({
     await page.evaluate(() => fetch("/api/held-deals/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ keepMinutes: 1440 }) }));
   }
 });
+
+test("Hold in the pop-up, or the H key outside a field, puts the deal on hold; typing an H in a field does not", async ({ page }) => {
+  test.skip(hasLedger, NEEDS_OPEN_DAY);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  const tools = await toolsBar(page);
+  await tools.getByRole("button", { name: "New deal", exact: true }).click();
+  const pop = page.locator('[data-deal-pop="open"]');
+  const hold = pop.locator("[data-deal-hold]");
+  await expect(hold).toBeDisabled();
+  const who = pop.locator(".cd-tx-customer input");
+  await who.fill("");
+  await who.pressSequentially("Hana H");
+  await expect(pop).toBeVisible();
+  await expect(who).toHaveValue("Hana H");
+  await expect(hold).toBeEnabled();
+  await hold.click();
+  await expect(pop).toHaveCount(0);
+  await expect((await toolsBar(page)).getByRole("button", { name: "1 deal on hold" })).toBeVisible();
+
+  await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();
+  await pop.locator(".cd-tx-customer input").fill("K. Osei");
+  await pop.locator(".cd-tx-customer input").blur();
+  await page.locator(".cd-tx-head").click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press("h");
+  await expect(pop).toHaveCount(0);
+  await expect((await toolsBar(page)).getByRole("button", { name: "2 deals on hold" })).toBeVisible();
+});

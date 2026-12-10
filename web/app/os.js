@@ -38012,6 +38012,17 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     useEffect(() => {
       const h = e => {
         if (parked) return;
+        /* H puts a started deal on hold, as the design file's pop-up says,
+           unless a field is being typed in. */
+        if ((e.key === 'h' || e.key === 'H') && onHold && dealDirty && !e.metaKey && !e.ctrlKey && !e.altKey && !present && !addFlow && !quickChk && !recordId && !discardAsk) {
+          const t = e.target;
+          const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+          if (!typing) {
+            e.preventDefault();
+            holdNow();
+            return;
+          }
+        }
         if (e.key !== 'Escape' || present || addFlow || quickChk || recordId) return;
         if (discardAsk) {
           setDiscardAsk(false);
@@ -39091,7 +39102,33 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       style: {
         color: CD.mute
       }
-    }, meta.short, " \xB7 ", me.name, " \xB7 ", phoneDay(TODAY)))), /*#__PURE__*/React.createElement("button", {
+    }, meta.short, " \xB7 ", me.name, " \xB7 ", phoneDay(TODAY)))), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-1.5"
+    }, deskPop && onHold && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-deal-hold": true,
+      onClick: () => dealDirty && holdNow(),
+      disabled: !dealDirty,
+      title: dealDirty ? 'Put this deal on hold (H)' : 'Nothing to hold yet',
+      className: "cd-tx-hold flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-semibold",
+      style: {
+        borderRadius: 8,
+        border: `1px solid ${CD.line}`,
+        background: 'transparent',
+        color: dealDirty ? CD.ink : CD.faint,
+        cursor: dealDirty ? 'pointer' : 'default'
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "clock",
+      s: 13,
+      c: dealDirty ? CD.ink : CD.faint
+    }), " Hold ", /*#__PURE__*/React.createElement("kbd", {
+      style: {
+        fontFamily: 'Space Mono, monospace',
+        fontSize: 10,
+        color: CD.faint
+      }
+    }, "H")), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: requestClose,
       "aria-label": "Close",
@@ -39103,7 +39140,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       n: "x",
       s: 18,
       c: CD.mute
-    }))), /*#__PURE__*/React.createElement("div", {
+    })))), /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-scroll"
     }, /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-types-bar flex-none px-5 pt-3.5 pb-3",
