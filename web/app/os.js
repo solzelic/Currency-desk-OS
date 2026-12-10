@@ -8858,7 +8858,9 @@ if (typeof module !== "undefined" && module.exports) {
     setClients,
     onOpenLedger,
     askPin,
-    reqPin
+    reqPin,
+    station,
+    onSignOut
   }) {
     const idvShop = window.CDOS.useIdvShop();
     const idvLeadText = window.CDOS.idvLead(idvShop);
@@ -8870,6 +8872,15 @@ if (typeof module !== "undefined" && module.exports) {
     const canSys = me.role === 'Owner' || me.role === 'Manager' || perms.Teller.canSettings;
     const pinOwner = serverRole ? serverRole === 'administrator' : me.role === 'Owner';
     const [tab, setTab] = useState(canSys ? 'business' : 'account');
+    /* Where this session is signed in, for My account. An owner may sign
+       in at any location; anyone else only at the ones on their record. */
+    const [locAsk, setLocAsk] = useState(false);
+    const hereBranch = station && (branches || []).find(b => b.id === station.branchId);
+    const hereTill = hereBranch && (hereBranch.tills || []).find(t => t.id === station.tillId);
+    const hereText = hereBranch ? hereBranch.name + (hereTill ? ' · ' + String(hereTill.name || '').replace(/\s+—.*/, '') : '') : '';
+    const myRecord = (settings.employees || []).find(e => e.name === me.name);
+    const myPlaces = me.role === 'Owner' ? branches || [] : (branches || []).filter(b => myRecord && Array.isArray(myRecord.branches) && myRecord.branches.includes(b.id));
+    const canChangeLocation = myPlaces.length > 1;
     const [packRev, setPackRev] = useState(0);
     const [addingLoc, setAddingLoc] = useState(false); // enterprise Add-location modal (shared with Branch Network's rail)
     const [importing, setImporting] = useState(false);
@@ -9793,7 +9804,51 @@ if (typeof module !== "undefined" && module.exports) {
       placeholder: "(416) 555-0000",
       className: "w-full text-sm px-2.5 py-2 outline-none",
       style: inSty
-    }))), /*#__PURE__*/React.createElement("div", {
+    }))), hereText && /*#__PURE__*/React.createElement("div", {
+      "data-signed-in-at": true,
+      className: "mt-5 pt-3 flex items-center justify-between gap-3",
+      style: {
+        borderTop: `1px solid ${CD.line}`
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "min-w-0"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "text-[10px] uppercase tracking-widest mb-1",
+      style: {
+        color: CD.faint,
+        fontFamily: 'Space Mono, monospace'
+      }
+    }, "Signed in at"), /*#__PURE__*/React.createElement("div", {
+      className: "text-sm truncate",
+      style: {
+        color: CD.ink
+      }
+    }, hereText), !canChangeLocation && /*#__PURE__*/React.createElement("div", {
+      className: "text-[11px] mt-0.5",
+      style: {
+        color: CD.mute
+      }
+    }, me.role === 'Owner' ? 'This business has one location.' : 'This is the one location you are assigned to.')), canChangeLocation && onSignOut && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => setLocAsk(true),
+      className: "text-[12.5px] font-semibold flex-none",
+      style: {
+        minHeight: 36,
+        padding: '0 14px',
+        borderRadius: 10,
+        border: `1px solid ${CD.line}`,
+        background: 'var(--cd-panel)',
+        color: CD.ink,
+        cursor: 'pointer'
+      }
+    }, "Change location\u2026")), locAsk && /*#__PURE__*/React.createElement(ChangeLocationAsk, {
+      here: hereText,
+      onCancel: () => setLocAsk(false),
+      onSignOut: () => {
+        setLocAsk(false);
+        onSignOut();
+      }
+    }), /*#__PURE__*/React.createElement("div", {
       className: "mt-5 pt-3",
       style: {
         borderTop: `1px solid ${CD.line}`
@@ -14039,6 +14094,93 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         onOpenLedger && onOpenLedger();
       }
     })))));
+  }
+
+  /* Changing location is not a switch. A person signs in to one location
+     (the Branch and Access Model in cdos-os.jsx), so the way to another
+     one is to sign out and choose it at sign-in. This says so before it
+     happens. Cancel and Escape leave the session alone. */
+  function ChangeLocationAsk({
+    here,
+    onSignOut,
+    onCancel
+  }) {
+    React.useEffect(() => {
+      const h = e => {
+        if (e.key === 'Escape') onCancel();
+      };
+      document.addEventListener('keydown', h);
+      return () => document.removeEventListener('keydown', h);
+    }, []);
+    return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+      "data-change-location": "ask",
+      onMouseDown: onCancel,
+      style: {
+        position: 'fixed',
+        inset: 0,
+        zIndex: 100000,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 20,
+        background: 'var(--cd-scrim)',
+        backdropFilter: 'blur(3px)',
+        WebkitBackdropFilter: 'blur(3px)'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      role: "alertdialog",
+      "aria-modal": "true",
+      "aria-labelledby": "cd-loc-title",
+      onMouseDown: e => e.stopPropagation(),
+      style: {
+        width: '100%',
+        maxWidth: 380,
+        background: CD.paper,
+        border: `1px solid ${CD.ink}`,
+        borderRadius: 18,
+        boxShadow: '0 30px 70px var(--cd-scrim)',
+        padding: '22px 22px 18px'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      id: "cd-loc-title",
+      className: "text-[17px] font-bold",
+      style: {
+        color: CD.ink
+      }
+    }, "You will be signed out"), /*#__PURE__*/React.createElement("div", {
+      className: "text-[12.5px] mt-2",
+      style: {
+        color: CD.mute,
+        lineHeight: 1.5
+      }
+    }, "You are signed in at ", here, ". To work from another location, sign out and choose it when you sign back in."), /*#__PURE__*/React.createElement("div", {
+      className: "flex gap-2 mt-5"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      autoFocus: true,
+      onClick: onCancel,
+      className: "flex-1 text-sm font-semibold",
+      style: {
+        minHeight: 44,
+        borderRadius: 12,
+        border: `1px solid ${CD.line}`,
+        background: 'var(--cd-panel)',
+        color: CD.ink,
+        cursor: 'pointer'
+      }
+    }, "Stay here"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: onSignOut,
+      className: "flex-1 text-sm font-semibold",
+      style: {
+        minHeight: 44,
+        borderRadius: 12,
+        border: `1px solid ${CD.ink}`,
+        background: CD.ink,
+        color: 'var(--cd-on-ink)',
+        cursor: 'pointer'
+      }
+    }, "Sign out")))), document.body);
   }
   window.CDOS = Object.assign(window.CDOS || {}, {
     SettingsView
@@ -82979,7 +83121,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setClients,
             onOpenLedger: () => openApp('ledger'),
             askPin,
-            reqPin
+            reqPin,
+            station,
+            onSignOut: logout
           });
         case 'calc':
           return /*#__PURE__*/React.createElement(Calc, {
