@@ -4213,3 +4213,6 @@ button.tk-badge:focus-visible, button.tk-badge.open { box-shadow: 0 0 0 2px rgba
 .cd-ask-row button { flex: 1; min-height: 44px; border-radius: 10px; font-family: var(--f-display); font-size: 13px; font-weight: 600; cursor: pointer; }
 .cd-ask-no { border: 1px solid var(--hair); background: transparent; color: var(--ink); }
 .cd-ask-yes { border: 0; background: var(--flag, #c0392b); color: #fff; }
+
+/* Search: the body line under a "needs attention" result. */
+.spot .pv .pv-body { margin: 12px 0 0; font-size: calc(13px * var(--ts, 1)); line-height: 1.5; color: #6E675E; }

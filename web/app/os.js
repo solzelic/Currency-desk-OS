@@ -79398,8 +79398,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
      person, and only when their dock has the Ledger; customers only when
      it has Clients. It counts deals and does not add them up: a total
      across currencies is the ledger's to give, not this box's.
-     Not here yet, each from the design file: "Needs attention", totals by
-     teller and by kind, and recent customers before anything is typed. */
+     "Needs attention" is the list Home and the bell show, nothing new.
+     Not here yet, each from the design file: totals by teller and by
+     kind, and recent customers before anything is typed. */
   function DeskSearch({
     rows,
     flags,
@@ -79411,13 +79412,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     onApp,
     onClient,
     onClientDeals,
+    onNewDealFor,
     onDeals,
-    onClose
+    onClose,
+    attention,
+    onAttention
   }) {
     const [q, setQ] = useState('');
     const [scope, setScope] = useState('all');
     const [sel, setSel] = useState(0);
-    const SCOPES = [['all', 'All'], ['customer', 'Customers'], ['deal', 'Deals']];
+    const SCOPES = [['all', 'All'], ['customer', 'Customers'], ['deal', 'Deals'], ['need', 'Needs attention']];
     /* The examples are the Ledger search's own, so every one of them reads. */
     const TRY = (window.CDOS.SEARCH_EXAMPLES || []).slice(0, 5).map(x => x[0]);
     const inits = nm => String(nm || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase();
@@ -79468,6 +79472,18 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         group: i ? '' : 'Deals \u00b7 ' + deals.length,
         more: i === 7 && deals.length > 8 ? deals.length - 8 : 0
       }));
+      /* What needs attention is the same list Home and the bell show: one
+         row for each record that needs someone. On its own chip it lists
+         them all before anything is typed. */
+      const needs = (attention || []).filter(c => scope === 'need' && !words.length || words.length && has(c.title + ' ' + c.tag + ' ' + c.body));
+      if (scope === 'need' || scope === 'all' && words.length) needs.slice(0, 8).forEach((c, i) => out.push({
+        k: 'need',
+        c,
+        icon: c.icon,
+        title: c.title,
+        sub: c.tag,
+        group: i ? '' : 'Needs attention \u00b7 ' + needs.length
+      }));
       if (scope === 'all' && words.length) apps.filter(a => has(a.title + ' app')).slice(0, 6).forEach((a, i) => out.push({
         k: 'app',
         id: a.id,
@@ -79487,16 +79503,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         list: out,
         chips: words.length ? search.chips : [],
         deals,
-        empty: !words.length
+        empty: !words.length && scope !== 'need'
       };
-    }, [q, scope, rows, clients, seeDeals, seeClients]);
+    }, [q, scope, rows, clients, seeDeals, seeClients, attention]);
     const list = found.list;
     const at = Math.min(sel, Math.max(0, list.length - 1));
     const cur = list[at];
     const run = r => {
       if (!r) return;
       onClose();
-      if (r.k === 'customer') onClient(r.name);else if (r.k === 'deal') onClientDeals(r.d.customer);else if (r.k === 'sum') onDeals(q);else if (r.k === 'app') onApp(r.id);else if (r.run) r.run();
+      if (r.k === 'customer') onClient(r.name);else if (r.k === 'deal') onClientDeals(r.d.customer);else if (r.k === 'sum') onDeals(q);else if (r.k === 'app') onApp(r.id);else if (r.k === 'need') onAttention(r.c);else if (r.run) r.run();
     };
     const key = e => {
       if (e.key === 'Escape') {
@@ -79543,7 +79559,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           type: "button",
           className: "pri",
           onClick: () => run(cur)
-        }, "Open in Clients"), seeDeals && /*#__PURE__*/React.createElement("button", {
+        }, "Open in Clients"), seeDeals && onNewDealFor && /*#__PURE__*/React.createElement("button", {
+          type: "button",
+          onClick: () => {
+            onClose();
+            onNewDealFor(cur.name);
+          }
+        }, "New deal"), seeDeals && /*#__PURE__*/React.createElement("button", {
           type: "button",
           onClick: () => {
             onClose();
@@ -79586,6 +79608,21 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         className: "pri",
         onClick: () => run(cur)
       }, "Open in Ledger")));
+      if (cur.k === 'need') return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+        className: "pv-s"
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "big sm"
+      }, cur.c.title), /*#__PURE__*/React.createElement("div", {
+        className: "bsub"
+      }, cur.c.tag), /*#__PURE__*/React.createElement("p", {
+        className: "pv-body"
+      }, cur.c.body)), /*#__PURE__*/React.createElement("div", {
+        className: "acts"
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "pri",
+        onClick: () => run(cur)
+      }, cur.c.cta)));
       return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
         className: "pv-s"
       }, cur.k === 'app' && /*#__PURE__*/React.createElement("div", {
@@ -79683,7 +79720,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, inits(r.name)) : /*#__PURE__*/React.createElement("span", {
       className: "ic"
     }, /*#__PURE__*/React.createElement(Ic, {
-      n: r.k === 'app' ? r.icon : r.k === 'deal' ? 'swap' : r.k === 'sum' ? 'search' : 'chev',
+      n: r.k === 'app' || r.k === 'need' ? r.icon : r.k === 'deal' ? 'swap' : r.k === 'sum' ? 'search' : 'chev',
       s: 16
     })), /*#__PURE__*/React.createElement("span", {
       className: "tx"
@@ -79693,7 +79730,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "more"
     }, "and ", r.more, " more. Narrow it with a date, an amount or a name."))) : /*#__PURE__*/React.createElement("div", {
       className: "none"
-    }, found.empty ? 'Type a name, an amount, a date or an app.' : 'Nothing on this desk matches that. Try a name, an amount like \u201cfee > 50\u201d, or a day like \u201ctoday\u201d.')), /*#__PURE__*/React.createElement("div", {
+    }, scope === 'need' && !q.trim() ? 'Nothing needs you right now.' : found.empty ? 'Type a name, an amount, a date or an app.' : 'Nothing on this desk matches that. Try a name, an amount like \u201cfee > 50\u201d, or a day like \u201ctoday\u201d.')), /*#__PURE__*/React.createElement("div", {
       className: "pv"
     }, preview())), /*#__PURE__*/React.createElement("div", {
       className: "ft"
@@ -83633,7 +83670,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
       await syncTillFromServer();
     };
-    const quickNewDeal = () => {
+    const quickNewDeal = forName => {
+      /* A button hands its click event here; only a name is a name. */
+      const prefill = typeof forName === 'string' ? forName : '';
       if (day.closed) {
         openApp('till');
         log('New transaction blocked', 'Day is closed — reopen to post');
@@ -83653,7 +83692,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       setDealPops(ps => ps.concat({
         id: 'deal' + Date.now(),
         held: null,
-        by: me.name
+        by: me.name,
+        prefill
       }));
     };
     /* Lock rates is the branch's, kept by the server (PUT /api/rates/lock,
@@ -85628,6 +85668,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       },
       serverBacked: !!srvUser,
       onServerPosted: refreshLedgerFromServer,
+      prefillClient: p.prefill || undefined,
       deskPop: true,
       parked: !!p.held || p.by !== me.name,
       onHold: sum => holdDeal(p.id, sum),
@@ -85687,6 +85728,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onApp: openApp,
       onClient: openClientProfile,
       onClientDeals: openLedgerForClient,
+      onNewDealFor: quickNewDeal,
+      attention: homeCards,
+      onAttention: openHomeCard,
       onDeals: words => {
         setLedgerClient(null);
         setLedgerSearch({

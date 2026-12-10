@@ -718,13 +718,14 @@
      person, and only when their dock has the Ledger; customers only when
      it has Clients. It counts deals and does not add them up: a total
      across currencies is the ledger's to give, not this box's.
-     Not here yet, each from the design file: "Needs attention", totals by
-     teller and by kind, and recent customers before anything is typed. */
-  function DeskSearch({ rows, flags, clients, apps, seeDeals, seeClients, actions, onApp, onClient, onClientDeals, onDeals, onClose }) {
+     "Needs attention" is the list Home and the bell show, nothing new.
+     Not here yet, each from the design file: totals by teller and by
+     kind, and recent customers before anything is typed. */
+  function DeskSearch({ rows, flags, clients, apps, seeDeals, seeClients, actions, onApp, onClient, onClientDeals, onNewDealFor, onDeals, onClose, attention, onAttention }) {
     const [q, setQ] = useState('');
     const [scope, setScope] = useState('all');
     const [sel, setSel] = useState(0);
-    const SCOPES = [['all', 'All'], ['customer', 'Customers'], ['deal', 'Deals']];
+    const SCOPES = [['all', 'All'], ['customer', 'Customers'], ['deal', 'Deals'], ['need', 'Needs attention']];
     /* The examples are the Ledger search's own, so every one of them reads. */
     const TRY = (window.CDOS.SEARCH_EXAMPLES || []).slice(0, 5).map(x => x[0]);
     const inits = (nm) => String(nm || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase();
@@ -742,10 +743,15 @@
       if (deals.length && want('deal')) out.push({ k: 'sum', title: deals.length === 1 ? '1 deal matches' : deals.length + ' deals match', sub: 'See them in the Ledger', group: 'Summary' });
       if (want('customer')) custs.slice(0, 5).forEach((n, i) => { const c = live.filter(r => r.customer === n).length; out.push({ k: 'customer', name: n, title: n, sub: seeDeals ? (c === 1 ? '1 deal' : c + ' deals') : 'Customer', group: i ? '' : 'Customers' }); });
       if (want('deal')) deals.slice(0, 8).forEach((d, i) => out.push({ k: 'deal', d, title: (d.type || 'Deal') + ', ' + amt(d.inAmt, d.inCcy), sub: (d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), right: d.ref || '', group: i ? '' : 'Deals \u00b7 ' + deals.length, more: i === 7 && deals.length > 8 ? deals.length - 8 : 0 }));
+      /* What needs attention is the same list Home and the bell show: one
+         row for each record that needs someone. On its own chip it lists
+         them all before anything is typed. */
+      const needs = (attention || []).filter(c => (scope === 'need' && !words.length) || (words.length && has(c.title + ' ' + c.tag + ' ' + c.body)));
+      if (scope === 'need' || (scope === 'all' && words.length)) needs.slice(0, 8).forEach((c, i) => out.push({ k: 'need', c, icon: c.icon, title: c.title, sub: c.tag, group: i ? '' : 'Needs attention \u00b7 ' + needs.length }));
       if (scope === 'all' && words.length) apps.filter(a => has(a.title + ' app')).slice(0, 6).forEach((a, i) => out.push({ k: 'app', id: a.id, icon: a.icon, title: a.title, sub: 'App', group: i ? '' : 'Apps' }));
       if (scope === 'all') actions.filter(a => has(a.title + ' ' + a.sub + ' action')).forEach((a, i) => out.push({ k: 'action', title: a.title, sub: a.sub, run: a.run, group: i ? '' : 'Actions' }));
-      return { list: out, chips: words.length ? search.chips : [], deals, empty: !words.length };
-    }, [q, scope, rows, clients, seeDeals, seeClients]);
+      return { list: out, chips: words.length ? search.chips : [], deals, empty: !words.length && scope !== 'need' };
+    }, [q, scope, rows, clients, seeDeals, seeClients, attention]);
     const list = found.list;
     const at = Math.min(sel, Math.max(0, list.length - 1));
     const cur = list[at];
@@ -756,6 +762,7 @@
       else if (r.k === 'deal') onClientDeals(r.d.customer);
       else if (r.k === 'sum') onDeals(q);
       else if (r.k === 'app') onApp(r.id);
+      else if (r.k === 'need') onAttention(r.c);
       else if (r.run) r.run();
     };
     const key = (e) => {
@@ -771,7 +778,7 @@
       if (cur.k === 'customer') { const ds = rows.filter(r => seeDeals && r.status !== 'void' && r.customer === cur.name).slice(-4).reverse(); return (<>
         <div className="pv-s"><div className="head"><span className="av">{inits(cur.name)}</span><div><b>{cur.name}</b><i>{cur.sub}</i></div></div>
           {ds.length > 0 && <div className="k">Deals</div>}{ds.map(d => <div key={d.id}>{row(day(d.date) + ' \u00b7 ' + (d.type || 'Deal'), amt(d.inAmt, d.inCcy))}</div>)}</div>
-        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Clients</button>{seeDeals && <button type="button" onClick={() => { onClose(); onClientDeals(cur.name); }}>All their deals</button>}</div></>); }
+        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Clients</button>{seeDeals && onNewDealFor && <button type="button" onClick={() => { onClose(); onNewDealFor(cur.name); }}>New deal</button>}{seeDeals && <button type="button" onClick={() => { onClose(); onClientDeals(cur.name); }}>All their deals</button>}</div></>); }
       if (cur.k === 'deal') { const d = cur.d; return (<>
         <div className="pv-s"><div className="big">{amt(d.inAmt, d.inCcy)}</div><div className="bsub">{d.type || 'Deal'}</div><div className="k">Details</div>
           {row('Customer', d.customer || 'Walk-in')}{row('When', day(d.date) + (d.time ? ' \u00b7 ' + d.time : ''))}{d.outAmt != null && row('Paid out', amt(d.outAmt, d.outCcy))}{d.ref && row('Reference', d.ref)}</div>
@@ -780,6 +787,9 @@
         <div className="pv-s"><div className="big">{found.deals.length}</div><div className="bsub">{found.deals.length === 1 ? 'deal matches' : 'deals match'}{found.chips.length ? ' \u00b7 ' + found.chips.join(' \u00b7 ') : ''}</div>
           <div className="k">Newest</div>{found.deals.slice(0, 4).map(d => <div key={d.id}>{row((d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), amt(d.inAmt, d.inCcy))}</div>)}</div>
         <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Ledger</button></div></>);
+      if (cur.k === 'need') return (<>
+        <div className="pv-s"><div className="big sm">{cur.c.title}</div><div className="bsub">{cur.c.tag}</div><p className="pv-body">{cur.c.body}</p></div>
+        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>{cur.c.cta}</button></div></>);
       return (<>
         <div className="pv-s">{cur.k === 'app' && <div className="appbig"><Ic n={cur.icon} s={32} /></div>}<div className="big sm">{cur.title}</div><div className="bsub">{cur.k === 'app' ? 'App on this desk' : cur.sub}</div></div>
         <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>{cur.k === 'app' ? 'Open' : 'Go'}</button></div></>);
@@ -795,11 +805,11 @@
             <div className="ls">{list.length ? list.map((r, i) => (<div key={i}>
               {r.group && <div className="g">{r.group}</div>}
               <button type="button" className={'r' + (r.k === 'sum' ? ' sumr' : '') + (i === at ? ' on' : '')} onMouseEnter={() => setSel(i)} onClick={() => run(r)}>
-                {r.k === 'customer' ? <span className="av">{inits(r.name)}</span> : <span className="ic"><Ic n={r.k === 'app' ? r.icon : r.k === 'deal' ? 'swap' : r.k === 'sum' ? 'search' : 'chev'} s={16} /></span>}
+                {r.k === 'customer' ? <span className="av">{inits(r.name)}</span> : <span className="ic"><Ic n={r.k === 'app' || r.k === 'need' ? r.icon : r.k === 'deal' ? 'swap' : r.k === 'sum' ? 'search' : 'chev'} s={16} /></span>}
                 <span className="tx"><b>{r.title}</b><i>{r.sub}</i></span>{r.right && <span className="amt">{r.right}</span>}
               </button>
               {r.more > 0 && <div className="more">and {r.more} more. Narrow it with a date, an amount or a name.</div>}
-            </div>)) : <div className="none">{found.empty ? 'Type a name, an amount, a date or an app.' : 'Nothing on this desk matches that. Try a name, an amount like \u201cfee > 50\u201d, or a day like \u201ctoday\u201d.'}</div>}</div>
+            </div>)) : <div className="none">{scope === 'need' && !q.trim() ? 'Nothing needs you right now.' : found.empty ? 'Type a name, an amount, a date or an app.' : 'Nothing on this desk matches that. Try a name, an amount like \u201cfee > 50\u201d, or a day like \u201ctoday\u201d.'}</div>}</div>
             <div className="pv">{preview()}</div>
           </div>
           <div className="ft"><span><kbd>{'\u2191'}</kbd><kbd>{'\u2193'}</kbd>move</span><span><kbd>tab</kbd>narrow</span><span><kbd>{'\u21b5'}</kbd>open</span></div>
@@ -2878,7 +2888,9 @@
       setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
       await syncTillFromServer();
     };
-    const quickNewDeal = () => {
+    const quickNewDeal = (forName) => {
+      /* A button hands its click event here; only a name is a name. */
+      const prefill = typeof forName === 'string' ? forName : '';
       if (day.closed) { openApp('till'); log('New transaction blocked', 'Day is closed — reopen to post'); return; }
       /* A phone keeps the Ledger's own sheet. */
       if (window.innerWidth <= 430) {
@@ -2889,7 +2901,7 @@
         return;
       }
       if (dealOpen || myHeld.length >= 8) return;
-      setDealPops(ps => ps.concat({ id: 'deal' + Date.now(), held: null, by: me.name }));
+      setDealPops(ps => ps.concat({ id: 'deal' + Date.now(), held: null, by: me.name, prefill }));
     };
     /* Lock rates is the branch's, kept by the server (PUT /api/rates/lock,
        Rates v2.5): while it is on nobody publishes the board and the
@@ -3668,6 +3680,7 @@
           key: p.id, rows, clients, setClients, setRows, settings, me, log, rateVersion, cheques, setCheques, chequeSchedule,
           onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); },
           serverBacked: !!srvUser, onServerPosted: refreshLedgerFromServer,
+          prefillClient: p.prefill || undefined,
           deskPop: true, parked: !!p.held || p.by !== me.name, onHold: (sum) => holdDeal(p.id, sum),
           onClose: () => dropDeal(p.id), onDone: (txId) => { dropDeal(p.id); openTransaction(txId); },
         }))}
@@ -3685,7 +3698,7 @@
           seeDeals={orderedApps.includes('ledger') && planAllows('ledger')} seeClients={orderedApps.includes('clients') && planAllows('clients')}
           apps={visibleApps.map(id => ({ id, title: (APPMETA[baseApp(id)] || {}).title || id, icon: (APPMETA[baseApp(id)] || {}).icon || 'grid4' }))}
           actions={[{ title: 'New deal', sub: 'Start an exchange or a transfer', run: quickNewDeal }, { title: 'Add a verified contact', sub: 'Put a customer and their ID on file', run: () => setAddContactOpen(true) }, { title: 'Lock the desk', sub: 'Your PIN brings it back', run: () => setDeskLocked(true) }]}
-          onApp={openApp} onClient={openClientProfile} onClientDeals={openLedgerForClient}
+          onApp={openApp} onClient={openClientProfile} onClientDeals={openLedgerForClient} onNewDealFor={quickNewDeal} attention={homeCards} onAttention={openHomeCard}
           onDeals={(words) => { setLedgerClient(null); setLedgerSearch({ q: words, n: Date.now() }); openApp('ledger'); }}
           onClose={() => setSearchOpen(false)} />}
         {phoneMore && (
