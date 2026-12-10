@@ -1702,7 +1702,19 @@
     const [clock, setClock] = useState(() => new Date());
     const [locked, setLocked] = useState(() => { try { return localStorage.getItem('yorkfx_rates_locked') === '1'; } catch (e) { return false; } });
     const [opMenu, setOpMenu] = useState(false);
-    const [deskLocked, setDeskLocked] = useState(false);   // B · session lock (PIN unlock)
+    /* B · session lock (PIN unlock). The lock is kept under the name of
+       the person who set it, so a reload comes back locked and nobody
+       else inherits it. Sign out and a switch to another person clear it.
+       It sits in sessionStorage beside the sign-in marker: localStorage
+       keys named cdos_ are saved to the shop's state on the server and
+       handed to every other computer, and a lock belongs to this one. */
+    const [deskLock, setDeskLock] = useState(() => { try { return sessionStorage.getItem('cdos_desk_locked') || ''; } catch (e) { return ''; } });
+    const setDeskLocked = (on) => {
+      const who = on ? me.name : '';
+      setDeskLock(who);
+      try { if (who) sessionStorage.setItem('cdos_desk_locked', who); else sessionStorage.removeItem('cdos_desk_locked'); } catch (e) {}
+    };
+    const deskLocked = !!deskLock && deskLock === me.name;
     const [handover, setHandover] = useState(false);        // C · operator handover
     const opMenuRef = useRef(null);
     useEffect(() => {
@@ -2756,13 +2768,18 @@
     return (<div id="os" inert={stage === 'signup-welcome' ? '' : undefined} data-signup-welcome={stage === 'signup-welcome' ? 'true' : undefined}>
       {/* B · desk lock — session stays live behind a PIN. Portalled to body
           so the fixed overlay escapes the desktop's stacking context. */}
-      {deskLocked && ReactDOM.createPortal(<LockDesk operator={me} onUnlock={() => setDeskLocked(false)}
-        onSwitch={() => { setDeskLocked(false); setHandover(true); }}
+      {/* Switch person opens the hand-over on top and leaves the lock
+          set. It used to clear the lock first, so "Keep the desk with me"
+          opened a locked desk with no PIN. */}
+      {deskLocked && !handover && ReactDOM.createPortal(<LockDesk operator={me}
+        time={window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto')}
+        onUnlock={() => setDeskLocked(false)}
+        onSwitch={() => setHandover(true)}
         onSignout={() => { setDeskLocked(false); logout(); }} />, document.body)}
       {/* C · operator handover — pass the desk to a colleague, on the record */}
       {handover && ReactDOM.createPortal(<Handover operators={(settings.employees && settings.employees.length ? settings.employees : STAFF)} current={me}
         onCancel={() => setHandover(false)}
-        onConfirm={(op, switched) => { setHandover(false); finishSwitch(switched, 'handover'); log && log('operator.handover', { to: op.name }); }} />, document.body)}
+        onConfirm={(op, switched) => { setHandover(false); setDeskLocked(false); finishSwitch(switched, 'handover'); log && log('operator.handover', { to: op.name }); }} />, document.body)}
       {/* MENU BAR */}
       <div id="menubar">
         <div className="mb-brand" title={chromeCollapsed ? 'Show the app row' : 'Hide the bars for more room'} style={{ cursor: 'pointer' }} onClick={() => setChromeCollapsed(c => !c)}>

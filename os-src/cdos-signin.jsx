@@ -655,23 +655,50 @@
   }
 
   /* ---- B · desk lock / PIN unlock ------------------------------------- */
-  function LockDesk({ operator, onUnlock, onSwitch, onSignout }) {
-    const [pin, setPin] = useState(''); const [verifying, setVerifying] = useState(false);
-    const push = (d) => { if (verifying || pin.length >= 4) return; const n = (pin + d).slice(0, 4); setPin(n); if (n.length === 4) { setVerifying(true); setTimeout(onUnlock, 850); } };
-    return (<div style={Scrim}><style>{cdKeyframes}</style>
-      <div style={PinCard}>
-        <Pill>Desk locked</Pill>
-        <Avatar name={operator && operator.name} />
-        <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.01em', marginBottom: 4 }}>{'Welcome back, ' + (firstOf(operator && operator.name) || 'there')}</div>
-        <div style={{ fontSize: 13.5, color: 'var(--si-mute)', marginBottom: 4 }}>Enter your PIN — the session's still live.</div>
-        <Dots n={4} filled={pin.length} />
-        <Keypad value={pin} max={4} onDigit={push} onBack={() => { if (!verifying) setPin(pin.slice(0, -1)); }} leftLabel={null} verifying={verifying} />
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 20, marginTop: 18, fontFamily: MONO, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.06em' }}>
-          <button type="button" onClick={onSwitch} style={{ background: 'none', border: 'none', color: 'var(--si-plum)', cursor: 'pointer' }}>Switch operator</button>
-          <span style={{ color: 'var(--si-faint)' }}>·</span>
-          <button type="button" onClick={onSignout} style={{ background: 'none', border: 'none', color: 'var(--si-flag)', cursor: 'pointer' }}>Sign out</button>
+  /* This used to count four digits and open on a timer. Nothing was
+     checked, so any four digits opened the desk. The keypad is now the
+     shared PinPrompt, and only the server's yes calls onUnlock.
+     The desk stays visible behind frosted glass. The keypad comes up
+     when Unlock is pressed, and Cancel returns here, still locked. */
+  const frostCss = '@keyframes cdFrostIn{from{opacity:0}to{opacity:1}}'
+    + '@keyframes cdFrostCard{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}'
+    + '.cd-frost-go{transition:transform .15s ease,filter .15s ease}.cd-frost-go:hover{filter:brightness(.93);transform:translateY(-1px)}.cd-frost-go:active{transform:scale(.98)}'
+    + '.cd-frost-go:focus-visible{outline:3px solid rgba(31,138,76,0.35);outline-offset:3px}'
+    + '.cd-frost-link:hover{background:rgba(255,255,255,0.4)}'
+    + '@media (prefers-reduced-motion: reduce){[data-desk-lock],[data-desk-lock] *{animation:none!important;transition:none!important}}';
+  function LockDesk({ operator, time, onUnlock, onSwitch, onSignout }) {
+    const [asking, setAsking] = useState(false);
+    const night = document.documentElement.getAttribute('data-cdtheme') === 'dark';
+    const name = (operator && operator.name) || '';
+    const Pin = window.CDOS.PinPrompt;
+    /* "J. Masri" has no first name to use, so the whole name is said. */
+    const notWho = firstOf(name).length > 1 ? firstOf(name) : (name || 'you');
+    const glass = night ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.62)';
+    const link = { minHeight: 44, padding: '0 12px', borderRadius: 8, background: 'none', border: 0, cursor: 'pointer', fontFamily: "'Archivo', system-ui, sans-serif" };
+    return (<div data-desk-lock={asking ? 'asking' : 'locked'} style={{ position: 'fixed', inset: 0, zIndex: 9000, display: 'grid', placeItems: 'center', padding: 20, overflow: 'auto',
+      ...(night ? NIGHT : VARS), background: night ? 'rgba(22,21,19,0.5)' : 'rgba(246,243,236,0.42)',
+      backdropFilter: 'blur(26px) saturate(150%)', WebkitBackdropFilter: 'blur(26px) saturate(150%)', animation: 'cdFrostIn .45s ease both' }}>
+      <style>{frostCss}</style>
+      {!asking && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', maxWidth: '100%', animation: 'cdFrostCard .5s cubic-bezier(.2,.8,.2,1) .05s both' }}>
+        <div aria-hidden="true" style={{ width: 46, height: 46, borderRadius: '50%', display: 'grid', placeItems: 'center', background: glass, border: '1px solid var(--si-line)' }}>
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
         </div>
-      </div>
+        {time ? <div style={{ fontSize: 'clamp(44px, 12vw, 64px)', fontWeight: 800, lineHeight: 1, letterSpacing: '-0.02em', marginTop: 18 }}>{time}</div> : null}
+        <div style={{ fontFamily: MONO, fontSize: 10, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--si-mute)', marginTop: 10 }}>Desk locked</div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginTop: 22, padding: '7px 14px 7px 7px', borderRadius: 999, background: glass, border: '1px solid var(--si-line)', textAlign: 'left', maxWidth: '100%' }}>
+          <span aria-hidden="true" style={{ width: 32, height: 32, flex: 'none', borderRadius: '50%', background: 'var(--si-ink)', color: 'var(--si-paper)', display: 'grid', placeItems: 'center', fontFamily: MONO, fontSize: 10.5, fontWeight: 700 }}>{initialsOf(name)}</span>
+          <span style={{ minWidth: 0 }}>
+            <b style={{ display: 'block', fontSize: 13 }}>{name}</b>
+            {operator && operator.role ? <span style={{ display: 'block', fontFamily: MONO, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--si-mute)', marginTop: 2 }}>{operator.role}</span> : null}
+          </span>
+        </div>
+        <button type="button" autoFocus className="cd-frost-go" onClick={() => setAsking(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 9, marginTop: 22, height: 48, padding: '0 26px 0 22px', borderRadius: 999, border: 0, background: 'var(--si-primary)', color: '#fff', fontFamily: "'Archivo', system-ui, sans-serif", fontSize: 15, fontWeight: 700, cursor: 'pointer', boxShadow: '0 14px 30px -12px rgba(31,138,76,0.75), inset 0 1px 0 rgba(255,255,255,0.25)' }}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 7.6-1.7" /></svg>Unlock
+        </button>
+        <button type="button" className="cd-frost-link" onClick={onSwitch} style={{ ...link, marginTop: 10, fontSize: 12.5, fontWeight: 600, color: 'var(--si-ink)', textDecoration: 'underline', textUnderlineOffset: 3 }}>{'Not ' + notWho + '? Switch person'}</button>
+        <button type="button" className="cd-frost-link" onClick={onSignout} style={{ ...link, fontFamily: MONO, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.06em', color: 'var(--si-flag)' }}>Sign out</button>
+      </div>}
+      {asking && Pin ? <Pin title="Unlock the desk" sub={name} name={name} onOk={onUnlock} onCancel={() => setAsking(false)} /> : null}
     </div>);
   }
 

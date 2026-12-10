@@ -74937,88 +74937,221 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   }
 
   /* ---- B · desk lock / PIN unlock ------------------------------------- */
+  /* This used to count four digits and open on a timer. Nothing was
+     checked, so any four digits opened the desk. The keypad is now the
+     shared PinPrompt, and only the server's yes calls onUnlock.
+     The desk stays visible behind frosted glass. The keypad comes up
+     when Unlock is pressed, and Cancel returns here, still locked. */
+  const frostCss = '@keyframes cdFrostIn{from{opacity:0}to{opacity:1}}' + '@keyframes cdFrostCard{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}' + '.cd-frost-go{transition:transform .15s ease,filter .15s ease}.cd-frost-go:hover{filter:brightness(.93);transform:translateY(-1px)}.cd-frost-go:active{transform:scale(.98)}' + '.cd-frost-go:focus-visible{outline:3px solid rgba(31,138,76,0.35);outline-offset:3px}' + '.cd-frost-link:hover{background:rgba(255,255,255,0.4)}' + '@media (prefers-reduced-motion: reduce){[data-desk-lock],[data-desk-lock] *{animation:none!important;transition:none!important}}';
   function LockDesk({
     operator,
+    time,
     onUnlock,
     onSwitch,
     onSignout
   }) {
-    const [pin, setPin] = useState('');
-    const [verifying, setVerifying] = useState(false);
-    const push = d => {
-      if (verifying || pin.length >= 4) return;
-      const n = (pin + d).slice(0, 4);
-      setPin(n);
-      if (n.length === 4) {
-        setVerifying(true);
-        setTimeout(onUnlock, 850);
-      }
+    const [asking, setAsking] = useState(false);
+    const night = document.documentElement.getAttribute('data-cdtheme') === 'dark';
+    const name = operator && operator.name || '';
+    const Pin = window.CDOS.PinPrompt;
+    /* "J. Masri" has no first name to use, so the whole name is said. */
+    const notWho = firstOf(name).length > 1 ? firstOf(name) : name || 'you';
+    const glass = night ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.62)';
+    const link = {
+      minHeight: 44,
+      padding: '0 12px',
+      borderRadius: 8,
+      background: 'none',
+      border: 0,
+      cursor: 'pointer',
+      fontFamily: "'Archivo', system-ui, sans-serif"
     };
     return /*#__PURE__*/React.createElement("div", {
-      style: Scrim
-    }, /*#__PURE__*/React.createElement("style", null, cdKeyframes), /*#__PURE__*/React.createElement("div", {
-      style: PinCard
-    }, /*#__PURE__*/React.createElement(Pill, null, "Desk locked"), /*#__PURE__*/React.createElement(Avatar, {
-      name: operator && operator.name
-    }), /*#__PURE__*/React.createElement("div", {
+      "data-desk-lock": asking ? 'asking' : 'locked',
       style: {
-        fontSize: 24,
-        fontWeight: 800,
-        letterSpacing: '-0.01em',
-        marginBottom: 4
+        position: 'fixed',
+        inset: 0,
+        zIndex: 9000,
+        display: 'grid',
+        placeItems: 'center',
+        padding: 20,
+        overflow: 'auto',
+        ...(night ? NIGHT : VARS),
+        background: night ? 'rgba(22,21,19,0.5)' : 'rgba(246,243,236,0.42)',
+        backdropFilter: 'blur(26px) saturate(150%)',
+        WebkitBackdropFilter: 'blur(26px) saturate(150%)',
+        animation: 'cdFrostIn .45s ease both'
       }
-    }, 'Welcome back, ' + (firstOf(operator && operator.name) || 'there')), /*#__PURE__*/React.createElement("div", {
-      style: {
-        fontSize: 13.5,
-        color: 'var(--si-mute)',
-        marginBottom: 4
-      }
-    }, "Enter your PIN \u2014 the session's still live."), /*#__PURE__*/React.createElement(Dots, {
-      n: 4,
-      filled: pin.length
-    }), /*#__PURE__*/React.createElement(Keypad, {
-      value: pin,
-      max: 4,
-      onDigit: push,
-      onBack: () => {
-        if (!verifying) setPin(pin.slice(0, -1));
-      },
-      leftLabel: null,
-      verifying: verifying
-    }), /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("style", null, frostCss), !asking && /*#__PURE__*/React.createElement("div", {
       style: {
         display: 'flex',
-        justifyContent: 'center',
-        gap: 20,
-        marginTop: 18,
+        flexDirection: 'column',
+        alignItems: 'center',
+        textAlign: 'center',
+        maxWidth: '100%',
+        animation: 'cdFrostCard .5s cubic-bezier(.2,.8,.2,1) .05s both'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      "aria-hidden": "true",
+      style: {
+        width: 46,
+        height: 46,
+        borderRadius: '50%',
+        display: 'grid',
+        placeItems: 'center',
+        background: glass,
+        border: '1px solid var(--si-line)'
+      }
+    }, /*#__PURE__*/React.createElement("svg", {
+      viewBox: "0 0 24 24",
+      width: "19",
+      height: "19",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2"
+    }, /*#__PURE__*/React.createElement("rect", {
+      x: "5",
+      y: "11",
+      width: "14",
+      height: "10",
+      rx: "2"
+    }), /*#__PURE__*/React.createElement("path", {
+      d: "M8 11V8a4 4 0 0 1 8 0v3"
+    }))), time ? /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 'clamp(44px, 12vw, 64px)',
+        fontWeight: 800,
+        lineHeight: 1,
+        letterSpacing: '-0.02em',
+        marginTop: 18
+      }
+    }, time) : null, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontFamily: MONO,
+        fontSize: 10,
+        fontWeight: 700,
+        letterSpacing: '0.2em',
+        textTransform: 'uppercase',
+        color: 'var(--si-mute)',
+        marginTop: 10
+      }
+    }, "Desk locked"), /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 10,
+        marginTop: 22,
+        padding: '7px 14px 7px 7px',
+        borderRadius: 999,
+        background: glass,
+        border: '1px solid var(--si-line)',
+        textAlign: 'left',
+        maxWidth: '100%'
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true",
+      style: {
+        width: 32,
+        height: 32,
+        flex: 'none',
+        borderRadius: '50%',
+        background: 'var(--si-ink)',
+        color: 'var(--si-paper)',
+        display: 'grid',
+        placeItems: 'center',
+        fontFamily: MONO,
+        fontSize: 10.5,
+        fontWeight: 700
+      }
+    }, initialsOf(name)), /*#__PURE__*/React.createElement("span", {
+      style: {
+        minWidth: 0
+      }
+    }, /*#__PURE__*/React.createElement("b", {
+      style: {
+        display: 'block',
+        fontSize: 13
+      }
+    }, name), operator && operator.role ? /*#__PURE__*/React.createElement("span", {
+      style: {
+        display: 'block',
+        fontFamily: MONO,
+        fontSize: 9,
+        letterSpacing: '0.1em',
+        textTransform: 'uppercase',
+        color: 'var(--si-mute)',
+        marginTop: 2
+      }
+    }, operator.role) : null)), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      autoFocus: true,
+      className: "cd-frost-go",
+      onClick: () => setAsking(true),
+      style: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 9,
+        marginTop: 22,
+        height: 48,
+        padding: '0 26px 0 22px',
+        borderRadius: 999,
+        border: 0,
+        background: 'var(--si-primary)',
+        color: '#fff',
+        fontFamily: "'Archivo', system-ui, sans-serif",
+        fontSize: 15,
+        fontWeight: 700,
+        cursor: 'pointer',
+        boxShadow: '0 14px 30px -12px rgba(31,138,76,0.75), inset 0 1px 0 rgba(255,255,255,0.25)'
+      }
+    }, /*#__PURE__*/React.createElement("svg", {
+      "aria-hidden": "true",
+      viewBox: "0 0 24 24",
+      width: "17",
+      height: "17",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2.2"
+    }, /*#__PURE__*/React.createElement("rect", {
+      x: "5",
+      y: "11",
+      width: "14",
+      height: "10",
+      rx: "2"
+    }), /*#__PURE__*/React.createElement("path", {
+      d: "M8 11V8a4 4 0 0 1 7.6-1.7"
+    })), "Unlock"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "cd-frost-link",
+      onClick: onSwitch,
+      style: {
+        ...link,
+        marginTop: 10,
+        fontSize: 12.5,
+        fontWeight: 600,
+        color: 'var(--si-ink)',
+        textDecoration: 'underline',
+        textUnderlineOffset: 3
+      }
+    }, 'Not ' + notWho + '? Switch person'), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "cd-frost-link",
+      onClick: onSignout,
+      style: {
+        ...link,
         fontFamily: MONO,
         fontSize: 10.5,
         fontWeight: 700,
-        letterSpacing: '0.06em'
+        letterSpacing: '0.06em',
+        color: 'var(--si-flag)'
       }
-    }, /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      onClick: onSwitch,
-      style: {
-        background: 'none',
-        border: 'none',
-        color: 'var(--si-plum)',
-        cursor: 'pointer'
-      }
-    }, "Switch operator"), /*#__PURE__*/React.createElement("span", {
-      style: {
-        color: 'var(--si-faint)'
-      }
-    }, "\xB7"), /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      onClick: onSignout,
-      style: {
-        background: 'none',
-        border: 'none',
-        color: 'var(--si-flag)',
-        cursor: 'pointer'
-      }
-    }, "Sign out"))));
+    }, "Sign out")), asking && Pin ? /*#__PURE__*/React.createElement(Pin, {
+      title: "Unlock the desk",
+      sub: name,
+      name: name,
+      onOk: onUnlock,
+      onCancel: () => setAsking(false)
+    }) : null);
   }
 
   /* ---- C · operator handover ------------------------------------------ */
@@ -80776,7 +80909,27 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
     });
     const [opMenu, setOpMenu] = useState(false);
-    const [deskLocked, setDeskLocked] = useState(false); // B · session lock (PIN unlock)
+    /* B · session lock (PIN unlock). The lock is kept under the name of
+       the person who set it, so a reload comes back locked and nobody
+       else inherits it. Sign out and a switch to another person clear it.
+       It sits in sessionStorage beside the sign-in marker: localStorage
+       keys named cdos_ are saved to the shop's state on the server and
+       handed to every other computer, and a lock belongs to this one. */
+    const [deskLock, setDeskLock] = useState(() => {
+      try {
+        return sessionStorage.getItem('cdos_desk_locked') || '';
+      } catch (e) {
+        return '';
+      }
+    });
+    const setDeskLocked = on => {
+      const who = on ? me.name : '';
+      setDeskLock(who);
+      try {
+        if (who) sessionStorage.setItem('cdos_desk_locked', who);else sessionStorage.removeItem('cdos_desk_locked');
+      } catch (e) {}
+    };
+    const deskLocked = !!deskLock && deskLock === me.name;
     const [handover, setHandover] = useState(false); // C · operator handover
     const opMenuRef = useRef(null);
     useEffect(() => {
@@ -82866,13 +83019,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       id: "os",
       inert: stage === 'signup-welcome' ? '' : undefined,
       "data-signup-welcome": stage === 'signup-welcome' ? 'true' : undefined
-    }, deskLocked && ReactDOM.createPortal(/*#__PURE__*/React.createElement(LockDesk, {
+    }, deskLocked && !handover && ReactDOM.createPortal(/*#__PURE__*/React.createElement(LockDesk, {
       operator: me,
+      time: window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto'),
       onUnlock: () => setDeskLocked(false),
-      onSwitch: () => {
-        setDeskLocked(false);
-        setHandover(true);
-      },
+      onSwitch: () => setHandover(true),
       onSignout: () => {
         setDeskLocked(false);
         logout();
@@ -82883,6 +83034,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onCancel: () => setHandover(false),
       onConfirm: (op, switched) => {
         setHandover(false);
+        setDeskLocked(false);
         finishSwitch(switched, 'handover');
         log && log('operator.handover', {
           to: op.name
