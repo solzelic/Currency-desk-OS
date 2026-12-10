@@ -777,7 +777,7 @@
      in sessionStorage: localStorage keys named cdos_ are saved to the
      shop's state and handed to every other computer, and one teller
      folding the bar is not the shop's business.
-     Not here yet: deals on hold (CD-317), search, and moving the bar. */
+     Not here yet: deals on hold (CD-317) and search. */
   function DeskTools({ dayClosed, can, onNewDeal, onContact, onOpen }) {
     const [folded, setFolded] = useState(() => { try { return sessionStorage.getItem('cdos_tools_folded') === '1'; } catch (e) { return false; } });
     const fold = (on) => { setFolded(on); try { if (on) sessionStorage.setItem('cdos_tools_folded', '1'); else sessionStorage.removeItem('cdos_tools_folded'); } catch (e) {} };
@@ -785,6 +785,30 @@
        sits on a window for long. The pointer over it starts the count again.
        Only a fold the person asked for is kept over a reload. */
     const barRef = useRef(null);
+    /* The grip moves the bar. Let go and it docks to the nearest edge of
+       the desk: bottom, top, left or right, upright on the sides. Where
+       it sits is kept for this tab, like the fold. */
+    const [dock, setDock] = useState(() => { try { const d = sessionStorage.getItem('cdos_tools_dock'); return ['top', 'left', 'right'].includes(d) ? d : 'bottom'; } catch (e) { return 'bottom'; } });
+    const [drag, setDrag] = useState(null);
+    const startDrag = (e) => {
+      if (e.button != null && e.button !== 0) return;
+      e.preventDefault();
+      const x0 = e.clientX, y0 = e.clientY;
+      const move = (ev) => setDrag({ dx: ev.clientX - x0, dy: ev.clientY - y0 });
+      const up = (ev) => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+        setDrag(null);
+        const desk = document.getElementById('desktop');
+        if (!desk || (Math.abs(ev.clientX - x0) < 6 && Math.abs(ev.clientY - y0) < 6)) return;
+        const r = desk.getBoundingClientRect();
+        const near = [['left', ev.clientX - r.left], ['right', r.right - ev.clientX], ['top', ev.clientY - r.top], ['bottom', r.bottom - ev.clientY]].sort((p, q) => p[1] - q[1])[0][0];
+        setDock(near);
+        try { if (near === 'bottom') sessionStorage.removeItem('cdos_tools_dock'); else sessionStorage.setItem('cdos_tools_dock', near); } catch (err) {}
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    };
+    const upright = dock === 'left' || dock === 'right';
+    const lift = drag ? { transition: 'none', animation: 'none', transform: upright ? 'translate(' + drag.dx + 'px, calc(-50% + ' + drag.dy + 'px))' : 'translate(calc(-50% + ' + drag.dx + 'px), ' + drag.dy + 'px)' } : undefined;
     useEffect(() => {
       if (folded) return undefined;
       let t = setTimeout(() => setFolded(true), 12000);
@@ -799,12 +823,15 @@
       <button type="button" className={'fb' + (cls ? ' ' + cls : '')} title={hover || label} aria-label={label} onClick={onClick}><Ic n={icon} s={18} /></button>
     );
     if (folded) return (
-      <div className="fbar folded" data-desk-tools="folded">
+      <div className={'fbar folded' + (upright ? ' v' : '')} data-desk-tools="folded" data-dock={dock}>
         <button type="button" className="peek" title="Tools" aria-label="Open the tools bar" onClick={() => fold(false)}><span className="dotc"></span></button>
       </div>
     );
     return (
-      <div ref={barRef} className="fbar" data-desk-tools="open" role="toolbar" aria-label="Desk tools">
+      <div ref={barRef} className={'fbar' + (upright ? ' v' : '') + (drag ? ' dragging' : '')} data-desk-tools="open" data-dock={dock} style={lift} role="toolbar" aria-label="Desk tools" aria-orientation={upright ? 'vertical' : 'horizontal'}>
+        <span className="grip" title="Move" aria-hidden="true" onPointerDown={startDrag}>
+          <svg viewBox="0 0 12 20" width="8" height="14" fill="currentColor"><circle cx="3" cy="4" r="1.4" /><circle cx="9" cy="4" r="1.4" /><circle cx="3" cy="10" r="1.4" /><circle cx="9" cy="10" r="1.4" /><circle cx="3" cy="16" r="1.4" /><circle cx="9" cy="16" r="1.4" /></svg>
+        </span>
         <div className="money">
           {tool('New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''), dayClosed ? 'Day is closed. Reopen to post' : '')}
           {tool('Add a verified contact', 'id', onContact)}
