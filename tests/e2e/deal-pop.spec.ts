@@ -261,6 +261,7 @@ test("Hold in the pop-up, or the H key outside a field, puts the deal on hold; t
 });
 
 test("over the desk the form is v2.8: the kind is one chip (T), the dot flips the deal (F), what the amount needs, and the strip", async ({ page }) => {
+  test.skip(hasLedger, NEEDS_OPEN_DAY);
   await page.setViewportSize({ width: 1440, height: 860 });
   await signInAtDesk(page, "j.masri");
   await (await toolsBar(page)).getByRole("button", { name: "New deal", exact: true }).click();

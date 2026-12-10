@@ -4384,3 +4384,13 @@ html[data-cdtheme="dark"] .cd-fly { background: rgba(38,37,33,0.97); border-colo
 .desk-pop .cd-v28-strip .r { margin-left: auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 1100px) { .desk-pop .cd-v28-gg .gg-amt { font-size: 40px; } .desk-pop .cd-v28-keys { display: none; } }
+.desk-pop .cd-v28-till { padding: 12px 14px; border-radius: 12px; background: var(--cd-panel); border: 1px solid var(--cd-line); }
+.desk-pop .cd-v28-till .th, .desk-pop .cd-v28-till .tr { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: baseline; }
+.desk-pop .cd-v28-till .th { margin-bottom: 6px; font-family: var(--f-mono, 'Space Mono', monospace); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--cd-mute); }
+.desk-pop .cd-v28-till .th span:not(:first-child), .desk-pop .cd-v28-till .tr span { text-align: right; min-width: 74px; }
+.desk-pop .cd-v28-till .tr { padding: 4px 0; font-family: var(--f-mono, 'Space Mono', monospace); font-size: 12px; color: var(--cd-ink); font-variant-numeric: tabular-nums; }
+.desk-pop .cd-v28-till .tr b { font-weight: 700; }
+.desk-pop .cd-v28-till .tr .neg { color: var(--cd-mute); }
+.desk-pop .cd-v28-till .tr .short { color: var(--cd-flag); font-weight: 700; }
+.desk-pop .cd-v28-till .tw { margin-top: 6px; font-size: 11.5px; color: var(--cd-mute); }
+.desk-pop .cd-v28-till .tw.short { color: var(--cd-flag); }
