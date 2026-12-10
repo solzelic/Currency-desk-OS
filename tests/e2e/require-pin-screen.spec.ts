@@ -3,7 +3,7 @@
    call is not made by opening the other person's row. A non-owner
    does not get the PIN switches, and a refused save shows the
    server's sentence. */
-import { test, expect, signInAtDesk, landOnDesktop } from "./fixtures";
+import { test, expect, signInAtDesk, landOnDesktop, openSettings } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 async function account(page: Page) {
@@ -24,7 +24,7 @@ async function openEmployees(page: Page): Promise<void> {
     if (!(await sheet.isVisible())) await page.locator('#phonebar [data-phone-app="more"]').click();
     await page.locator('#phone-more [data-phone-app="settings"]').click();
   } else {
-    await page.locator('[data-app="settings"]').click();
+    await openSettings(page);
   }
   await dismissTour(page);
   const employees = page.getByRole("button", { name: "Employees" });
@@ -56,7 +56,12 @@ test("a teller does not become the owner when that flag is off", async ({ page }
 
   const button = await account(page);
   await expect(button).toContainText("M. Costa");
+  /* The list of people opens after the teller's own PIN. */
+  const mine = await page.request.post("/api/staff/pin/verify", { data: { pin: "3141" } });
+  if (!mine.ok()) expect((await page.request.post("/api/staff/pin", { data: { pin: "3141" } })).ok()).toBe(true);
   await button.click();
+  await page.locator(".acct-menu:visible").getByRole("button", { name: "Switch person" }).click();
+  for (const digit of "3141") await page.getByRole("button", { name: digit, exact: true }).click();
   const menu = page.locator(".acct-menu:visible");
   await menu.getByRole("button", { name: /J\. Masri/ }).click();
   await expect(page.getByText("Switch account", { exact: true })).toBeVisible();

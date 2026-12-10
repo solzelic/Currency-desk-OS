@@ -5,7 +5,7 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { test, expect, hasLedger, signInAtDesk, landOnDesktop } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, landOnDesktop, openCashDrawer } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 test.skip(!hasLedger, "needs SEAM_DATABASE_URL. The embedded database has no ledger");
@@ -72,7 +72,7 @@ async function openSignOff(page: Page) {
   await signInAtDesk(page, "j.masri");
   const skip = page.locator(".cdos-tour-skip");
   if (await skip.isVisible().catch(() => false)) await skip.click();
-  await page.locator('#appbar [data-app="till"]').click();
+  await openCashDrawer(page);
   const switcher = page.locator('xpath=//button[@title="Switch till at this location" and not(ancestor::*[@id="tenantbar"])]');
   await switcher.click();
   await page.getByRole("button", { name: TILL }).click();
@@ -149,7 +149,7 @@ test("end of day shows plus one and minus one for a stored yen expected", async 
   await signInAtDesk(page, "j.masri");
   const skip = page.locator(".cdos-tour-skip");
   if (await skip.isVisible().catch(() => false)) await skip.click();
-  await page.locator('#appbar [data-app="till"]').click();
+  await openCashDrawer(page);
   const switcher = page.locator('xpath=//button[@title="Switch till at this location" and not(ancestor::*[@id="tenantbar"])]');
   await switcher.click();
   await page.getByRole("button", { name: till }).click();

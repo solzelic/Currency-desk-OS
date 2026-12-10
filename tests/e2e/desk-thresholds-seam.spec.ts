@@ -24,7 +24,7 @@
    ============================================================ */
 import { createRequire } from "node:module";
 import path from "node:path";
-import { test, expect, hasLedger, signInAtDesk, landOnDesktop, rendered } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, landOnDesktop, rendered, openSettings } from "./fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
 
 const requireFromServer = createRequire(path.join(process.cwd(), "server", "package.json"));
@@ -313,7 +313,7 @@ async function attemptDeal(page: Page, customerId: string, inputAmount: string, 
 }
 
 async function openComplianceSettings(page: Page) {
-  await page.getByText(/^Settings$/i).first().click();
+  await openSettings(page);
   /* Scoped to Settings' own nav rail. "Compliance" is also the name of an
      app in the top bar, and clicking that one opens the Compliance desk
      over the top of Settings — which looks like the setting has vanished. */
@@ -475,13 +475,17 @@ for (const [who, staffId, hasSettings] of [
     /* The desk is open once a window is (the Rates window was titled "Rate Board"). */
     await page.locator("#desktop .win.show").first().waitFor({ timeout: 45_000 });
 
+    /* Settings is in the power menu on a desktop, not on the dock. */
+    await page.locator(".mb-op-power").click();
+    const settingsRow = page.locator(".mb-menu").getByText("Settings", { exact: true });
     if (hasSettings) {
       /* A manager HAS Settings — hiding the screen is not what protects
          the line, and pretending otherwise would test the wrong thing. */
-      await expect(page.getByText(/^Settings$/i).first()).toBeVisible();
+      await expect(settingsRow).toBeVisible();
     } else {
-      await expect(page.getByText(/^Settings$/i)).toHaveCount(0);
+      await expect(settingsRow).toHaveCount(0);
     }
+    await page.locator(".mb-op-power").click();
 
     /* The route refuses them either way. A hidden control is a courtesy,
        not a permission — anybody signed in can call the endpoint, so what

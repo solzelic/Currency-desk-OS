@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { test, expect, hasLedger, signInAtDesk, landOnDesktop } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, landOnDesktop, openSettings } from "./fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
 
 test.skip(!hasLedger, "needs SEAM_DATABASE_URL. The embedded database has no ledger");
@@ -1089,7 +1089,7 @@ test("settings is one opaque window and the privacy phone is formatted", async (
   await page.locator(".win .win-close").evaluateAll((nodes) => {
     nodes.forEach((node) => { if (node instanceof HTMLButtonElement) node.click(); });
   });
-  await page.locator('[data-app="settings"]').click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Clients · KYC" }).click();
   await expect(page.getByTestId("id-check-settings")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByLabel("Privacy phone")).toHaveValue("416-555-0100");

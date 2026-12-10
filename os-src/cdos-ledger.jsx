@@ -1503,7 +1503,7 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
   /* =====================================================================
      LEDGER — immutable record list
   ===================================================================== */
-  function Ledger({ rows, setRows, clients, setClients, settings, me, perms, log, setReceipt, client, setClient, newSignal, onNewConsumed, openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal, focusSignal, rateVersion, dayClosed, onOpenDayClose, cheques, setCheques, chequeSchedule, onOpenCheques, onOpenCompliance, registerNav, winId, onFileLCTR, serverBacked, onTillChanged, subs, beneficiaries }) {
+  function Ledger({ rows, setRows, clients, setClients, settings, me, perms, log, setReceipt, client, setClient, newSignal, onNewConsumed, searchSignal, openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal, focusSignal, rateVersion, dayClosed, onOpenDayClose, cheques, setCheques, chequeSchedule, onOpenCheques, onOpenCompliance, registerNav, winId, onFileLCTR, serverBacked, onTillChanged, subs, beneficiaries , onNewDeal }) {
     const can = (k) => me.role === 'Owner' ? true : !!perms.Teller[k];
     /* One list in the document. A hidden copy of the same date made
        getByText land on the invisible one. */
@@ -1598,6 +1598,12 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
 
     // menu-bar "New" signal opens the modal — works whether the Ledger was
     // already open or is being mounted fresh by the same click (timestamped intent)
+    /* The desk's search hands its words over: the Ledger shows the same
+       deals the search counted. */
+    const lastSearch = useRef(0);
+    useEffect(() => {
+      if (searchSignal && searchSignal.n && searchSignal.n !== lastSearch.current) { lastSearch.current = searchSignal.n; setQ(searchSignal.q || ''); }
+    }, [searchSignal]);
     const lastNew = useRef(0);
     useEffect(() => {
       if (newSignal && newSignal.n && newSignal.n !== lastNew.current) {
@@ -1623,17 +1629,23 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
 
     // day-closed guard: block opening the New-Transaction modal
     /* The book is still arriving. A tap now is kept and opened when the
-       list is ready, and the button says so instead of looking idle. */
+       list is ready, and the button says so instead of looking idle.
+       On a desktop the desk owns New transaction: it opens the same form as
+       a pop-up over the desk and keeps a started deal on hold if it is
+       left. A phone opens the form here. */
     const bookPending = serverBacked && !ledgerReady;
+    const openDeskDeal = () => onNewDeal && window.CDOS && window.CDOS.TxModal && window.innerWidth > 430;
     const openNew = () => {
       if (bookPending) { setPendingNew(true); return; }
       if (dayClosed) { onOpenDayClose && onOpenDayClose(); return; }
+      if (openDeskDeal()) { onNewDeal(client || ''); return; }
       setModal(true);
     };
     useEffect(() => {
       if (!pendingNew || bookPending) return;
       setPendingNew(false);
       if (dayClosed) { onOpenDayClose && onOpenDayClose(); return; }
+      if (openDeskDeal()) { onNewDeal(client || ''); return; }
       setModal(true);
     }, [pendingNew, bookPending, dayClosed]);
 
