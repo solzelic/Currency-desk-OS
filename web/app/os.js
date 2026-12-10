@@ -81477,12 +81477,27 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
       setCashVersion(v => v + 1);
     };
+    /* Switching and handing over start with the person at the desk
+       proving who they are: their own PIN, then the list of people, then
+       the next person's PIN. The list is not shown to someone who only
+       walked up to an open desk. The lock screen is the one way in that
+       skips this step, because the person who locked it is not there. */
+    const [peopleOk, setPeopleOk] = useState(false);
+    useEffect(() => {
+      if (!acctMenu) setPeopleOk(false);
+    }, [acctMenu, me.name]);
+    const proveMe = then => askPin({
+      title: 'Confirm it’s you',
+      sub: 'Step 1 of 2 · your PIN',
+      name: me.name,
+      onOk: then
+    });
     const switchTo = s => {
       setAcctMenu(false);
       if (s.name === me.name) return;
       askPin({
         title: 'Switch account',
-        sub: 'Enter ' + s.name + '’s PIN to continue',
+        sub: 'Step 2 of 2 · enter ' + s.name + '’s PIN',
         name: s.name,
         staffId: s.code,
         purpose: 'switch',
@@ -83446,9 +83461,23 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "mb-menu-lbl"
     }, "Account settings")), /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-div"
-    }), /*#__PURE__*/React.createElement("div", {
+    }), !peopleOk && /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      onClick: () => {
+        setAcctMenu(false);
+        proveMe(() => {
+          setPeopleOk(true);
+          setAcctMenu(true);
+        });
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "users",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Switch person")), peopleOk && /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-cap"
-    }, "Switch account"), (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => /*#__PURE__*/React.createElement("button", {
+    }, "Switch account"), peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => /*#__PURE__*/React.createElement("button", {
       key: s.name,
       className: 'mb-menu-row' + (s.name === me.name ? ' active' : ''),
       onClick: () => switchTo(s)
@@ -83849,7 +83878,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "mb-menu-row",
       onClick: () => {
         setOpMenu(false);
-        setHandover(true);
+        proveMe(() => setHandover(true));
       }
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "users",
