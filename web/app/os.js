@@ -81302,7 +81302,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         onClick: () => canSwitch && setOpen(o => !o),
         "aria-haspopup": canSwitch ? 'menu' : undefined,
         "aria-expanded": canSwitch ? open : undefined,
-        title: canSwitch ? 'Switch till at this location' : lockTill ? 'Your assigned till — ask a manager to move you' : ab ? ab.name : 'Your station',
+        title: canSwitch ? 'Switch till' : lockTill ? 'Your assigned till — ask a manager to move you' : ab ? ab.name : 'Your station',
         style: {
           display: 'inline-flex',
           alignItems: 'center',

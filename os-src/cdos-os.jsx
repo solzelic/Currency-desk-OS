@@ -1380,7 +1380,7 @@
     if (chip) {
       if (!at) return null;
       return (<div ref={ref} className="mb-till" data-till-chip style={{ position: 'relative', padding: 0 }}>
-        <button type="button" onClick={() => canSwitch && setOpen(o => !o)} aria-haspopup={canSwitch ? 'menu' : undefined} aria-expanded={canSwitch ? open : undefined} title={canSwitch ? 'Switch till at this location' : (lockTill ? 'Your assigned till — ask a manager to move you' : (ab ? ab.name : 'Your station'))} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 30, padding: '0 6px', border: 0, borderRadius: 8, background: open ? 'var(--hair)' : 'transparent', font: 'inherit', color: 'inherit', cursor: canSwitch ? 'pointer' : 'default' }}>
+        <button type="button" onClick={() => canSwitch && setOpen(o => !o)} aria-haspopup={canSwitch ? 'menu' : undefined} aria-expanded={canSwitch ? open : undefined} title={canSwitch ? 'Switch till' : (lockTill ? 'Your assigned till — ask a manager to move you' : (ab ? ab.name : 'Your station'))} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 30, padding: '0 6px', border: 0, borderRadius: 8, background: open ? 'var(--hair)' : 'transparent', font: 'inherit', color: 'inherit', cursor: canSwitch ? 'pointer' : 'default' }}>
           <i className="d"></i>{at.name.replace(/\s+—.*/, '')}
           {canSwitch && <span style={{ display: 'inline-flex', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)' }}><Ic n="chev" s={10} c={CD.faint} /></span>}
         </button>
