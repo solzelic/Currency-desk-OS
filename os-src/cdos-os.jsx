@@ -1052,7 +1052,12 @@
      shop's state and handed to every other computer, and one teller
      folding the bar is not the shop's business.
      Not here yet: deals on hold (CD-317) and search. */
-  function DeskTools({ dayClosed, can, onNewDeal, onContact, onOpen, onSearch, held, onPickUp, onDrop }) {
+  function DeskTools({ dayClosed, can, onNewDeal, onContact, onOpen, onSearch, held, onPickUp, onDrop, till }) {
+    /* Cash drawer opens a short menu above the bar, as the design file
+       draws it: the till this desk is on, the things a person does with a
+       drawer, and Open Cash drawer last. Every row is something the desk
+       already does; the menu only gets there faster. */
+    const [tillOpen, setTillOpen] = useState(false);
     const heldN = (held || []).length;
     const [heldOpen, setHeldOpen] = useState(false);
     useEffect(() => { if (!heldN) setHeldOpen(false); }, [heldN]);
@@ -1064,6 +1069,13 @@
       document.addEventListener('keydown', k); document.addEventListener('mousedown', h);
       return () => { document.removeEventListener('keydown', k); document.removeEventListener('mousedown', h); };
     }, [heldOpen]);
+    useEffect(() => {
+      if (!tillOpen) return undefined;
+      const k = (e) => { if (e.key === 'Escape') setTillOpen(false); };
+      const h = (e) => { if (barRef.current && !barRef.current.contains(e.target)) setTillOpen(false); };
+      document.addEventListener('keydown', k); document.addEventListener('mousedown', h);
+      return () => { document.removeEventListener('keydown', k); document.removeEventListener('mousedown', h); };
+    }, [tillOpen]);
     const [folded, setFolded] = useState(() => { try { return sessionStorage.getItem('cdos_tools_folded') === '1'; } catch (e) { return false; } });
     const fold = (on) => { setFolded(on); try { if (on) sessionStorage.setItem('cdos_tools_folded', '1'); else sessionStorage.removeItem('cdos_tools_folded'); } catch (e) {} };
     /* Left alone for twelve seconds, the open bar folds itself so it never
@@ -1095,14 +1107,14 @@
     const upright = dock === 'left' || dock === 'right';
     const lift = drag ? { transition: 'none', animation: 'none', transform: upright ? 'translate(' + drag.dx + 'px, calc(-50% + ' + drag.dy + 'px))' : 'translate(calc(-50% + ' + drag.dx + 'px), ' + drag.dy + 'px)' } : undefined;
     useEffect(() => {
-      /* An open list of held deals keeps the bar open. */
-      if (folded || heldOpen) return undefined;
+      /* An open list or menu keeps the bar open. */
+      if (folded || heldOpen || tillOpen) return undefined;
       let t = setTimeout(() => setFolded(true), 12000);
       const again = () => { clearTimeout(t); t = setTimeout(() => setFolded(true), 12000); };
       const el = barRef.current;
       if (el) { el.addEventListener('pointermove', again); el.addEventListener('pointerdown', again); el.addEventListener('focusin', again); }
       return () => { clearTimeout(t); if (el) { el.removeEventListener('pointermove', again); el.removeEventListener('pointerdown', again); el.removeEventListener('focusin', again); } };
-    }, [folded, heldOpen]);
+    }, [folded, heldOpen, tillOpen]);
     /* The name a screen reader and a test use stays the same; only the
        hover text changes when the day is closed. */
     const tool = (label, icon, onClick, cls, hover) => (
@@ -1138,7 +1150,13 @@
           <div className="fb-held-note">Nothing moves in the till until a deal is posted. Kept on this computer until you sign out.</div>
         </div>}
         <span className="fsep big"></span>
-        {can('till') && tool('Cash drawer', 'tilldrawer', () => onOpen('till'))}
+        {can('till') && <button type="button" className={'fb' + (tillOpen ? ' on' : '')} title="Cash drawer" aria-label="Cash drawer" aria-haspopup="true" aria-expanded={tillOpen} onClick={() => { setHeldOpen(false); if (till && till.rows.length) setTillOpen(o => !o); else onOpen('till'); }}><Ic n="tilldrawer" s={18} /></button>}
+        {tillOpen && till && <div className="fb-held fb-till" role="menu" aria-label="Cash drawer" data-till-menu>
+          <div className="fb-held-hd"><b>{till.name || 'Cash drawer'}</b>{till.place && <span>{till.place}</span>}</div>
+          {till.rows.map(r => <button type="button" role="menuitem" key={r.label} className="fb-it" onClick={() => { setTillOpen(false); r.run(); }}>{r.label}{r.hint && <small>{r.hint}</small>}</button>)}
+          <div className="fb-sep"></div>
+          <button type="button" role="menuitem" className="fb-it open" onClick={() => { setTillOpen(false); onOpen('till'); }}><Ic n="tilldrawer" s={15} />Open Cash drawer</button>
+        </div>}
         {tool('Calculator', 'calcmono', () => onOpen('calc'))}
         <span className="fsep"></span>
         <button type="button" className="fb fbsearch" title="Search (Ctrl K)" aria-label="Search" onClick={onSearch}><Ic n="search" s={14} /><span className="lb">SEARCH</span></button>
@@ -2252,6 +2270,7 @@
        this tab only: they are not on the server yet (CD-317), so a reload
        or a sign-out drops them, and sign-out says so first. */
     const [dealPops, setDealPops] = useState([]);
+    const [tillTab, setTillTab] = useState(null);   // {tab, n}: the tools bar asks the Cash Drawer for a tab
     const [dropAsk, setDropAsk] = useState(false);
     const [deskMenu, setDeskMenu] = useState(false);
     const [deskDrop, setDeskDrop] = useState(null);
@@ -3315,7 +3334,7 @@
         case 'compliance': return <Compliance {...{ rows, setRows, clients, setClients, beneficiaries, settings, setSettings, me, serverRole: srvUser && srvUser.role, log, baseline, receipts, day, station, branches, subs, setSubs, onOpenSettings: () => openSettingsTab('compliance'), onOpenTransaction: openTransaction, onOpenClient: openClientProfile, onOpenRefs: openLedgerRefs, onOpenTransfers: () => openApp('transfers'), fileSignal: complianceFiling }} />;
         case 'clients': return <Clients {...{ rows, clients, setClients, settings, me, perms, log, openLedgerForClient, openProfileSignal: clientToOpen, beneficiaries, setBeneficiaries, corridors }} />;
         case 'dashboard': return <Dashboard serverBacked={!!srvUser} cashVersion={cashVersion} rows={rows} clients={clients} settings={settings} me={me} subs={subs} beneficiaries={beneficiaries} onOpenLedger={() => openApp('ledger')} onOpenClient={openClientProfile} openFiltered={openLedgerFiltered} onOpenApp={openApp} />;
-        case 'till': return <TillDrawer rows={rows} log={log} day={day} onCloseDay={closeDay} onOpenNextDay={openNextDay} me={me} myId={srvUser && srvUser.id} canCloseDay={can('canCloseDay')} baseline={baseline} setBaseline={setBaseline} receipts={receipts} stationName={stationName} stationTill={stationTill} branches={branches} station={station} setStation={setStation} onOpenReport={openReport} settings={settings} onMoveCash={setMoveCash} onOpenVault={() => openApp('vault')} moves={branchMoves} serverBacked={!!srvUser} cashVersion={cashVersion} onSessionSync={onTillSession} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} />;
+        case 'till': return <TillDrawer rows={rows} log={log} day={day} onCloseDay={closeDay} onOpenNextDay={openNextDay} me={me} myId={srvUser && srvUser.id} canCloseDay={can('canCloseDay')} baseline={baseline} setBaseline={setBaseline} receipts={receipts} stationName={stationName} stationTill={stationTill} branches={branches} station={station} setStation={setStation} onOpenReport={openReport} settings={settings} onMoveCash={setMoveCash} onOpenVault={() => openApp('vault')} openTab={tillTab} moves={branchMoves} serverBacked={!!srvUser} cashVersion={cashVersion} onSessionSync={onTillSession} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} />;
         case 'vault': return <Vault rows={rows} me={me} log={log} baseline={baseline} receipts={receipts} setReceipts={setReceipts} settings={settings} setSettings={setSettings} branches={branches} station={station} onMoveCash={setMoveCash} onOpenBranches={() => openApp('branches')} moves={branchMoves} onOrderReceived={creditVault} onIssueTill={issueToTill} serverBacked={!!srvUser} vaultTracked={vaultTracked} onOpenVaultPosition={openVaultPosition} cashVersion={cashVersion} />;
         case 'branches': return <Branches me={me} log={log} branches={branches} setBranches={setBranches} moves={branchMoves} setMoves={setBranchMoves} station={station} setStation={setStation} gate={tillGate} settings={settings} setSettings={setSettings} onOpenTill={() => openApp('till')} onMove={srvUser ? doOsMove : null} />;
         case 'audit': return <Audit audit={audit} settings={settings} serverBacked={!!srvUser} />;
@@ -3673,7 +3692,17 @@
         ))}
         {stage !== 'signup-welcome' && <DeskTools dayClosed={!!day.closed} can={(id) => orderedApps.includes(id) && planAllows(id)}
           onNewDeal={quickNewDeal} onContact={() => setAddContactOpen(true)} onOpen={openApp} onSearch={() => setSearchOpen(true)}
-          held={myHeld.map(p => ({ id: p.id, customer: p.held.customer, label: dealLabel(p.held) }))} onPickUp={pickUpDeal} onDrop={(id) => dropDeal(id, true)} />}
+          held={myHeld.map(p => ({ id: p.id, customer: p.held.customer, label: dealLabel(p.held) }))} onPickUp={pickUpDeal} onDrop={(id) => dropDeal(id, true)}
+          till={(() => {
+            const ab = branches.find(b => b.id === station.branchId);
+            const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+            const toTab = (tab) => () => { setTillTab({ tab, n: Date.now() }); openApp('till'); };
+            const rows2 = [{ label: 'Count the drawer', run: toTab('count') }];
+            if (ab && at) rows2.push({ label: 'Move cash from the vault', hint: 'float', run: () => setMoveCash({ kind: 'issue', bId: ab.id, tId: at.id }) });
+            rows2.push({ label: 'Hand over to another teller', hint: 'PIN', run: () => proveMe(() => setHandover(true)) });
+            if (can('canCloseDay')) rows2.push({ label: day.closed ? 'Reopen or review the day' : 'Reconcile and close the day', run: toTab('reconcile') });
+            return { name: at ? at.name.replace(/\s+\u2014.*/, '') : '', place: ab ? ab.name : '', rows: rows2 };
+          })()} />}
         {/* One mounted form for each deal, open or on hold. The form is the
             coded New transaction, unchanged in how it prices and posts. */}
         {stage === 'desktop' && window.CDOS.TxModal && dealPops.map(p => React.createElement(window.CDOS.TxModal, {

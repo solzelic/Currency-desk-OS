@@ -4216,3 +4216,14 @@ button.tk-badge:focus-visible, button.tk-badge.open { box-shadow: 0 0 0 2px rgba
 
 /* Search: the body line under a "needs attention" result. */
 .spot .pv .pv-body { margin: 12px 0 0; font-size: calc(13px * var(--ts, 1)); line-height: 1.5; color: #6E675E; }
+
+/* Tools bar: the Cash drawer menu. Built to the tools bar in the design
+   file: a light menu above the bar that ends with Open Cash drawer. */
+.fb-held.fb-till { width: 270px; padding: 8px; }
+.fb-till .fb-held-hd { padding: 6px 8px 8px; }
+.fb-it { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 9px; background: none; text-align: left; font-family: var(--f-display); font-size: calc(13px * var(--ts, 1)); font-weight: 600; color: #17140F; cursor: pointer; }
+.fb-it:hover { background: rgba(23,20,15,0.05); }
+.fb-it small { margin-left: auto; font-family: var(--f-mono); font-size: calc(9px * var(--ts, 1)); letter-spacing: 0.08em; text-transform: uppercase; color: #6E675E; }
+.fb-it.open { color: #17583A; }
+.fb-sep { height: 1px; margin: 6px 4px; background: rgba(23,20,15,0.1); }
+.fbar .fb.on { background: rgba(23,20,15,0.08); }

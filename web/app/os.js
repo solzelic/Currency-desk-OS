@@ -16883,10 +16883,20 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     onSessionSync,
     ledgerScope,
     onSelectLedgerTill,
-    myId
+    myId,
+    openTab
   }) {
     const rows = useMemo(() => allRows.filter(r => r.status !== 'void'), [allRows]);
     const [tab, setTab] = useState('count');
+    /* The tools bar's Cash drawer menu can ask for a tab: the count, or
+       reconcile and close. It only moves the tab; it starts nothing. */
+    const lastOpenTab = useRef(0);
+    useEffect(() => {
+      if (openTab && openTab.n && openTab.n !== lastOpenTab.current && ['count', 'reconcile', 'history'].includes(openTab.tab)) {
+        lastOpenTab.current = openTab.n;
+        setTab(openTab.tab);
+      }
+    }, [openTab]);
     const tillRootRef = useRef(null);
     /* ---------------- SERVER TILL SESSION ----------------
        On a server-backed desk the drawer is not a spreadsheet: the till holds
@@ -80267,8 +80277,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     onSearch,
     held,
     onPickUp,
-    onDrop
+    onDrop,
+    till
   }) {
+    /* Cash drawer opens a short menu above the bar, as the design file
+       draws it: the till this desk is on, the things a person does with a
+       drawer, and Open Cash drawer last. Every row is something the desk
+       already does; the menu only gets there faster. */
+    const [tillOpen, setTillOpen] = useState(false);
     const heldN = (held || []).length;
     const [heldOpen, setHeldOpen] = useState(false);
     useEffect(() => {
@@ -80290,6 +80306,21 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         document.removeEventListener('mousedown', h);
       };
     }, [heldOpen]);
+    useEffect(() => {
+      if (!tillOpen) return undefined;
+      const k = e => {
+        if (e.key === 'Escape') setTillOpen(false);
+      };
+      const h = e => {
+        if (barRef.current && !barRef.current.contains(e.target)) setTillOpen(false);
+      };
+      document.addEventListener('keydown', k);
+      document.addEventListener('mousedown', h);
+      return () => {
+        document.removeEventListener('keydown', k);
+        document.removeEventListener('mousedown', h);
+      };
+    }, [tillOpen]);
     const [folded, setFolded] = useState(() => {
       try {
         return sessionStorage.getItem('cdos_tools_folded') === '1';
@@ -80351,8 +80382,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       transform: upright ? 'translate(' + drag.dx + 'px, calc(-50% + ' + drag.dy + 'px))' : 'translate(calc(-50% + ' + drag.dx + 'px), ' + drag.dy + 'px)'
     } : undefined;
     useEffect(() => {
-      /* An open list of held deals keeps the bar open. */
-      if (folded || heldOpen) return undefined;
+      /* An open list or menu keeps the bar open. */
+      if (folded || heldOpen || tillOpen) return undefined;
       let t = setTimeout(() => setFolded(true), 12000);
       const again = () => {
         clearTimeout(t);
@@ -80372,7 +80403,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           el.removeEventListener('focusin', again);
         }
       };
-    }, [folded, heldOpen]);
+    }, [folded, heldOpen, tillOpen]);
     /* The name a screen reader and a test use stays the same; only the
        hover text changes when the day is closed. */
     const tool = (label, icon, onClick, cls, hover) => /*#__PURE__*/React.createElement("button", {
@@ -80492,7 +80523,50 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "fb-held-note"
     }, "Nothing moves in the till until a deal is posted. Kept on this computer until you sign out.")), /*#__PURE__*/React.createElement("span", {
       className: "fsep big"
-    }), can('till') && tool('Cash drawer', 'tilldrawer', () => onOpen('till')), tool('Calculator', 'calcmono', () => onOpen('calc')), /*#__PURE__*/React.createElement("span", {
+    }), can('till') && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'fb' + (tillOpen ? ' on' : ''),
+      title: "Cash drawer",
+      "aria-label": "Cash drawer",
+      "aria-haspopup": "true",
+      "aria-expanded": tillOpen,
+      onClick: () => {
+        setHeldOpen(false);
+        if (till && till.rows.length) setTillOpen(o => !o);else onOpen('till');
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "tilldrawer",
+      s: 18
+    })), tillOpen && till && /*#__PURE__*/React.createElement("div", {
+      className: "fb-held fb-till",
+      role: "menu",
+      "aria-label": "Cash drawer",
+      "data-till-menu": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "fb-held-hd"
+    }, /*#__PURE__*/React.createElement("b", null, till.name || 'Cash drawer'), till.place && /*#__PURE__*/React.createElement("span", null, till.place)), till.rows.map(r => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      role: "menuitem",
+      key: r.label,
+      className: "fb-it",
+      onClick: () => {
+        setTillOpen(false);
+        r.run();
+      }
+    }, r.label, r.hint && /*#__PURE__*/React.createElement("small", null, r.hint))), /*#__PURE__*/React.createElement("div", {
+      className: "fb-sep"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      role: "menuitem",
+      className: "fb-it open",
+      onClick: () => {
+        setTillOpen(false);
+        onOpen('till');
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "tilldrawer",
+      s: 15
+    }), "Open Cash drawer")), tool('Calculator', 'calcmono', () => onOpen('calc')), /*#__PURE__*/React.createElement("span", {
       className: "fsep"
     }), /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -82575,6 +82649,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
        this tab only: they are not on the server yet (CD-317), so a reload
        or a sign-out drops them, and sign-out says so first. */
     const [dealPops, setDealPops] = useState([]);
+    const [tillTab, setTillTab] = useState(null); // {tab, n}: the tools bar asks the Cash Drawer for a tab
     const [dropAsk, setDropAsk] = useState(false);
     const [deskMenu, setDeskMenu] = useState(false);
     const [deskDrop, setDeskDrop] = useState(null);
@@ -84597,6 +84672,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             settings: settings,
             onMoveCash: setMoveCash,
             onOpenVault: () => openApp('vault'),
+            openTab: tillTab,
             moves: branchMoves,
             serverBacked: !!srvUser,
             cashVersion: cashVersion,
@@ -85648,7 +85724,45 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         label: dealLabel(p.held)
       })),
       onPickUp: pickUpDeal,
-      onDrop: id => dropDeal(id, true)
+      onDrop: id => dropDeal(id, true),
+      till: (() => {
+        const ab = branches.find(b => b.id === station.branchId);
+        const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+        const toTab = tab => () => {
+          setTillTab({
+            tab,
+            n: Date.now()
+          });
+          openApp('till');
+        };
+        const rows2 = [{
+          label: 'Count the drawer',
+          run: toTab('count')
+        }];
+        if (ab && at) rows2.push({
+          label: 'Move cash from the vault',
+          hint: 'float',
+          run: () => setMoveCash({
+            kind: 'issue',
+            bId: ab.id,
+            tId: at.id
+          })
+        });
+        rows2.push({
+          label: 'Hand over to another teller',
+          hint: 'PIN',
+          run: () => proveMe(() => setHandover(true))
+        });
+        if (can('canCloseDay')) rows2.push({
+          label: day.closed ? 'Reopen or review the day' : 'Reconcile and close the day',
+          run: toTab('reconcile')
+        });
+        return {
+          name: at ? at.name.replace(/\s+\u2014.*/, '') : '',
+          place: ab ? ab.name : '',
+          rows: rows2
+        };
+      })()
     }), stage === 'desktop' && window.CDOS.TxModal && dealPops.map(p => React.createElement(window.CDOS.TxModal, {
       key: p.id,
       rows,
