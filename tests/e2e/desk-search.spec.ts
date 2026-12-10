@@ -84,7 +84,8 @@ test("a customer found in Search can start a deal: the pop-up opens with their n
   await expect(pop.locator(".cd-tx-customer input")).toHaveValue("R. Mensah");
   /* A deal that already names a customer is a started deal: leaving it holds it. */
   await page.keyboard.press("Escape");
-  await expect(page.locator('[data-deal-pop="held"]')).toHaveCount(1);
+  await expect(pop).toHaveCount(0);
+  await expect(page.locator("[data-desk-tools]").getByRole("button", { name: "1 deal on hold" })).toBeVisible();
 });
 
 test("the Needs attention chip lists what Home lists, and opens it", async ({ page }) => {
