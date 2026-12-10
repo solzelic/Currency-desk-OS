@@ -8860,7 +8860,9 @@ if (typeof module !== "undefined" && module.exports) {
     askPin,
     reqPin,
     station,
-    onSignOut
+    onSignOut,
+    moreRoom,
+    setMoreRoom
   }) {
     const idvShop = window.CDOS.useIdvShop();
     const idvLeadText = window.CDOS.idvLead(idvShop);
@@ -9664,7 +9666,20 @@ if (typeof module !== "undefined" && module.exports) {
       style: {
         color: tab === 'account' ? 'var(--cd-on-ink-soft)' : CD.faint
       }
-    }, me.role, " \xB7 My account"))), canSys && /*#__PURE__*/React.createElement("div", {
+    }, me.role, " \xB7 My account"))), /*#__PURE__*/React.createElement("button", {
+      onClick: () => setTab('desk'),
+      "data-settings-desk": true,
+      className: "w-full flex items-center gap-2.5 px-2.5 py-2 mb-3 text-left text-sm",
+      style: {
+        borderRadius: 8,
+        background: tab === 'desk' ? CD.ink : 'transparent',
+        color: tab === 'desk' ? 'var(--cd-on-ink)' : CD.text
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "grid4",
+      s: 15,
+      c: tab === 'desk' ? 'var(--cd-on-ink)' : CD.mute
+    }), " Desk layout"), canSys && /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2 px-2.5 py-2 mb-2",
       style: {
         background: CD.panel,
@@ -9727,7 +9742,14 @@ if (typeof module !== "undefined" && module.exports) {
       style: {
         maxWidth: 700
       }
-    }, tab === 'account' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
+    }, tab === 'desk' && /*#__PURE__*/React.createElement(DeskLayoutPanel, {
+      settings: settings,
+      setSettings: setSettings,
+      me: me,
+      moreRoom: !!moreRoom,
+      setMoreRoom: setMoreRoom,
+      onTicker: canSys ? () => setTab('ticker') : null
+    }), tab === 'account' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "id",
       title: "My account",
       sub: "Your personal details and preferences. Every staff member manages their own here \u2014 no system access needed."
@@ -14100,6 +14122,129 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
      (the Branch and Access Model in cdos-os.jsx), so the way to another
      one is to sign out and choose it at sign-in. This says so before it
      happens. Cancel and Escape leave the session alone. */
+  /* Desk layout. Built to the Desk layout section in the Settings design
+     file. Just you: where the dock sits, how long the rate ticker runs,
+     how big the words are. The same choices sit under the CurrencyDesk
+     mark on the desk, and both read and write one place: this person's
+     own profile in the shop's settings (settings.staff[name].desk), so
+     the layout follows them to any till. More room is the one that is
+     not kept; it lasts until the desk is left. */
+  const DeskGroup = ({
+    title,
+    children
+  }) => /*#__PURE__*/React.createElement("div", {
+    className: "mb-5"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-[11px] uppercase tracking-widest mb-1",
+    style: {
+      color: CD.faint,
+      fontFamily: 'Space Mono, monospace'
+    }
+  }, title), children);
+  function DeskLayoutPanel({
+    settings,
+    setSettings,
+    me,
+    moreRoom,
+    setMoreRoom,
+    onTicker
+  }) {
+    const lay = window.CDOS.deskLayoutOf(settings, me.name);
+    const setLay = (k, v) => setSettings(s0 => {
+      const st = s0.staff || {};
+      const mine = st[me.name] || {};
+      return {
+        ...s0,
+        staff: {
+          ...st,
+          [me.name]: {
+            ...mine,
+            desk: {
+              ...(mine.desk || {}),
+              [k]: v
+            }
+          }
+        }
+      };
+    });
+    return /*#__PURE__*/React.createElement("div", {
+      "data-desk-layout": true
+    }, /*#__PURE__*/React.createElement(SectionTitle, {
+      icon: "grid4",
+      title: "Desk layout",
+      sub: "Just you. Where things sit on your home screen and how big the words are. It follows you to any till you sign in at, and the same choices sit under the CurrencyDesk logo on the desk."
+    }), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Dock"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Dock position",
+      desc: "Where your apps sit. Left or Bottom leaves two bars across the top instead of three."
+    }, /*#__PURE__*/React.createElement(Seg, {
+      value: lay.dock,
+      onPick: v => setLay('dock', v),
+      opts: [['top', 'Top'], ['left', 'Left'], ['bottom', 'Bottom']]
+    }))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Rate ticker"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Length",
+      desc: "Half shares the second bar with your shop name. Full length gives rates the whole bar, and your till moves up beside the clock."
+    }, /*#__PURE__*/React.createElement(Seg, {
+      value: lay.tick,
+      onPick: v => setLay('tick', v),
+      opts: [['off', 'Off'], ['half', 'Half'], ['full', 'Full length']]
+    })), onTicker && /*#__PURE__*/React.createElement(Row, {
+      title: "What the ticker shows",
+      desc: "Which currencies, the speed and the direction, for the whole shop."
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: onTicker,
+      className: "text-xs px-2.5 py-1.5",
+      style: {
+        border: `1px solid ${CD.line}`,
+        borderRadius: 7,
+        color: CD.ink
+      }
+    }, "Ticker tape"))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Top of the screen"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Fold the CurrencyDesk logo to its mark",
+      desc: "The full name shows for a few seconds, then tucks away. Click the mark for Home, the App Store and this layout."
+    }, /*#__PURE__*/React.createElement(Sw, {
+      on: lay.fold,
+      click: () => setLay('fold', !lay.fold)
+    })), /*#__PURE__*/React.createElement(Row, {
+      title: "Show my till beside the clock",
+      desc: "Whenever the second bar is not showing it: with the ticker at full length, or with More room on."
+    }, /*#__PURE__*/React.createElement(Sw, {
+      on: lay.chip,
+      click: () => setLay('chip', !lay.chip)
+    })), /*#__PURE__*/React.createElement(Row, {
+      title: "More room",
+      desc: "Hides the shop bar and the dock until you bring them back from the logo. Lasts until you leave the desk."
+    }, /*#__PURE__*/React.createElement(Sw, {
+      on: moreRoom,
+      click: () => setMoreRoom && setMoreRoom(!moreRoom)
+    }))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Reading"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Text size",
+      desc: "Makes the words bigger across your desk: the bars, menus, search, cards and alerts. The bars keep their height."
+    }, /*#__PURE__*/React.createElement(Seg, {
+      value: lay.text,
+      onPick: v => setLay('text', v),
+      opts: [['m', 'Standard'], ['l', 'Large'], ['xl', 'Larger']]
+    }))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Search"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Open search",
+      desc: "From anywhere on the desk. Names, amounts, dates, currencies and tellers all work."
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "text-xs",
+      style: {
+        fontFamily: 'Space Mono, monospace',
+        color: CD.ink
+      }
+    }, "Ctrl or \u2318 + K"))));
+  }
   function ChangeLocationAsk({
     here,
     onSignOut,
@@ -79670,6 +79815,22 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   window.CDOS = Object.assign(window.CDOS || {}, {
     buildHomeCards
   });
+
+  /* One person's desk layout, read from their profile in the shop's
+     settings, with the defaults the desk has always had. Anything not
+     one of the known choices falls back to its default. */
+  function deskLayoutOf(settings, name) {
+    const d = (((settings || {}).staff || {})[name] || {}).desk || {};
+    const one = (v, list) => list.includes(v) ? v : list[0];
+    return {
+      dock: one(d.dock, ['top', 'left', 'bottom']),
+      tick: one(d.tick, ['half', 'off', 'full']),
+      text: one(d.text, ['m', 'l', 'xl']),
+      fold: d.fold !== false,
+      chip: d.chip !== false
+    };
+  }
+  window.CDOS.deskLayoutOf = deskLayoutOf;
   function DeskHome({
     who,
     role,
@@ -80558,8 +80719,45 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   function Ticker({
     locked,
     cfg,
-    book
+    book,
+    canLock,
+    onToggleLock,
+    onOpenRates
   }) {
+    /* The badge is the control, as the design file draws it. It rolls
+       quietly between how rates update (HOURLY, or LOCKED) and what the
+       ticker is showing, and a click opens what the desk can do about
+       rates today: who may hold them at the last pull does it here, and
+       margins are one click away. The ticker shows the spot rate; our own
+       buy and sell rates on the ticker are not built, so they are not
+       offered. */
+    const [menu, setMenu] = useState(false);
+    const [flip, setFlip] = useState(false);
+    const wrapRef = useRef(null);
+    useEffect(() => {
+      let reduce = false;
+      try {
+        reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch (e) {}
+      if (reduce) return undefined;
+      const t = setTimeout(() => setFlip(f => !f), flip ? 3200 : 7000);
+      return () => clearTimeout(t);
+    }, [flip]);
+    useEffect(() => {
+      if (!menu) return undefined;
+      const h = e => {
+        if (wrapRef.current && !wrapRef.current.contains(e.target)) setMenu(false);
+      };
+      const k = e => {
+        if (e.key === 'Escape') setMenu(false);
+      };
+      document.addEventListener('mousedown', h);
+      document.addEventListener('keydown', k);
+      return () => {
+        document.removeEventListener('mousedown', h);
+        document.removeEventListener('keydown', k);
+      };
+    }, [menu]);
     const c0 = cfg || {
       speed: 'medium',
       direction: 'left',
@@ -80626,6 +80824,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     if (!shown.length) return /*#__PURE__*/React.createElement("div", {
       className: "mb-ticker-wrap"
     });
+    const say = 'Rates ' + (locked ? 'held at the last pull' : 'update hourly') + ', showing the spot rate. Change';
     const SPEED = {
       slow: 5.2,
       medium: 3.4,
@@ -80647,16 +80846,72 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: 'tk-chg ' + (it.chg >= 0 ? 'up' : 'down')
     }, it.chg >= 0 ? '▲' : '▼', Math.abs(it.chg).toFixed(2), "%"));
     return /*#__PURE__*/React.createElement("div", {
-      className: 'mb-ticker-wrap' + (locked ? ' locked' : ''),
-      title: locked ? 'Rates locked — held at last pull' : 'Spot rates from the Rate Board — updated hourly'
-    }, /*#__PURE__*/React.createElement("span", {
-      className: 'tk-badge' + (locked ? ' locked' : '')
+      ref: wrapRef,
+      className: 'mb-ticker-wrap' + (locked ? ' locked' : '')
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'tk-badge' + (locked ? ' locked' : '') + (menu ? ' open' : ''),
+      title: say,
+      "aria-label": say,
+      "aria-haspopup": "true",
+      "aria-expanded": menu,
+      "data-rate-badge": true,
+      onClick: () => setMenu(o => !o)
     }, locked ? /*#__PURE__*/React.createElement(Ic, {
       n: "lock",
       s: 10
     }) : /*#__PURE__*/React.createElement("span", {
       className: "tk-pulse"
-    }), locked ? 'LOCKED' : 'HOURLY'), /*#__PURE__*/React.createElement("div", {
+    }), /*#__PURE__*/React.createElement("span", {
+      className: 'tk-roll' + (flip ? ' flip' : '')
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "tk-word a"
+    }, locked ? 'LOCKED' : 'HOURLY'), /*#__PURE__*/React.createElement("span", {
+      className: "tk-word b",
+      "aria-hidden": "true"
+    }, "SPOT RATE"))), menu && /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu mb-menu-solid rate-menu",
+      role: "menu",
+      "aria-label": "Rates on this desk",
+      "data-rate-menu": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "rm-hd"
+    }, "Rates on this desk"), /*#__PURE__*/React.createElement("div", {
+      className: "rm-lab"
+    }, "The ticker shows"), /*#__PURE__*/React.createElement("div", {
+      className: "rm-fact"
+    }, /*#__PURE__*/React.createElement("b", null, "Spot rate"), /*#__PURE__*/React.createElement("span", null, "Mid-market, straight from the Rate Board. No margin on it.")), /*#__PURE__*/React.createElement("div", {
+      className: "rm-lab"
+    }, "Updates"), [[false, 'Hourly, from the Rate Board'], [true, 'Hold at the last pull']].map(([want, label]) => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      key: label,
+      role: "menuitemradio",
+      "aria-checked": locked === want,
+      disabled: !canLock || locked === want,
+      className: 'mb-menu-row rm-opt' + (locked === want ? ' on' : ''),
+      onClick: () => {
+        if (locked !== want) onToggleLock();
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, label), /*#__PURE__*/React.createElement("small", null, locked === want ? 'now' : ''))), !canLock && /*#__PURE__*/React.createElement("div", {
+      className: "rm-note"
+    }, "Only the owner and managers can hold rates."), /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      role: "menuitem",
+      className: "mb-menu-row",
+      onClick: () => {
+        setMenu(false);
+        onOpenRates();
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "percent",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Open Pricing & Rates"), /*#__PURE__*/React.createElement("small", null, "margins"))), /*#__PURE__*/React.createElement("div", {
       className: "mb-ticker"
     }, /*#__PURE__*/React.createElement("div", {
       className: "mb-ticker-track",
@@ -82172,6 +82427,80 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       saveHomeSkips(o);
     };
     const homeBackAt = c => homeSkips[c.id] ? 'Back at ' + window.CDOS.deskTime(new Date(homeSkips[c.id]), settings.timeFormat, settings.timezone || 'America/Toronto') : 'Back tomorrow morning';
+    /* The CurrencyDesk mark is a button, as the design file draws it: the
+       wordmark shows for a few seconds, folds into the mark, and a click
+       opens it back up with the desk menu (Home, the App Store, More
+       room). Closing the menu folds it again. */
+    const [deskMenu, setDeskMenu] = useState(false);
+    const [deskDrop, setDeskDrop] = useState(null);
+    useEffect(() => {
+      if (!deskMenu) setDeskDrop(null);
+    }, [deskMenu]);
+    const [brandFolded, setBrandFolded] = useState(false);
+    const brandRef = useRef(null);
+    /* Desk layout: where the dock sits, how long the rate ticker runs, how
+       big the words are, whether the logo folds and whether the till shows
+       beside the clock. Kept for each person in their own profile inside
+       the shop's settings (settings.staff[name].desk), so it follows them
+       to any till and two people on one computer each get their own. More
+       room is not kept: it lasts until the desk is left. */
+    const lay = window.CDOS.deskLayoutOf(settings, me.name);
+    const setLay = (k, v) => setSettings(s0 => {
+      const st = s0.staff || {};
+      const mine = st[me.name] || {};
+      return {
+        ...s0,
+        staff: {
+          ...st,
+          [me.name]: {
+            ...mine,
+            desk: {
+              ...(mine.desk || {}),
+              [k]: v
+            }
+          }
+        }
+      };
+    });
+    useEffect(() => {
+      if (stage !== 'desktop' || deskMenu || !lay.fold) {
+        setBrandFolded(false);
+        return;
+      }
+      const t = setTimeout(() => setBrandFolded(true), 4200);
+      return () => clearTimeout(t);
+    }, [stage, deskMenu, lay.fold]);
+    /* A dock down the left hangs beside the desktop, so it needs to know
+       where the desktop starts; and every open window follows the desk
+       when the desk changes shape. */
+    useEffect(() => {
+      const os = document.getElementById('os'),
+        d = document.getElementById('desktop');
+      if (os && d) os.style.setProperty('--desk-top', d.offsetTop + 'px');
+    });
+    useEffect(() => {
+      const t = setTimeout(() => {
+        try {
+          window.dispatchEvent(new Event('resize'));
+        } catch (e) {}
+      }, 60);
+      return () => clearTimeout(t);
+    }, [lay.dock, lay.tick, lay.text, chromeCollapsed]);
+    useEffect(() => {
+      if (!deskMenu) return;
+      const h = e => {
+        if (brandRef.current && !brandRef.current.contains(e.target)) setDeskMenu(false);
+      };
+      const k = e => {
+        if (e.key === 'Escape') setDeskMenu(false);
+      };
+      document.addEventListener('mousedown', h);
+      document.addEventListener('keydown', k);
+      return () => {
+        document.removeEventListener('mousedown', h);
+        document.removeEventListener('keydown', k);
+      };
+    }, [deskMenu]);
     const peekTimer = useRef(null);
     useEffect(() => () => clearTimeout(peekTimer.current), []);
     const [acctMenu, setAcctMenu] = useState(false);
@@ -84126,6 +84455,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             settings,
             setSettings,
             me,
+            moreRoom: chromeCollapsed,
+            setMoreRoom: setChromeCollapsed,
             serverRole: srvUser && srvUser.role,
             serverStaffId: srvUser && srvUser.staffId,
             log,
@@ -84290,20 +84621,41 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "mb-menu-lbl"
     }, "Switch person")), peopleOk && /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-cap"
-    }, "Switch account"), peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => /*#__PURE__*/React.createElement("button", {
-      key: s.name,
-      className: 'mb-menu-row' + (s.name === me.name ? ' active' : ''),
-      onClick: () => switchTo(s)
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "mb-menu-dot"
-    }, inits(s.name)), /*#__PURE__*/React.createElement("span", {
-      className: "mb-menu-lbl"
-    }, s.name, " ", /*#__PURE__*/React.createElement("i", null, "\xB7 ", s.role)), s.name === me.name && /*#__PURE__*/React.createElement(Ic, {
-      n: "chev",
-      s: 13
-    })))));
+    }, "Switch account"), peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => {
+      /* Where a person is comes from the ledger's open till sessions
+         and nothing else. No session, no till shown: the desk does
+         not guess who is on a drawer. */
+      const ids = [s.code, s.staffId, s.name].filter(Boolean).map(x => String(x).toLowerCase());
+      const occ = w => String((window.CDOS.Backend && window.CDOS.Backend.tillOccupant ? window.CDOS.Backend.tillOccupant(w.session) : '') || '').toLowerCase();
+      const on = (ledgerScope && ledgerScope.workspaces || []).find(w => {
+        const o = occ(w);
+        return o && ids.includes(o);
+      });
+      return /*#__PURE__*/React.createElement("button", {
+        key: s.name,
+        className: 'mb-menu-row' + (s.name === me.name ? ' active' : ''),
+        "data-who": s.name,
+        onClick: () => switchTo(s)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-dot"
+      }, inits(s.name)), /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, s.name, " ", /*#__PURE__*/React.createElement("i", null, "\xB7 ", s.role)), on && /*#__PURE__*/React.createElement("small", {
+        className: "mb-who-at",
+        "data-who-till": true
+      }, /*#__PURE__*/React.createElement("i", {
+        className: "d"
+      }), String(on.tillId || '')), s.name === me.name && /*#__PURE__*/React.createElement(Ic, {
+        n: "chev",
+        s: 13
+      }));
+    })));
     return /*#__PURE__*/React.createElement("div", {
       id: "os",
+      className: [lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' '),
+      style: {
+        '--ts': lay.text === 'xl' ? 1.18 : lay.text === 'l' ? 1.09 : 1
+      },
       inert: stage === 'signup-welcome' ? '' : undefined,
       "data-signup-welcome": stage === 'signup-welcome' ? 'true' : undefined
     }, deskLocked && !handover && ReactDOM.createPortal(/*#__PURE__*/React.createElement(LockDesk, {
@@ -84330,12 +84682,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), document.body), /*#__PURE__*/React.createElement("div", {
       id: "menubar"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "mb-brand",
-      title: chromeCollapsed ? 'Show the app row' : 'Hide the bars for more room',
-      style: {
-        cursor: 'pointer'
-      },
-      onClick: () => setChromeCollapsed(c => !c)
+      className: "mb-brand-wrap",
+      ref: brandRef
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'mb-brand' + (brandFolded ? ' folded' : '') + (deskMenu ? ' open' : ''),
+      title: "Home and layout",
+      "aria-label": "CurrencyDesk OS: home and layout",
+      "aria-haspopup": "true",
+      "aria-expanded": deskMenu,
+      onClick: () => setDeskMenu(o => !o)
     }, /*#__PURE__*/React.createElement("svg", {
       viewBox: "12 22 172 96",
       style: {
@@ -84373,12 +84729,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       r: "6.5",
       fill: "var(--cd-green)"
     })), /*#__PURE__*/React.createElement("span", {
-      style: {
-        display: 'flex',
-        alignItems: 'baseline',
-        gap: 5
-      },
-      "aria-label": "CurrencyDesk OS"
+      className: "mb-word",
+      "aria-hidden": "true"
     }, /*#__PURE__*/React.createElement("span", {
       style: {
         fontSize: 13.5,
@@ -84395,7 +84747,147 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         transform: 'translateY(-4px)',
         display: 'inline-block'
       }
-    }, "OS"))), /*#__PURE__*/React.createElement("span", {
+    }, "OS"))), deskMenu && (() => {
+      const ab = branches.find(b => b.id === station.branchId);
+      const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+      const place = ab ? ab.name : '';
+      const storeOn = editApps || wins.some(w => w.id === 'store');
+      return /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu mb-menu-solid desk-menu",
+        role: "menu",
+        "aria-label": "Home and layout",
+        "data-desk-menu": true
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "dm-shop"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "dm-av"
+      }, (place || settings.operatingName || 'D').charAt(0).toUpperCase()), /*#__PURE__*/React.createElement("span", {
+        className: "dm-two"
+      }, /*#__PURE__*/React.createElement("b", null, settings.operatingName || settings.bizName || 'This desk'), /*#__PURE__*/React.createElement("i", null, [place, at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')))), /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu-div"
+      }), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitem",
+        className: "mb-menu-row",
+        onClick: () => {
+          setDeskMenu(false);
+          setWins(ws => ws.map(w => w.min ? w : {
+            ...w,
+            min: true
+          }));
+        }
+      }, /*#__PURE__*/React.createElement("svg", {
+        viewBox: "0 0 24 24",
+        width: "16",
+        height: "16",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: "2",
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        "aria-hidden": "true"
+      }, /*#__PURE__*/React.createElement("path", {
+        d: "M3 10.5 12 3l9 7.5"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M5 9.5V21h14V9.5"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M10 21v-6h4v6"
+      })), /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, "Home"), /*#__PURE__*/React.createElement("small", null, "desktop")), /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu-div"
+      }), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitem",
+        className: "mb-menu-row",
+        onClick: () => {
+          setDeskMenu(false);
+          toggleStore();
+        }
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: storeOn ? 'check' : 'storefront',
+        s: 16
+      }), " ", /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, storeOn ? 'Done arranging' : 'App Store'), /*#__PURE__*/React.createElement("small", null, storeOn ? 'close' : 'add & remove')), /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu-div"
+      }), [['dock', 'Dock', {
+        top: 'Top',
+        left: 'Left',
+        bottom: 'Bottom'
+      }, 'grid4'], ['tick', 'Rate ticker', {
+        off: 'Off',
+        half: 'Half',
+        full: 'Full length'
+      }, 'swap'], ['text', 'Text size', {
+        m: 'Standard',
+        l: 'Large',
+        xl: 'Larger'
+      }, 'scroll']].map(([k, label, opts, icon]) => /*#__PURE__*/React.createElement(React.Fragment, {
+        key: k
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitem",
+        className: 'mb-menu-row dm-dd' + (deskDrop === k ? ' open' : ''),
+        "aria-expanded": deskDrop === k,
+        onClick: () => setDeskDrop(d => d === k ? null : k)
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: icon,
+        s: 16
+      }), " ", /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, label), /*#__PURE__*/React.createElement("small", null, opts[lay[k]]), /*#__PURE__*/React.createElement("span", {
+        className: "dm-chv",
+        "aria-hidden": "true"
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: "chev",
+        s: 11
+      }))), deskDrop === k && /*#__PURE__*/React.createElement("div", {
+        className: 'dm-seg' + (k === 'dock' ? ' pics' : ''),
+        role: "group",
+        "aria-label": label
+      }, Object.keys(opts).map(v => /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        key: v,
+        "aria-pressed": lay[k] === v,
+        className: lay[k] === v ? 'on' : '',
+        onClick: () => {
+          if (chromeCollapsed && !(k === 'tick' && v === 'off')) setChromeCollapsed(false);
+          setLay(k, v);
+        }
+      }, k === 'dock' && /*#__PURE__*/React.createElement("span", {
+        className: 'dm-mini ' + v,
+        "aria-hidden": "true"
+      }), opts[v]))))), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitemcheckbox",
+        "aria-checked": chromeCollapsed,
+        className: "mb-menu-row",
+        onClick: () => setChromeCollapsed(c => !c)
+      }, /*#__PURE__*/React.createElement("svg", {
+        viewBox: "0 0 24 24",
+        width: "16",
+        height: "16",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: "2",
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        "aria-hidden": "true"
+      }, /*#__PURE__*/React.createElement("path", {
+        d: "M8 3H5a2 2 0 0 0-2 2v3"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M21 8V5a2 2 0 0 0-2-2h-3"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M3 16v3a2 2 0 0 0 2 2h3"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M16 21h3a2 2 0 0 0 2-2v-3"
+      })), /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, "More room"), /*#__PURE__*/React.createElement("small", null, chromeCollapsed ? 'on \u00b7 bars hidden' : 'off')), /*#__PURE__*/React.createElement("div", {
+        className: "dm-note"
+      }, "Kept for each person. The same choices sit in Settings."));
+    })()), /*#__PURE__*/React.createElement("span", {
       className: "mb-sep"
     }), /*#__PURE__*/React.createElement("span", {
       className: "mb-active"
@@ -84631,7 +85123,23 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 17
     })), /*#__PURE__*/React.createElement("span", {
       className: "mb-op-div"
-    }), /*#__PURE__*/React.createElement("span", {
+    }), (() => {
+      /* With the ticker at full length, or with More room on, the second
+         bar no longer says which till this is, so the till goes up beside
+         the clock. The stylesheet shows it only then. */
+      const ab = branches.find(b => b.id === station.branchId);
+      const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+      return at ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+        className: "mb-till",
+        "data-till-chip": true,
+        title: (ab.name || '') + ' \u00b7 ' + at.name
+      }, /*#__PURE__*/React.createElement("i", {
+        className: "d"
+      }), at.name.replace(/\s+\u2014.*/, '')), /*#__PURE__*/React.createElement("span", {
+        className: "mb-till-div",
+        "aria-hidden": "true"
+      })) : null;
+    })(), /*#__PURE__*/React.createElement("span", {
       className: "mb-clock"
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "clock",
@@ -84657,7 +85165,20 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     })), opMenu && /*#__PURE__*/React.createElement("div", {
       className: "mb-menu mb-menu-solid",
       role: "menu"
-    }, canSettings && /*#__PURE__*/React.createElement("button", {
+    }, (() => {
+      const ab = branches.find(b => b.id === station.branchId);
+      const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+      return /*#__PURE__*/React.createElement("div", {
+        className: "pm-who",
+        "data-power-who": true
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "dm-av round"
+      }, String(me.name || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase()), /*#__PURE__*/React.createElement("span", {
+        className: "dm-two"
+      }, /*#__PURE__*/React.createElement("b", null, me.name), /*#__PURE__*/React.createElement("i", null, [me.role, ab ? ab.name : '', at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 '))));
+    })(), /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), canSettings && /*#__PURE__*/React.createElement("button", {
       className: "mb-menu-row",
       onClick: () => {
         openApp('settings');
@@ -84794,7 +85315,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, stage !== 'signup-welcome' && /*#__PURE__*/React.createElement(Ticker, {
       locked: locked,
       cfg: tickerCfg,
-      book: lockedBook
+      book: lockedBook,
+      canLock: canLock,
+      onToggleLock: toggleLock,
+      onOpenRates: () => openApp(planAllows('pricing') ? 'pricing' : 'rates')
     }))), /*#__PURE__*/React.createElement("header", {
       className: "phone-head",
       style: {
@@ -84876,30 +85400,6 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), /*#__PURE__*/React.createElement("div", {
       className: "appbar-spacer"
     })), /*#__PURE__*/React.createElement("div", {
-      className: 'edge-rail' + (chromeCollapsed ? ' collapsed' : '')
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "rail-cell rail-menu"
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "rail-cell rail-tenant"
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "rail-cell rail-app"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "rail-trio"
-    }, /*#__PURE__*/React.createElement("button", {
-      className: 'mb-op rail-store' + (editApps || wins.some(w => w.id === 'store') ? ' on' : ''),
-      title: editApps || wins.some(w => w.id === 'store') ? 'Done — close store & finish editing' : 'App Store — add, remove & upgrade apps',
-      onClick: toggleStore
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: editApps || wins.some(w => w.id === 'store') ? 'check' : 'storefront',
-      s: 17
-    })), /*#__PURE__*/React.createElement("button", {
-      className: "mb-op",
-      title: "Add a verified contact",
-      onClick: () => setAddContactOpen(true)
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "id",
-      s: 17
-    }))))), /*#__PURE__*/React.createElement("div", {
       id: "desktop"
     }, stage === 'signup-welcome' && signupHomeRef.current ? /*#__PURE__*/React.createElement(window.CDOS.SignupHome, {
       tenant: signupHomeRef.current,

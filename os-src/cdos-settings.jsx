@@ -1017,7 +1017,7 @@
     </div>);
   }
 
-  function SettingsView({ perms, setPerms, settings, setSettings, me, serverRole, serverStaffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump, rows, setRows, clients, setClients, onOpenLedger, askPin, reqPin, station, onSignOut }) {
+  function SettingsView({ perms, setPerms, settings, setSettings, me, serverRole, serverStaffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump, rows, setRows, clients, setClients, onOpenLedger, askPin, reqPin, station, onSignOut , moreRoom, setMoreRoom}) {
     const idvShop = window.CDOS.useIdvShop();
     const idvLeadText = window.CDOS.idvLead(idvShop);
     /* Re-render when the ledger's pack and lines arrive. Without this the
@@ -1461,6 +1461,9 @@
             <span className="block text-[10.5px] truncate" style={{ color: tab === 'account' ? 'var(--cd-on-ink-soft)' : CD.faint }}>{me.role} · My account</span>
           </span>
         </button>
+        <button onClick={() => setTab('desk')} data-settings-desk className="w-full flex items-center gap-2.5 px-2.5 py-2 mb-3 text-left text-sm" style={{ borderRadius: 8, background: tab === 'desk' ? CD.ink : 'transparent', color: tab === 'desk' ? 'var(--cd-on-ink)' : CD.text }}>
+          <Ic n="grid4" s={15} c={tab === 'desk' ? 'var(--cd-on-ink)' : CD.mute} /> Desk layout
+        </button>
         {canSys && <div className="flex items-center gap-2 px-2.5 py-2 mb-2" style={{ background: CD.panel, border: `1px solid ${CD.line}`, borderRadius: 9 }}>
           <Ic n="search" s={14} c={CD.faint} />
           <input value={navQ} onChange={e => setNavQ(e.target.value)} placeholder="Search settings…" className="outline-none text-[12.5px] bg-transparent w-full" />
@@ -1484,6 +1487,8 @@
 
       {/* panels */}
       <div className="flex-1 overflow-auto p-5" style={{ maxWidth: 700 }}>
+
+        {tab === 'desk' && <DeskLayoutPanel settings={settings} setSettings={setSettings} me={me} moreRoom={!!moreRoom} setMoreRoom={setMoreRoom} onTicker={canSys ? () => setTab('ticker') : null} />}
 
         {tab === 'account' && (<div>
           <SectionTitle icon="id" title="My account" sub="Your personal details and preferences. Every staff member manages their own here — no system access needed." />
@@ -2584,6 +2589,40 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
      (the Branch and Access Model in cdos-os.jsx), so the way to another
      one is to sign out and choose it at sign-in. This says so before it
      happens. Cancel and Escape leave the session alone. */
+  /* Desk layout. Built to the Desk layout section in the Settings design
+     file. Just you: where the dock sits, how long the rate ticker runs,
+     how big the words are. The same choices sit under the CurrencyDesk
+     mark on the desk, and both read and write one place: this person's
+     own profile in the shop's settings (settings.staff[name].desk), so
+     the layout follows them to any till. More room is the one that is
+     not kept; it lasts until the desk is left. */
+  const DeskGroup = ({ title, children }) => (<div className="mb-5"><div className="text-[11px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>{title}</div>{children}</div>);
+  function DeskLayoutPanel({ settings, setSettings, me, moreRoom, setMoreRoom, onTicker }) {
+    const lay = window.CDOS.deskLayoutOf(settings, me.name);
+    const setLay = (k, v) => setSettings(s0 => { const st = s0.staff || {}; const mine = st[me.name] || {}; return { ...s0, staff: { ...st, [me.name]: { ...mine, desk: { ...(mine.desk || {}), [k]: v } } } }; });
+    return (<div data-desk-layout>
+      <SectionTitle icon="grid4" title="Desk layout" sub="Just you. Where things sit on your home screen and how big the words are. It follows you to any till you sign in at, and the same choices sit under the CurrencyDesk logo on the desk." />
+      <DeskGroup title="Dock">
+        <Row title="Dock position" desc="Where your apps sit. Left or Bottom leaves two bars across the top instead of three."><Seg value={lay.dock} onPick={v => setLay('dock', v)} opts={[['top', 'Top'], ['left', 'Left'], ['bottom', 'Bottom']]} /></Row>
+      </DeskGroup>
+      <DeskGroup title="Rate ticker">
+        <Row title="Length" desc="Half shares the second bar with your shop name. Full length gives rates the whole bar, and your till moves up beside the clock."><Seg value={lay.tick} onPick={v => setLay('tick', v)} opts={[['off', 'Off'], ['half', 'Half'], ['full', 'Full length']]} /></Row>
+        {onTicker && <Row title="What the ticker shows" desc="Which currencies, the speed and the direction, for the whole shop."><button type="button" onClick={onTicker} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.ink }}>Ticker tape</button></Row>}
+      </DeskGroup>
+      <DeskGroup title="Top of the screen">
+        <Row title="Fold the CurrencyDesk logo to its mark" desc="The full name shows for a few seconds, then tucks away. Click the mark for Home, the App Store and this layout."><Sw on={lay.fold} click={() => setLay('fold', !lay.fold)} /></Row>
+        <Row title="Show my till beside the clock" desc="Whenever the second bar is not showing it: with the ticker at full length, or with More room on."><Sw on={lay.chip} click={() => setLay('chip', !lay.chip)} /></Row>
+        <Row title="More room" desc="Hides the shop bar and the dock until you bring them back from the logo. Lasts until you leave the desk."><Sw on={moreRoom} click={() => setMoreRoom && setMoreRoom(!moreRoom)} /></Row>
+      </DeskGroup>
+      <DeskGroup title="Reading">
+        <Row title="Text size" desc="Makes the words bigger across your desk: the bars, menus, search, cards and alerts. The bars keep their height."><Seg value={lay.text} onPick={v => setLay('text', v)} opts={[['m', 'Standard'], ['l', 'Large'], ['xl', 'Larger']]} /></Row>
+      </DeskGroup>
+      <DeskGroup title="Search">
+        <Row title="Open search" desc="From anywhere on the desk. Names, amounts, dates, currencies and tellers all work."><span className="text-xs" style={{ fontFamily: 'Space Mono, monospace', color: CD.ink }}>Ctrl or ⌘ + K</span></Row>
+      </DeskGroup>
+    </div>);
+  }
+
   function ChangeLocationAsk({ here, onSignOut, onCancel }) {
     React.useEffect(() => {
       const h = (e) => { if (e.key === 'Escape') onCancel(); };

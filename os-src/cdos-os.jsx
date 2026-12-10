@@ -867,6 +867,16 @@
   }
   window.CDOS = Object.assign(window.CDOS || {}, { buildHomeCards });
 
+  /* One person's desk layout, read from their profile in the shop's
+     settings, with the defaults the desk has always had. Anything not
+     one of the known choices falls back to its default. */
+  function deskLayoutOf(settings, name) {
+    const d = (((settings || {}).staff || {})[name] || {}).desk || {};
+    const one = (v, list) => list.includes(v) ? v : list[0];
+    return { dock: one(d.dock, ['top', 'left', 'bottom']), tick: one(d.tick, ['half', 'off', 'full']), text: one(d.text, ['m', 'l', 'xl']), fold: d.fold !== false, chip: d.chip !== false };
+  }
+  window.CDOS.deskLayoutOf = deskLayoutOf;
+
   function DeskHome({ who, role, place, now, tz, cards, onOpen, isSkipped, onSkip, onRestore, onSettled }) {
     const [page, setPage] = useState(0);
     const dayKey = window.CDOS.deskDay(now, tz);
@@ -1239,7 +1249,31 @@
     const list = (typeof CUR !== 'undefined' ? CUR : []).filter(c => c.code !== 'CAD');
     return list.map(c => ({ code: c.code, name: c.name, flag: c.flag, mid: book[c.code] ? 1 / book[c.code] : 1 / c.perCadDefault, show: true, chg: c.chg }));
   }
-  function Ticker({ locked, cfg, book }) {
+  function Ticker({ locked, cfg, book, canLock, onToggleLock, onOpenRates }) {
+    /* The badge is the control, as the design file draws it. It rolls
+       quietly between how rates update (HOURLY, or LOCKED) and what the
+       ticker is showing, and a click opens what the desk can do about
+       rates today: who may hold them at the last pull does it here, and
+       margins are one click away. The ticker shows the spot rate; our own
+       buy and sell rates on the ticker are not built, so they are not
+       offered. */
+    const [menu, setMenu] = useState(false);
+    const [flip, setFlip] = useState(false);
+    const wrapRef = useRef(null);
+    useEffect(() => {
+      let reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (reduce) return undefined;
+      const t = setTimeout(() => setFlip(f => !f), flip ? 3200 : 7000);
+      return () => clearTimeout(t);
+    }, [flip]);
+    useEffect(() => {
+      if (!menu) return undefined;
+      const h = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setMenu(false); };
+      const k = (e) => { if (e.key === 'Escape') setMenu(false); };
+      document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+      return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+    }, [menu]);
     const c0 = cfg || { speed: 'medium', direction: 'left', metric: 'cadPerUnit', showFlags: true, showChange: true, hidden: [] };
     const hidden = c0.hidden || [];
     const [home, setHome] = useState(deskHome);
@@ -1284,6 +1318,7 @@
     }, [foreign, frozen, frozenSig, tape, home]);
     const shown = items.filter(it => !hidden.includes(it.code) && it.code !== home);
     if (!shown.length) return <div className="mb-ticker-wrap" />;
+    const say = 'Rates ' + (locked ? 'held at the last pull' : 'update hourly') + ', showing the spot rate. Change';
     const SPEED = { slow: 5.2, medium: 3.4, fast: 2.0 };
     const dur = Math.max(20, shown.length * (SPEED[c0.speed] || 3.4));
     const price = (it) => (!foreign && c0.metric === 'perCad') ? tkMid(1 / it.mid) : tkMid(it.mid);
@@ -1297,11 +1332,25 @@
       </span>
     );
     return (
-      <div className={'mb-ticker-wrap' + (locked ? ' locked' : '')} title={locked ? 'Rates locked — held at last pull' : 'Spot rates from the Rate Board — updated hourly'}>
-        <span className={'tk-badge' + (locked ? ' locked' : '')}>
+      <div ref={wrapRef} className={'mb-ticker-wrap' + (locked ? ' locked' : '')}>
+        <button type="button" className={'tk-badge' + (locked ? ' locked' : '') + (menu ? ' open' : '')} title={say} aria-label={say} aria-haspopup="true" aria-expanded={menu} data-rate-badge onClick={() => setMenu(o => !o)}>
           {locked ? <Ic n="lock" s={10} /> : <span className="tk-pulse"></span>}
-          {locked ? 'LOCKED' : 'HOURLY'}
-        </span>
+          <span className={'tk-roll' + (flip ? ' flip' : '')}><span className="tk-word a">{locked ? 'LOCKED' : 'HOURLY'}</span><span className="tk-word b" aria-hidden="true">SPOT RATE</span></span>
+        </button>
+        {menu && <div className="mb-menu mb-menu-solid rate-menu" role="menu" aria-label="Rates on this desk" data-rate-menu>
+          <div className="rm-hd">Rates on this desk</div>
+          <div className="rm-lab">The ticker shows</div>
+          <div className="rm-fact"><b>Spot rate</b><span>Mid-market, straight from the Rate Board. No margin on it.</span></div>
+          <div className="rm-lab">Updates</div>
+          {[[false, 'Hourly, from the Rate Board'], [true, 'Hold at the last pull']].map(([want, label]) => (
+            <button type="button" key={label} role="menuitemradio" aria-checked={locked === want} disabled={!canLock || locked === want} className={'mb-menu-row rm-opt' + (locked === want ? ' on' : '')} onClick={() => { if (locked !== want) onToggleLock(); }}>
+              <span className="mb-menu-lbl">{label}</span><small>{locked === want ? 'now' : ''}</small>
+            </button>
+          ))}
+          {!canLock && <div className="rm-note">Only the owner and managers can hold rates.</div>}
+          <div className="mb-menu-div"></div>
+          <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setMenu(false); onOpenRates(); }}><Ic n="percent" s={16} /> <span className="mb-menu-lbl">Open Pricing &amp; Rates</span><small>margins</small></button>
+        </div>}
         <div className="mb-ticker">
           <div className="mb-ticker-track" style={{ animationDuration: dur + 's', animationDirection: c0.direction === 'right' ? 'reverse' : 'normal' }}>
             {shown.map((it, i) => cell(it, i, 'a'))}
@@ -2156,6 +2205,43 @@
     const homeSkipped = (c) => !c.keep && Object.prototype.hasOwnProperty.call(homeSkips, c.id) && (homeSkips[c.id] === 0 || homeSkips[c.id] > clock.getTime());
     const skipHome = (ids, hours) => { const o = { ...homeSkips }; ids.forEach(id => { o[id] = hours ? clock.getTime() + hours * 3600000 : 0; }); saveHomeSkips(o); };
     const homeBackAt = (c) => homeSkips[c.id] ? 'Back at ' + window.CDOS.deskTime(new Date(homeSkips[c.id]), settings.timeFormat, settings.timezone || 'America/Toronto') : 'Back tomorrow morning';
+    /* The CurrencyDesk mark is a button, as the design file draws it: the
+       wordmark shows for a few seconds, folds into the mark, and a click
+       opens it back up with the desk menu (Home, the App Store, More
+       room). Closing the menu folds it again. */
+    const [deskMenu, setDeskMenu] = useState(false);
+    const [deskDrop, setDeskDrop] = useState(null);
+    useEffect(() => { if (!deskMenu) setDeskDrop(null); }, [deskMenu]);
+    const [brandFolded, setBrandFolded] = useState(false);
+    const brandRef = useRef(null);
+    /* Desk layout: where the dock sits, how long the rate ticker runs, how
+       big the words are, whether the logo folds and whether the till shows
+       beside the clock. Kept for each person in their own profile inside
+       the shop's settings (settings.staff[name].desk), so it follows them
+       to any till and two people on one computer each get their own. More
+       room is not kept: it lasts until the desk is left. */
+    const lay = window.CDOS.deskLayoutOf(settings, me.name);
+    const setLay = (k, v) => setSettings(s0 => { const st = s0.staff || {}; const mine = st[me.name] || {}; return { ...s0, staff: { ...st, [me.name]: { ...mine, desk: { ...(mine.desk || {}), [k]: v } } } }; });
+    useEffect(() => {
+      if (stage !== 'desktop' || deskMenu || !lay.fold) { setBrandFolded(false); return; }
+      const t = setTimeout(() => setBrandFolded(true), 4200);
+      return () => clearTimeout(t);
+    }, [stage, deskMenu, lay.fold]);
+    /* A dock down the left hangs beside the desktop, so it needs to know
+       where the desktop starts; and every open window follows the desk
+       when the desk changes shape. */
+    useEffect(() => {
+      const os = document.getElementById('os'), d = document.getElementById('desktop');
+      if (os && d) os.style.setProperty('--desk-top', d.offsetTop + 'px');
+    });
+    useEffect(() => { const t = setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, 60); return () => clearTimeout(t); }, [lay.dock, lay.tick, lay.text, chromeCollapsed]);
+    useEffect(() => {
+      if (!deskMenu) return;
+      const h = (e) => { if (brandRef.current && !brandRef.current.contains(e.target)) setDeskMenu(false); };
+      const k = (e) => { if (e.key === 'Escape') setDeskMenu(false); };
+      document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+      return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+    }, [deskMenu]);
     const peekTimer = useRef(null);
     useEffect(() => () => clearTimeout(peekTimer.current), []);
     const [acctMenu, setAcctMenu] = useState(false);
@@ -3160,7 +3246,7 @@
         case 'vault': return <Vault rows={rows} me={me} log={log} baseline={baseline} receipts={receipts} setReceipts={setReceipts} settings={settings} setSettings={setSettings} branches={branches} station={station} onMoveCash={setMoveCash} onOpenBranches={() => openApp('branches')} moves={branchMoves} onOrderReceived={creditVault} onIssueTill={issueToTill} serverBacked={!!srvUser} vaultTracked={vaultTracked} onOpenVaultPosition={openVaultPosition} cashVersion={cashVersion} />;
         case 'branches': return <Branches me={me} log={log} branches={branches} setBranches={setBranches} moves={branchMoves} setMoves={setBranchMoves} station={station} setStation={setStation} gate={tillGate} settings={settings} setSettings={setSettings} onOpenTill={() => openApp('till')} onMove={srvUser ? doOsMove : null} />;
         case 'audit': return <Audit audit={audit} settings={settings} serverBacked={!!srvUser} />;
-        case 'settings': return <SettingsView {...{ perms, setPerms, settings, setSettings, me, serverRole: srvUser && srvUser.role, serverStaffId: srvUser && srvUser.staffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump: settingsJump, rows, setRows, clients, setClients, onOpenLedger: () => openApp('ledger'), askPin, reqPin, station, onSignOut: logout }} />;
+        case 'settings': return <SettingsView {...{ perms, setPerms, settings, setSettings, me, moreRoom: chromeCollapsed, setMoreRoom: setChromeCollapsed, serverRole: srvUser && srvUser.role, serverStaffId: srvUser && srvUser.staffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump: settingsJump, rows, setRows, clients, setClients, onOpenLedger: () => openApp('ledger'), askPin, reqPin, station, onSignOut: logout }} />;
         case 'calc': return <Calc settings={settings} />;
         case 'loan': return <LoanCalc />;
         case 'assistant': return <Assistant rows={rows} clients={clients} alerts={alerts} me={me} />;
@@ -3212,19 +3298,28 @@
             <div className="mb-menu-div"></div>
             {!peopleOk && <button className="mb-menu-row" onClick={() => { setAcctMenu(false); proveMe(() => { setPeopleOk(true); setAcctMenu(true); }); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch person</span></button>}
             {peopleOk && <div className="mb-menu-cap">Switch account</div>}
-            {peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => (
-              <button key={s.name} className={'mb-menu-row' + (s.name === me.name ? ' active' : '')} onClick={() => switchTo(s)}>
+            {peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => {
+              /* Where a person is comes from the ledger's open till sessions
+                 and nothing else. No session, no till shown: the desk does
+                 not guess who is on a drawer. */
+              const ids = [s.code, s.staffId, s.name].filter(Boolean).map(x => String(x).toLowerCase());
+              const occ = (w) => String((window.CDOS.Backend && window.CDOS.Backend.tillOccupant ? window.CDOS.Backend.tillOccupant(w.session) : '') || '').toLowerCase();
+              const on = ((ledgerScope && ledgerScope.workspaces) || []).find(w => { const o = occ(w); return o && ids.includes(o); });
+              return (
+              <button key={s.name} className={'mb-menu-row' + (s.name === me.name ? ' active' : '')} data-who={s.name} onClick={() => switchTo(s)}>
                 <span className="mb-menu-dot">{inits(s.name)}</span>
                 <span className="mb-menu-lbl">{s.name} <i>· {s.role}</i></span>
+                {on && <small className="mb-who-at" data-who-till><i className="d"></i>{String(on.tillId || '')}</small>}
                 {s.name === me.name && <Ic n="chev" s={13} />}
-              </button>
-            ))}
+              </button>);
+            })}
           </div>
         )}
       </div>
     );
 
-    return (<div id="os" inert={stage === 'signup-welcome' ? '' : undefined} data-signup-welcome={stage === 'signup-welcome' ? 'true' : undefined}>
+    return (<div id="os" className={[lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' ')}
+      style={{ '--ts': lay.text === 'xl' ? 1.18 : lay.text === 'l' ? 1.09 : 1 }} inert={stage === 'signup-welcome' ? '' : undefined} data-signup-welcome={stage === 'signup-welcome' ? 'true' : undefined}>
       {/* B · desk lock — session stays live behind a PIN. Portalled to body
           so the fixed overlay escapes the desktop's stacking context. */}
       {/* Switch person opens the hand-over on top and leaves the lock
@@ -3241,16 +3336,61 @@
         onConfirm={(op, switched) => { setHandover(false); setDeskLocked(false); finishSwitch(switched, 'handover'); log && log('operator.handover', { to: op.name }); }} />, document.body)}
       {/* MENU BAR */}
       <div id="menubar">
-        <div className="mb-brand" title={chromeCollapsed ? 'Show the app row' : 'Hide the bars for more room'} style={{ cursor: 'pointer' }} onClick={() => setChromeCollapsed(c => !c)}>
+        <div className="mb-brand-wrap" ref={brandRef}>
+          <button type="button" className={'mb-brand' + (brandFolded ? ' folded' : '') + (deskMenu ? ' open' : '')} title="Home and layout" aria-label="CurrencyDesk OS: home and layout" aria-haspopup="true" aria-expanded={deskMenu} onClick={() => setDeskMenu(o => !o)}>
           <svg viewBox="12 22 172 96" style={{ height: 24, width: 'auto', display: 'block' }} aria-hidden="true">
             <mask id="mbLogoSlot"><rect x="12" y="22" width="172" height="96" fill="#fff"></rect><rect x="60" y="64.5" width="92" height="11" fill="#000"></rect></mask>
             <g mask="url(#mbLogoSlot)" fill="currentColor"><circle cx="60" cy="70" r="48"></circle><path d="M116,22 H136 A48,48 0 0 1 136,118 H116 Z"></path></g>
             <circle cx="112" cy="70" r="6.5" fill="var(--cd-green)"></circle>
           </svg>
-          <span style={{ display: 'flex', alignItems: 'baseline', gap: 5 }} aria-label="CurrencyDesk OS">
-            <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: '0.02em' }}>CURRENCYDESK</span>
-            <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 9.5, fontWeight: 700, letterSpacing: '0.14em', color: 'var(--cd-green)', transform: 'translateY(-4px)', display: 'inline-block' }}>OS</span>
-          </span>
+            <span className="mb-word" aria-hidden="true">
+              <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: '0.02em' }}>CURRENCYDESK</span>
+              <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 9.5, fontWeight: 700, letterSpacing: '0.14em', color: 'var(--cd-green)', transform: 'translateY(-4px)', display: 'inline-block' }}>OS</span>
+            </span>
+          </button>
+          {deskMenu && (() => {
+            const ab = branches.find(b => b.id === station.branchId);
+            const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+            const place = ab ? ab.name : '';
+            const storeOn = editApps || wins.some(w => w.id === 'store');
+            return (
+              <div className="mb-menu mb-menu-solid desk-menu" role="menu" aria-label="Home and layout" data-desk-menu>
+                <div className="dm-shop">
+                  <span className="dm-av">{(place || settings.operatingName || 'D').charAt(0).toUpperCase()}</span>
+                  <span className="dm-two"><b>{settings.operatingName || settings.bizName || 'This desk'}</b><i>{[place, at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')}</i></span>
+                </div>
+                <div className="mb-menu-div"></div>
+                <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setDeskMenu(false); setWins(ws => ws.map(w => w.min ? w : { ...w, min: true })); }}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>
+                  <span className="mb-menu-lbl">Home</span><small>desktop</small>
+                </button>
+                <div className="mb-menu-div"></div>
+                <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setDeskMenu(false); toggleStore(); }}>
+                  <Ic n={storeOn ? 'check' : 'storefront'} s={16} /> <span className="mb-menu-lbl">{storeOn ? 'Done arranging' : 'App Store'}</span><small>{storeOn ? 'close' : 'add & remove'}</small>
+                </button>
+                <div className="mb-menu-div"></div>
+                {[['dock', 'Dock', { top: 'Top', left: 'Left', bottom: 'Bottom' }, 'grid4'], ['tick', 'Rate ticker', { off: 'Off', half: 'Half', full: 'Full length' }, 'swap'], ['text', 'Text size', { m: 'Standard', l: 'Large', xl: 'Larger' }, 'scroll']].map(([k, label, opts, icon]) => (
+                  <React.Fragment key={k}>
+                    <button type="button" role="menuitem" className={'mb-menu-row dm-dd' + (deskDrop === k ? ' open' : '')} aria-expanded={deskDrop === k} onClick={() => setDeskDrop(d => d === k ? null : k)}>
+                      <Ic n={icon} s={16} /> <span className="mb-menu-lbl">{label}</span><small>{opts[lay[k]]}</small><span className="dm-chv" aria-hidden="true"><Ic n="chev" s={11} /></span>
+                    </button>
+                    {deskDrop === k && <div className={'dm-seg' + (k === 'dock' ? ' pics' : '')} role="group" aria-label={label}>
+                      {Object.keys(opts).map(v => (
+                        <button type="button" key={v} aria-pressed={lay[k] === v} className={lay[k] === v ? 'on' : ''} onClick={() => { if (chromeCollapsed && !(k === 'tick' && v === 'off')) setChromeCollapsed(false); setLay(k, v); }}>
+                          {k === 'dock' && <span className={'dm-mini ' + v} aria-hidden="true"></span>}{opts[v]}
+                        </button>
+                      ))}
+                    </div>}
+                  </React.Fragment>
+                ))}
+                <button type="button" role="menuitemcheckbox" aria-checked={chromeCollapsed} className="mb-menu-row" onClick={() => setChromeCollapsed(c => !c)}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg>
+                  <span className="mb-menu-lbl">More room</span><small>{chromeCollapsed ? 'on \u00b7 bars hidden' : 'off'}</small>
+                </button>
+                <div className="dm-note">Kept for each person. The same choices sit in Settings.</div>
+              </div>
+            );
+          })()}
         </div>
         <span className="mb-sep"></span>
         <span className="mb-active">{topWin ? metaFor(topWin).title : stage === 'signup-welcome' ? 'Home' : 'Desktop'}</span>
@@ -3349,6 +3489,14 @@
                 The hidden sizer is the widest reading for this mode, so
                 the box does not change through the morning and a 24-hour
                 desk stays the width of 23:59. */}
+            {(() => {
+              /* With the ticker at full length, or with More room on, the second
+                 bar no longer says which till this is, so the till goes up beside
+                 the clock. The stylesheet shows it only then. */
+              const ab = branches.find(b => b.id === station.branchId);
+              const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+              return at ? <React.Fragment><span className="mb-till" data-till-chip title={(ab.name || '') + ' \u00b7 ' + at.name}><i className="d"></i>{at.name.replace(/\s+\u2014.*/, '')}</span><span className="mb-till-div" aria-hidden="true"></span></React.Fragment> : null;
+            })()}
             <span className="mb-clock"><Ic n="clock" s={12} /> <b><span className="mb-clock-face">{window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto')}</span><span className="mb-clock-sizer" aria-hidden="true">{(settings.timeFormat || '12h') === '24h' ? '23:59' : '12:45 pm'}</span></b></span>
             <span className="mb-op-div"></span>
             {profileButton('desk')}
@@ -3356,6 +3504,15 @@
               <button className={'mb-op mb-op-power' + (opMenu ? ' on' : '')} aria-expanded={opMenu} title="Session menu" onClick={() => setOpMenu(o => !o)}><Ic n="power" s={16} /></button>
               {opMenu && (
                 <div className="mb-menu mb-menu-solid" role="menu">
+                  {(() => {
+                    const ab = branches.find(b => b.id === station.branchId);
+                    const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+                    return (<div className="pm-who" data-power-who>
+                      <span className="dm-av round">{String(me.name || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase()}</span>
+                      <span className="dm-two"><b>{me.name}</b><i>{[me.role, ab ? ab.name : '', at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')}</i></span>
+                    </div>);
+                  })()}
+                  <div className="mb-menu-div"></div>
                   {canSettings && <button className="mb-menu-row" onClick={() => { openApp('settings'); setOpMenu(false); }}><Ic n="gear" s={16} /> <span className="mb-menu-lbl">Settings</span> <span className="mb-menu-k">⌘,</span></button>}
                   {can('canCloseDay') && <button className="mb-menu-row" onClick={() => { openApp('till'); setOpMenu(false); }}><Ic n="coins" s={16} /> <span className="mb-menu-lbl">Close out the day</span></button>}
                   <button className="mb-menu-row" onClick={() => { openApp('audit'); setOpMenu(false); }}><Ic n="shield" s={16} /> <span className="mb-menu-lbl">Audit trail</span></button>
@@ -3394,7 +3551,7 @@
           </div>
         </div>
         <div className="tenant-right">
-          {stage !== 'signup-welcome' && <Ticker locked={locked} cfg={tickerCfg} book={lockedBook} />}
+          {stage !== 'signup-welcome' && <Ticker locked={locked} cfg={tickerCfg} book={lockedBook} canLock={canLock} onToggleLock={toggleLock} onOpenRates={() => openApp(planAllows('pricing') ? 'pricing' : 'rates')} />}
         </div>
       </div>
 
@@ -3428,18 +3585,6 @@
           </div>);
         })}
         <div className="appbar-spacer"></div>
-      </div>
-
-      {/* RIGHT EDGE — store + ID on the app row */}
-      <div className={'edge-rail' + (chromeCollapsed ? ' collapsed' : '')}>
-        <div className="rail-cell rail-menu"></div>
-        <div className="rail-cell rail-tenant"></div>
-        <div className="rail-cell rail-app">
-          <div className="rail-trio">
-            <button className={'mb-op rail-store' + ((editApps || wins.some(w => w.id === 'store')) ? ' on' : '')} title={(editApps || wins.some(w => w.id === 'store')) ? 'Done — close store & finish editing' : 'App Store — add, remove & upgrade apps'} onClick={toggleStore}><Ic n={(editApps || wins.some(w => w.id === 'store')) ? 'check' : 'storefront'} s={17} /></button>
-            <button className="mb-op" title="Add a verified contact" onClick={() => setAddContactOpen(true)}><Ic n="id" s={17} /></button>
-          </div>
-        </div>
       </div>
 
       {/* DESKTOP */}

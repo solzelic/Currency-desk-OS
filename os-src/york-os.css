@@ -4043,3 +4043,129 @@ html[data-cdtheme="dark"] .tray-pill { color: var(--accent); }
 .tray-restore:hover { color: var(--ink); }
 @media (max-width: 430px) { .mb-today-wrap, .mb-sig-sep { display: none; } }
 @media (prefers-reduced-motion: reduce) { .mb-today svg.ring, .mb-today-count, .tray, .tray-body { animation: none; } }
+
+/* ---- The CurrencyDesk mark is a button, and under it the desk menu.
+   Built to the menubar in the design file: the wordmark shows for a few
+   seconds, folds into the mark, and a click opens it with Home, the App
+   Store and More room. ---- */
+.mb-brand-wrap { position: relative; display: inline-flex; }
+#menubar button.mb-brand { -webkit-appearance: none; appearance: none; border: 0; background: none; height: 34px; margin: 0 0 0 -6px; padding: 0 8px 0 6px; border-radius: 9px; gap: 0; cursor: pointer; transition: background .2s ease; }
+#menubar button.mb-brand:hover, #menubar button.mb-brand.open { background: rgba(23,20,15,0.07); }
+html[data-cdtheme="dark"] #menubar button.mb-brand:hover, html[data-cdtheme="dark"] #menubar button.mb-brand.open { background: rgba(255,255,255,0.09); }
+#menubar button.mb-brand:focus { outline: none; }
+#menubar button.mb-brand:focus-visible { box-shadow: 0 0 0 2px rgba(23,20,15,0.25); }
+#menubar button.mb-brand .mb-word { display: flex; align-items: baseline; gap: 5px; overflow: hidden; white-space: nowrap; max-width: 160px; margin-left: 9px; padding: 5px 0; opacity: 1; transition: max-width .55s cubic-bezier(.6,0,.2,1), margin-left .55s cubic-bezier(.6,0,.2,1), opacity .3s ease; }
+#menubar button.mb-brand.folded .mb-word { max-width: 0; margin-left: 0; opacity: 0; }
+.mb-menu.desk-menu { left: -6px; right: auto; width: 292px; }
+.dm-shop, .pm-who { display: flex; align-items: center; gap: 11px; padding: 8px 9px; min-width: 0; }
+.dm-av { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--ink); color: var(--paper, #fff); font-family: var(--f-mono); font-size: 11px; font-weight: 700; }
+.dm-av.round { border-radius: 50%; }
+.dm-two { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.dm-two b { font-family: var(--f-display); font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-two i { font-style: normal; font-family: var(--f-mono); font-size: 9.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mb-menu-row small { margin-left: auto; font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { #menubar button.mb-brand .mb-word { transition: none; } }
+
+/* ---- Desk layout, kept for each person. Built to the menubar, tenant
+   bar and app bar in the design file. Classes on #os: apps-left and
+   apps-bottom move the dock, no-ticker and tick-full set the rate
+   ticker's length, bars-off is More room, ts-on scales the words. A
+   phone ignores all of it. ---- */
+.dm-dd .dm-chv { display: inline-flex; margin-left: 8px; }
+.dm-dd .dm-chv svg { transition: transform .22s ease; }
+.dm-dd.open { background: rgba(23,20,15,0.05); }
+.dm-dd.open .dm-chv svg { transform: rotate(180deg); }
+@keyframes ddIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.dm-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 6px 6px 8px; animation: ddIn .24s cubic-bezier(.2,.8,.2,1) both; }
+.dm-seg button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 9px 4px; border-radius: 10px; border: 1px solid rgba(23,20,15,0.13); background: #fff; font-family: var(--f-mono); font-size: calc(9px * var(--ts, 1)); letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: #6E675E; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.dm-seg.pics button { padding: 10px 4px 8px; }
+.dm-seg button:hover { border-color: rgba(23,20,15,0.3); color: #17140F; }
+.dm-seg button.on { border-color: #1D6B45; background: rgba(31,138,76,0.08); color: #17583A; }
+html[data-cdtheme="dark"] .dm-seg button { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.14); color: var(--mute); }
+html[data-cdtheme="dark"] .dm-seg button.on { border-color: var(--green); color: var(--green); }
+.dm-mini { position: relative; width: 48px; height: 32px; border-radius: 5px; border: 1.5px solid currentColor; overflow: hidden; }
+.dm-mini::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 9px; background: currentColor; opacity: .22; }
+.dm-mini::after { content: ''; position: absolute; background: currentColor; opacity: .7; }
+.dm-mini.top::after { left: 0; right: 0; top: 9px; height: 5px; }
+.dm-mini.left::after { left: 0; top: 9px; bottom: 0; width: 8px; }
+.dm-mini.bottom::after { left: 0; right: 0; bottom: 0; height: 5px; }
+.dm-note { padding: 8px 10px 4px; font-family: var(--f-display); font-size: calc(11.5px * var(--ts, 1)); line-height: 1.45; color: var(--mute); }
+#menubar .mb-till { display: none; align-items: center; gap: 7px; height: 30px; padding: 0 6px; font-family: var(--f-mono, 'Space Mono', monospace); font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+#menubar .mb-till .d { width: 7px; height: 7px; border-radius: 50%; background: #1F8A4C; box-shadow: 0 0 0 3px rgba(31,138,76,0.16); flex: none; }
+#menubar .mb-till-div { display: none; width: 1px; height: 16px; background: var(--hair); flex: none; }
+@media (min-width: 431px) {
+  #os.apps-left #appbar { position: absolute; left: 0; top: var(--desk-top, 96px); bottom: 0; width: 92px; height: auto; flex-direction: column; align-items: stretch; padding: 8px 0 24px; border-bottom: 0; border-right: 1px solid var(--hair); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: none !important; mask-image: none !important; }
+  #os.apps-left #appbar::-webkit-scrollbar { width: 0; height: 0; }
+  #os.apps-left #appbar .app-btn { flex: none; flex-direction: column; justify-content: center; gap: 5px; margin: 1px 7px; padding: 9px 2px 8px; white-space: normal; }
+  #os.apps-left #appbar .app-btn .al { font-size: calc(9px * var(--ts, 1)); letter-spacing: 0.04em; line-height: 1.25; text-align: center; }
+  #os.apps-left #appbar .app-btn.open::after, #os.apps-left #appbar .app-btn.is-active::after { left: -7px; right: auto; top: 12px; bottom: 12px; width: 3px; height: auto; border-radius: 0 2px 2px 0; }
+  #os.apps-left #appbar .appbar-spacer { display: none; }
+  #os.apps-left #appbar.editing .app-btn { padding: 9px 2px 8px; }
+  #os.apps-left #appbar.editing .app-grip { top: 16px; right: 1px; transform: none; }
+  #os.apps-left #appbar.editing .app-badge { left: 6px; top: 2px; }
+  #os.apps-left:not(.bars-off) #desktop { margin-left: 92px; }
+  #os.apps-bottom #appbar { order: 99; border-bottom: 0; border-top: 1px solid var(--hair); }
+  #os.apps-bottom #appbar .app-btn.open::after, #os.apps-bottom #appbar .app-btn.is-active::after { top: -8px; bottom: auto; border-radius: 0 0 2px 2px; }
+  #os.no-ticker .mb-ticker { display: none; }
+  #os.tick-full .tenant-brand { display: none; }
+  #os.tick-full .tenant-right { border-left: 0; padding-left: 0; margin-left: 0; flex: 1; min-width: 0; }
+  #os.tick-full:not(.no-till-chip) #menubar .mb-till, #os.bars-off:not(.no-till-chip) #menubar .mb-till { display: inline-flex; }
+  #os.tick-full:not(.no-till-chip) #menubar .mb-till-div, #os.bars-off:not(.no-till-chip) #menubar .mb-till-div { display: block; }
+  /* Text size. The words grow; the bars keep their height. */
+  #os.ts-on .app-btn .al { font-size: calc(10.5px * var(--ts, 1)); }
+  #os.ts-on.apps-left #appbar .app-btn .al { font-size: calc(9px * var(--ts, 1)); }
+  #os.ts-on #menubar .mb-active { font-size: calc(11px * var(--ts, 1)); }
+  #os.ts-on .mb-ops .mb-clock, #os.ts-on #menubar .mb-till { font-size: calc(12px * var(--ts, 1)); }
+  #os.ts-on .mb-acct-id b { font-size: calc(12px * var(--ts, 1)); }
+  #os.ts-on .mb-acct-id i { font-size: calc(9px * var(--ts, 1)); }
+  #os.ts-on .tenant-name { font-size: calc(13px * var(--ts, 1)); }
+  #os.ts-on [data-station-place], #os.ts-on [data-station-till] { font-size: calc(12px * var(--ts, 1)) !important; }
+  #os.ts-on .tk-code, #os.ts-on .tk-price { font-size: calc(11px * var(--ts, 1)); }
+  #os.ts-on .tk-chg, #os.ts-on .tk-badge { font-size: calc(9.5px * var(--ts, 1)); }
+  #os.ts-on .mb-menu-row { font-size: calc(13px * var(--ts, 1)); }
+  #os.ts-on .mb-menu-row small { font-size: calc(9px * var(--ts, 1)); }
+  #os.ts-on .dm-two b { font-size: calc(13px * var(--ts, 1)); }
+  #os.ts-on .dm-two i { font-size: calc(9.5px * var(--ts, 1)); }
+  #os.ts-on .bell-row-name { font-size: calc(13.5px * var(--ts, 1)); }
+  #os.ts-on .dhome-greet b { font-size: calc(22px * var(--ts, 1)); }
+  #os.ts-on .dhome-card h3 { font-size: calc(16.5px * var(--ts, 1)); }
+  #os.ts-on .dhome-card p { font-size: calc(13px * var(--ts, 1)); }
+  #os.ts-on .dhome-btn { font-size: calc(11px * var(--ts, 1)); }
+  #os.ts-on .dhome-skip { font-size: calc(12.5px * var(--ts, 1)); }
+  #os.ts-on .tray-hd b { font-size: calc(14px * var(--ts, 1)); }
+  #os.ts-on .tray-tt b, #os.ts-on .tray-body p, #os.ts-on .tray-empty p { font-size: calc(12.5px * var(--ts, 1)); }
+  #os.ts-on .tray-tt i { font-size: calc(9.5px * var(--ts, 1)); }
+  #os.ts-on .spot .hd input { font-size: calc(22px * var(--ts, 1)); }
+  #os.ts-on .spot .tx b { font-size: calc(13px * var(--ts, 1)); }
+  #os.ts-on .fbar .fb.fbsearch .lb { font-size: calc(9.5px * var(--ts, 1)); }
+}
+@media (prefers-reduced-motion: reduce) { .dm-seg { animation: none; } .dm-dd .dm-chv svg { transition: none; } }
+
+/* ---- The rate badge is the control. Built to the tenant bar in the
+   design file: it rolls between how rates update and what the ticker
+   shows, and opens the rates menu. ---- */
+.mb-ticker-wrap { position: relative; }
+button.tk-badge { -webkit-appearance: none; appearance: none; border: 0; cursor: pointer; font: inherit; font-family: var(--f-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.13em; }
+button.tk-badge:focus { outline: none; }
+button.tk-badge:focus-visible, button.tk-badge.open { box-shadow: 0 0 0 2px rgba(23,20,15,0.25); }
+.tk-roll { position: relative; display: inline-grid; overflow: hidden; height: 1.2em; line-height: 1.2em; }
+.tk-roll .tk-word { grid-area: 1 / 1; white-space: nowrap; transition: transform .5s cubic-bezier(.6,0,.2,1), opacity .35s ease; }
+.tk-roll .tk-word.b { transform: translateY(110%); opacity: 0; }
+.tk-roll.flip .tk-word.a { transform: translateY(-110%); opacity: 0; }
+.tk-roll.flip .tk-word.b { transform: none; opacity: 1; }
+.mb-menu.rate-menu { left: 0; right: auto; top: calc(100% + 12px); width: 300px; z-index: 620; }
+.rm-hd { padding: 8px 10px 4px; font-family: var(--f-display); font-size: calc(13px * var(--ts, 1)); font-weight: 800; color: var(--ink); }
+.rm-lab { padding: 8px 10px 4px; font-family: var(--f-mono); font-size: calc(9px * var(--ts, 1)); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.rm-fact { padding: 0 10px 6px; }
+.rm-fact b { display: block; font-family: var(--f-display); font-size: calc(13px * var(--ts, 1)); font-weight: 600; color: var(--ink); }
+.rm-fact span, .rm-note { display: block; font-family: var(--f-display); font-size: calc(11.5px * var(--ts, 1)); line-height: 1.45; color: var(--mute); }
+.rm-note { padding: 4px 10px 6px; }
+.rm-opt.on { background: rgba(23,20,15,0.05); }
+.rm-opt:disabled { cursor: default; }
+.rm-opt:disabled:not(.on) { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) { .tk-roll .tk-word { transition: none; } }
+
+/* Who is on: a person with an open till session shows the till, with a
+   green dot. Built to the "who" part of the design file. */
+.mb-menu-row small.mb-who-at { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; font-size: 10.5px; color: var(--ink); }
+.mb-who-at .d { width: 7px; height: 7px; border-radius: 50%; background: #1F8A4C; box-shadow: 0 0 0 3px rgba(31,138,76,0.16); flex: none; }
