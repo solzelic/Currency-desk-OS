@@ -1309,7 +1309,7 @@
      a desk with no ledger sees — there, those tills are the only book there
      is — but nothing in either mode claims an operator the server has not
      named. See tillOccupant in cdos-backend.js. */
-  function StationSwitcher({ branches, station, setStation, log, lockTill, me, gate, ledgerScope, onSelectLedgerTill }) {
+  function StationSwitcher({ branches, station, setStation, log, lockTill, me, gate, ledgerScope, onSelectLedgerTill, onHandover, onOpenDrawer }) {
     const [open, setOpen] = useState(false);
     const [pending, setPending] = useState(null);   // option key awaiting confirmation
     const [err, setErr] = useState('');
@@ -1370,6 +1370,14 @@
             <span style={{ flex: 1, fontSize: 12, color: CD.ink }}>{o.name}<span style={{ color: CD.faint }}>{o.on ? ' · you' : (o.occupant ? ' · ' + o.occupant + ' on now' : (o.note ? ' · ' + o.note : ''))}</span></span>
             {o.on && <Ic n="check" s={13} c={CD.ink} />}
           </button>))}
+        {/* The design file's till drop-down: the tills and who is on each,
+            then hand over this one or open another, each through what the
+            desk already has (the hand-over PIN step, the Cash drawer app),
+            then the one line about changing location. */}
+        {(onHandover && at) || onOpenDrawer ? <div data-till-actions style={{ borderTop: `1px solid ${CD.lineSoft}`, padding: '4px 0' }}>
+          {onHandover && at && <button type="button" data-till-handover onClick={() => { setOpen(false); onHandover(); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'transparent', border: 0, cursor: 'pointer', textAlign: 'left', fontSize: 12, color: CD.ink }}><Ic n="users" s={13} c={CD.mute} /> Hand {at.name.replace(/\s+—.*/, '')} over<span style={{ marginLeft: 'auto', color: CD.faint, fontSize: 10.5 }}>PIN</span></button>}
+          {onOpenDrawer && <button type="button" data-till-open onClick={() => { setOpen(false); onOpenDrawer(); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'transparent', border: 0, cursor: 'pointer', textAlign: 'left', fontSize: 12, color: CD.ink }}><Ic n="plus" s={13} c={CD.mute} /> Open a till<span style={{ marginLeft: 'auto', color: CD.faint, fontSize: 10.5 }}>Cash drawer</span></button>}
+        </div> : null}
         <div style={{ padding: '8px 12px', borderTop: `1px solid ${CD.lineSoft}`, fontSize: 10.5, color: CD.faint, display: 'flex', alignItems: 'center', gap: 6 }}><Ic n="logout" s={11} c={CD.faint} /> To change store, sign out &amp; back in.</div>
       </div>)}
       {err && <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 7, width: 250, background: CD.flagSoft, color: CD.flag, border: `1px solid ${CD.flag}`, borderRadius: 10, padding: '8px 10px', fontSize: 11, zIndex: 9999 }} onClick={() => setErr('')}>{err}</div>}
@@ -3938,7 +3946,7 @@
           </div>
           <div className="tenant-meta">
             <span className="tenant-name">{settings.operatingName || settings.bizName || 'Exchange house'}</span>
-            {stage === 'signup-welcome' ? <span>Open · setting up</span> : <StationSwitcher branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} />}
+            {stage === 'signup-welcome' ? <span>Open · setting up</span> : <StationSwitcher branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} />}
           </div>
         </div>
         <div className="tenant-right">

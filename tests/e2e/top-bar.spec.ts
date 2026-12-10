@@ -30,3 +30,30 @@ test("the till is the bold part of the station line", async ({ page }) => {
   expect(await till.evaluate(weight)).toBeGreaterThanOrEqual(700);
   expect(await place.evaluate(weight)).toBeLessThan(600);
 });
+
+test("the till drop-down lists the tills, then Hand over and Open a till; a cashier has no drop-down", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await page.locator("#tenantbar").getByTitle("Switch till at this location").click();
+  const actions = page.locator("[data-till-actions]");
+  await expect(actions).toBeVisible();
+  await expect(actions.locator("[data-till-handover]")).toContainText(/Hand .+ over/);
+  await expect(page.getByText(/To change store, sign out/)).toBeVisible();
+
+  /* Hand over asks for your own PIN first, as the power menu's does. */
+  await actions.locator("[data-till-handover]").click();
+  await expect(page.locator('[data-pin-pad="open"]')).toBeVisible();
+  await expect(page.locator('[data-pin-pad="open"]')).toContainText("Confirm it’s you");
+  await page.locator('[data-pin-pad="open"]').getByRole("button", { name: "Cancel" }).click();
+
+  await page.locator("#tenantbar").getByTitle("Switch till at this location").click();
+  await page.locator("[data-till-open]").click();
+  await expect(page.locator("#desktop .win.show.active .win-bar")).toContainText(/Cash drawer/i);
+});
+
+test("a cashier sees their till with no drop-down", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "m.costa");
+  await expect(page.locator("#tenantbar").getByTitle("Your assigned till — ask a manager to move you")).toBeVisible();
+  await expect(page.locator("[data-till-actions]")).toHaveCount(0);
+});
