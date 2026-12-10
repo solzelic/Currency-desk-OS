@@ -120,7 +120,85 @@ test("each kind of record becomes its own card, and a filing cannot be skipped",
   expect(cards.map((c: any) => c.id)).toEqual(["rpt:R1", "rpt:R2", "str:O. Adeyemi", "id:K. Darko", "idexp"]);
   expect(cards[0]).toMatchObject({ title: "File a large cash report", keep: true, open: "filing" });
   expect(cards[1]).toMatchObject({ title: "A transfer needs a report", keep: true });
-  expect(cards[4]).toMatchObject({ title: "2 client IDs expire this week", keep: false });
+  /* Compliance cannot be put off: structuring, ID needed and lapsing IDs stay. */
+  expect(cards[2]).toMatchObject({ keep: true });
+  expect(cards[3]).toMatchObject({ keep: true, open: "client" });
+  expect(cards[4]).toMatchObject({ title: "2 client IDs expire this week", keep: true });
+});
+
+test("the bell lists what is routine, puts a row off until later, and brings it back", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "r.haddad");
+  const setLock = (locked: boolean) =>
+    page.evaluate((v) => fetch("/api/rates/lock", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ locked: v }) }).then((r) => r.status), locked);
+  try {
+    expect(await setLock(true)).toBe(200);
+    await page.reload();
+    await landOnDesktop(page);
+    const bell = page.getByRole("button", { name: "Notifications" });
+    await expect(bell).toHaveAttribute("title", /thing(s)? waiting today/);
+    await bell.click();
+    const tray = page.locator("[data-today-tray]");
+    await expect(tray).toBeVisible();
+    const row = tray.locator('[data-tray-row="rates"]');
+    await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
+    await row.locator(".tray-row-hd").click();
+    await expect(row.getByText("Nobody can change the board until they are unlocked.", { exact: true })).toBeVisible();
+    await row.getByRole("button", { name: "Later today" }).click();
+    await expect(row.getByText("Later", { exact: true })).toBeVisible();
+    await expect(row.getByText(/^Back at /)).toBeVisible();
+    /* Put off in the tray is put off on Home too: one list, two views. */
+    await tray.getByRole("button", { name: "Show as cards" }).click();
+    await expect(tray).toHaveCount(0);
+    const home = page.locator("[data-desk-home]");
+    await expect(home).toBeVisible();
+    await expect(home.locator('[data-home-card="rates"]')).toHaveCount(0);
+    await bell.click();
+    await tray.getByRole("button", { name: "Restore skipped" }).click();
+    await expect(tray.locator('[data-tray-row="rates"]').getByText("Waiting", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tray).toHaveCount(0);
+    await expect(home.locator('[data-home-card="rates"]')).toBeVisible();
+  } finally {
+    await setLock(false);
+  }
+});
+
+test("a desktop lands on Home after sign-in, and a phone still opens the Ledger", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "m.costa");
+  /* The sign-in helper opens the Ledger for the specs that need it. A
+     reload comes back through the same landing with nothing clicked. */
+  await page.reload();
+  await landOnDesktop(page, { stayOnHome: true });
+  const home = page.locator("[data-desk-home]");
+  await expect(home).toBeVisible();
+  await expect(page.locator("#desktop .win.show")).toHaveCount(0);
+  await expect(home.getByText(/^Good (morning|afternoon|evening), M\. Costa$/)).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.reload();
+  await landOnDesktop(page, { stayOnHome: true });
+  await expect(page.locator("#desktop .win.show").first()).toBeVisible();
+  await expect(home).toBeHidden();
+});
+
+test("the morning intro plays the first time Home shows in a day, and not again", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "m.costa");
+  /* Signing in already showed Home once. Forget that, so the next
+     showing is the first of the day again. */
+  await page.evaluate(() => sessionStorage.removeItem("cdos_home_seen"));
+  await clearTheDesk(page);
+  const home = page.locator("[data-desk-home]");
+  await expect(home.locator("[data-home-intro]")).toHaveCount(1);
+  await expect(home.locator("[data-home-intro] h1")).toContainText("Good");
+  /* The intro takes no clicks: the desk under it stays live. */
+  await expect(home.locator("[data-home-intro]")).toHaveCSS("pointer-events", "none");
+  await page.reload();
+  await landOnDesktop(page, { stayOnHome: true });
+  await expect(home).toBeVisible();
+  await expect(home.locator("[data-home-intro]")).toHaveCount(0);
 });
 
 test("a teller's Home says it is a teller's view", async ({ page }) => {

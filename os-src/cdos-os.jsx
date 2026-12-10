@@ -821,8 +821,9 @@
        a cheque returned in the last week one card each
        a closed day, locked rates        one card each
      A card only shows when this person can open the app it leads to: what
-     you see follows your role. Anything but a filing or a rule can be
-     skipped for today.
+     you see follows your role. Compliance cards stay until they are done.
+     The rest (a returned cheque, a closed day, locked rates) can be put
+     off until later today or tomorrow, here or from the bell.
      Not here, each from the design file, because the desk holds no record
      to build it from yet: float running low, a till count to sign off, a
      stale rate board, registration renewal, replies to rate alerts, and
@@ -839,14 +840,14 @@
     const jv = x.jViol || [];
     if (jv.length > 0) out.push({ id: 'rules', tone: 'alert', icon: 'alert', app: 'compliance', keep: true, tag: jv[0].authority + ' · rules', cta: 'See what is missing',
       title: n(jv.length, jv[0].label, 'rule settings need attention'), body: jv.length === 1 && jv[0].detail ? jv[0].detail : 'The desk is set up in a way the rules do not allow. Compliance shows each one and where to fix it.' });
-    A.str.forEach(it => out.push({ id: 'str:' + it.customer, tone: 'due', icon: 'alert', app: 'compliance', tag: 'Compliance · structuring', cta: 'Review',
+    A.str.forEach(it => out.push({ id: 'str:' + it.customer, tone: 'due', icon: 'alert', app: 'compliance', keep: true, tag: 'Compliance · structuring', cta: 'Review',
       title: it.customer + ' is on structuring watch', body: n(it.count, 'One deal is', 'deals are') + ' adding up toward a reporting line. Review them and record what you decide.' }));
-    A.kyc.forEach(it => out.push({ id: 'id:' + it.customer, tone: 'due', icon: 'id', app: 'clients', open: 'client', customer: it.customer, tag: 'Clients · KYC', cta: 'Open their file',
+    A.kyc.forEach(it => out.push({ id: 'id:' + it.customer, tone: 'due', icon: 'id', app: 'clients', open: 'client', customer: it.customer, keep: true, tag: 'Clients · KYC', cta: 'Open their file',
       title: it.customer + ' needs ID on file', body: 'Their deals are large enough to need identification, and what is on file does not cover it.' }));
     /* IDs that lapse within seven days, counted from the desk's business date. */
     const day0 = Date.parse((x.today || '') + 'T00:00:00Z');
     const lapsing = Object.keys(x.clients || {}).filter(name => { const t = Date.parse(((x.clients[name] || {}).idExpiry || '') + 'T00:00:00Z'); return !isNaN(t) && !isNaN(day0) && t >= day0 && t - day0 <= 7 * 86400000; });
-    if (lapsing.length > 0) out.push({ id: 'idexp', tone: 'due', icon: 'id', app: 'clients', open: lapsing.length === 1 ? 'client' : 'app', customer: lapsing[0], tag: 'Clients · KYC', cta: lapsing.length === 1 ? 'Open their file' : 'Open clients',
+    if (lapsing.length > 0) out.push({ id: 'idexp', tone: 'due', icon: 'id', app: 'clients', keep: true, open: lapsing.length === 1 ? 'client' : 'app', customer: lapsing[0], tag: 'Clients · KYC', cta: lapsing.length === 1 ? 'Open their file' : 'Open clients',
       title: n(lapsing.length, 'A client ID expires this week', 'client IDs expire this week'), body: list(lapsing) + (lapsing.length === 1 ? ' has' : ' have') + ' identification that lapses within seven days. Ask for new ID at their next visit.' });
     (x.cheques || []).forEach(c => {
       if (c.status !== 'returned') return;
@@ -854,33 +855,50 @@
       const t = last ? Date.parse(String(last.ts || '').slice(0, 10) + 'T00:00:00Z') : NaN;
       if (isNaN(t) || isNaN(day0) || day0 - t > 7 * 86400000 || t > day0 + 86400000) return;
       out.push({ id: 'chq:' + (c.ref || c.id), tone: 'due', icon: 'alert', app: 'cheques', tag: 'Cheques · returned', cta: 'Open cheques',
+        facts: [['Customer', c.customer || c.maker || ''], ['Cheque', c.ref || ''], ['Returned', String(last.ts || '').slice(0, 10)]].filter(f => f[1]),
         title: 'A cheque came back unpaid', body: (c.customer || c.maker || 'A customer') + '’s cheque ' + (c.ref || '') + ' was returned. Cheques has what was paid out and what to recover.' });
     });
     if (x.dayClosed) out.push({ id: 'day', tone: 'info', icon: 'tilldrawer', app: 'till', tag: 'Cash drawer', cta: 'Open cash drawer', title: 'The day is closed', body: 'Nothing can be posted until the day is reopened in the Cash Drawer.' });
     if (x.ratesLocked) out.push({ id: 'rates', tone: 'info', icon: 'lock', app: 'rates', tag: 'Rates · locked', cta: 'Open rates', title: 'Rates are locked for this branch', body: 'Nobody can change the board until they are unlocked.' });
+    /* Two signals, as the design file draws them. Compliance is the
+       triangle: it cannot be put off. Everything else is the bell. */
+    out.forEach(c => { c.ch = c.keep ? 'alert' : 'bell'; });
     return out.filter(c => !x.can || x.can(c.app));
   }
   window.CDOS = Object.assign(window.CDOS || {}, { buildHomeCards });
 
-  function DeskHome({ who, role, place, now, tz, cards, onOpen }) {
+  function DeskHome({ who, role, place, now, tz, cards, onOpen, isSkipped, onSkip, onRestore, onSettled }) {
     const [page, setPage] = useState(0);
-    /* Skipped for today: kept for this tab under the person and the day,
-       so tomorrow, or the next person, starts with everything showing. */
     const dayKey = window.CDOS.deskDay(now, tz);
-    const readSkips = () => { try { const v = JSON.parse(sessionStorage.getItem('cdos_home_skipped') || 'null'); return v && v.who === who && v.day === dayKey && Array.isArray(v.ids) ? v.ids : []; } catch (e) { return []; } };
-    const [skips, setSkips] = useState(readSkips);
-    useEffect(() => { setSkips(readSkips()); }, [who, dayKey]);
-    const saveSkips = (ids) => { setSkips(ids); try { if (ids.length) sessionStorage.setItem('cdos_home_skipped', JSON.stringify({ who, day: dayKey, ids })); else sessionStorage.removeItem('cdos_home_skipped'); } catch (e) {} };
-    const live = cards.filter(c => c.keep || !skips.includes(c.id));
-    const skipped = cards.filter(c => !c.keep && skips.includes(c.id)).length;
+    const live = cards.filter(c => !isSkipped(c));
+    const skipped = cards.length - live.length;
     const skippable = live.filter(c => !c.keep);
     const per = 4;
     const pages = Math.max(1, Math.ceil(live.length / per));
     const at = Math.min(page, pages - 1);
     const shown = live.slice(at * per, at * per + per);
-    /* The first time Home shows in a day the greeting arrives first and
-       the cards are dealt after it. Later in the day they are just there. */
-    const [first] = useState(() => { try { const seen = sessionStorage.getItem('cdos_home_seen') === dayKey; sessionStorage.setItem('cdos_home_seen', dayKey); return !seen; } catch (e) { return false; } });
+    /* The first time Home shows in a day it plays the morning intro from
+       the design file: the date, the greeting large, one line on what is
+       waiting, then the cards are dealt. After that the cards are just
+       there. Only opacity and transform move (Head of Design's motion
+       checks on CD-92), and nothing in the intro takes a click. */
+    const [firstOfDay] = useState(() => {
+      try {
+        const mark = who + '|' + dayKey;
+        const seen = sessionStorage.getItem('cdos_home_seen') === mark;
+        sessionStorage.setItem('cdos_home_seen', mark);
+        return !seen;
+      } catch (e) { return false; }
+    });
+    const [first] = useState(() => { try { return firstOfDay && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return firstOfDay; } });
+    /* Once the cards have settled on that first showing, the shell is told,
+       so Compliance can show itself for a moment. Leaving Home first
+       cancels it. */
+    useEffect(() => {
+      if (!firstOfDay || !onSettled) return;
+      const t = setTimeout(onSettled, first ? 3700 : 700);
+      return () => clearTimeout(t);
+    }, []);
     let hour = 12;
     try { hour = Number(new Intl.DateTimeFormat('en-CA', { hour: 'numeric', hourCycle: 'h23', timeZone: tz }).format(now)); } catch (e) {}
     const part = hour < 12 ? 'morning' : (hour < 18 ? 'afternoon' : 'evening');
@@ -893,6 +911,15 @@
     const arrow = (d) => <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
     return (
       <div className={'dhome' + (first ? ' first' : '')} data-desk-home>
+        {first && <div className="dhome-intro" data-home-intro aria-hidden="true">
+          <span className="dhome-bloom"></span>
+          <div className="dhome-hero">
+            <div className="dhome-hero-date"><i></i><span>{dateLine}</span><i></i></div>
+            <h1><span>Good</span><span>{part + ','}</span><span>{greet + '.'}</span></h1>
+            <i className="dhome-hero-rule"></i>
+            <p>{live.length ? (live.length === 1 ? '1 thing needs you today.' : live.length + ' things need you today.') + ' Everything else is running.' : 'Nothing needs you this ' + part + '. The desk is running.'}</p>
+          </div>
+        </div>}
         <div className="dhome-in">
           <div className="dhome-hdr">
             <span className="dhome-date">{dateLine}</span>
@@ -909,24 +936,90 @@
           </div>
           <div className="dhome-cards">
             {shown.map((c, i) => (
-              <div className="dhome-card" key={c.id} data-home-card={c.id} style={{ animationDelay: ((first ? 0.55 : 0) + (first ? 0.12 : 0.05) * i) + 's' }}>
+              <div className="dhome-card" key={c.id} data-home-card={c.id} style={{ animationDelay: ((first ? 2.6 : 0) + (first ? 0.08 : 0.05) * i) + 's' }}>
                 <div className="dhome-card-top"><span className={'dhome-ico ' + c.tone}><Ic n={c.icon} s={21} c="#fff" /></span><span className={'dhome-tag ' + c.tone}>{c.tag}</span></div>
                 <h3 title={c.title}>{c.title}</h3>
                 <p title={c.body}>{c.body}</p>
                 <div className="dhome-card-foot">
                   <button type="button" className={'dhome-btn' + (c.tone === 'alert' ? ' dark' : '')} onClick={() => onOpen(c)}>{c.cta}{arrow('M5 12h14M13 6l6 6-6 6')}</button>
-                  {!c.keep && <button type="button" className="dhome-skip" onClick={() => saveSkips(skips.concat(c.id))}>Skip for today</button>}
+                  {!c.keep && <button type="button" className="dhome-skip" onClick={() => onSkip([c.id], 0)}>Skip for today</button>}
                 </div>
               </div>
             ))}
             {live.length === 0 && <div className="dhome-empty"><b>{skipped ? 'Nothing else needs you today.' : 'Nothing needs you right now.'}</b><span>The desk is running. Anything held or due lands here.</span></div>}
           </div>
           {(skipped > 0 || skippable.length > 1) && <div className="dhome-foot">
-            {skipped > 0 && <span className="dhome-skipped">{skipped === 1 ? '1 skipped for today' : skipped + ' skipped for today'}<button type="button" onClick={() => saveSkips([])}>Undo</button></span>}
+            {skipped > 0 && <span className="dhome-skipped">{skipped === 1 ? '1 skipped for today' : skipped + ' skipped for today'}<button type="button" onClick={onRestore}>Undo</button></span>}
             <span style={{ flex: 1 }}></span>
-            {skippable.length > 1 && <button type="button" className="dhome-all" onClick={() => saveSkips(skips.concat(skippable.map(c => c.id)))}>Skip all for today</button>}
+            {skippable.length > 1 && <button type="button" className="dhome-all" onClick={() => onSkip(skippable.map(c => c.id), 0)}>Skip all for today</button>}
           </div>}
         </div>
+      </div>
+    );
+  }
+
+  /* ====================== TODAY (the bell and its tray) ======================
+     Built to the bell in the design file. Two signals sit in the top bar
+     with a line between them: the triangle is compliance, the bell is
+     everything else. The bell's tray lists the same routine cards Home
+     shows. A row opens in place with what it is and one way in; it can be
+     put off until later today (three hours) or tomorrow. Skipped rows
+     stay in the list, greyed, with when they come back. Compliance is not
+     listed here: it has its own menu under the triangle and cannot be put
+     off. The bell swings once when something new lands on it. */
+  function TodayBell({ cards, isSkipped, backAt, dateText, onOpen, onSkip, onRestore, onShowCards }) {
+    const [on, setOn] = useState(false);
+    const [open, setOpen] = useState(null);
+    const ref = useRef(null);
+    useEffect(() => {
+      if (!on) return;
+      const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOn(false); };
+      const k = (e) => { if (e.key === 'Escape') setOn(false); };
+      document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+      return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+    }, [on]);
+    const left = cards.filter(c => !isSkipped(c)).length;
+    const seen = useRef(left);
+    const [ring, setRing] = useState(0);
+    useEffect(() => { if (left > seen.current) setRing(n => n + 1); seen.current = left; }, [left]);
+    const rows = cards.slice().sort((p, q) => (isSkipped(p) ? 1 : 0) - (isSkipped(q) ? 1 : 0));
+    const anySkipped = left < cards.length;
+    return (
+      <div className="mb-today-wrap" ref={ref}>
+        <button type="button" className={'mb-op mb-today' + (left > 0 ? ' has' : '') + (on ? ' on-bell' : '')} aria-expanded={on} aria-label="Notifications"
+          title={left > 0 ? (left === 1 ? '1 thing waiting today' : left + ' things waiting today') : 'Nothing waiting today'} onClick={() => setOn(o => !o)}>
+          <svg key={'r' + ring} className={ring ? 'ring' : ''} viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+          {left > 0 && <span className="mb-today-count" key={'c' + left}>{left}</span>}
+        </button>
+        {on && <div className="tray" role="dialog" aria-label="Today" data-today-tray>
+          <div className="tray-hd"><b>Today</b><span>{dateText}</span><i style={{ flex: 1 }}></i><em className={left ? '' : 'done'}>{left ? left + ' left' : (cards.length ? 'All done' : 'All clear')}</em></div>
+          {cards.length === 0 && <div className="tray-empty"><span><Ic n="check" s={13} c="#fff" /></span><p>Nothing routine today.</p></div>}
+          <div className="tray-list">
+            {rows.map((c) => {
+              const sk = isSkipped(c), isOpen = open === c.id && !sk;
+              return (
+                <div key={c.id} className={'tray-row' + (isOpen ? ' open' : '') + (sk ? ' later' : '')} data-tray-row={c.id}>
+                  <button type="button" className="tray-row-hd" aria-expanded={isOpen} disabled={sk} onClick={() => setOpen(isOpen ? null : c.id)}>
+                    <span className="tray-ico"><Ic n={c.icon} s={14} c="#fff" /></span>
+                    <span className="tray-tt"><b>{c.title}</b><i>{sk ? backAt(c) : c.tag}</i></span>
+                    <span className="tray-pill">{sk ? 'Later' : 'Waiting'}</span>
+                  </button>
+                  {isOpen && <div className="tray-body">
+                    <p>{c.body}</p>
+                    {c.facts && c.facts.length > 0 && <div className="tray-facts">{c.facts.map(f => <div key={f[0]}><i>{f[0]}</i><b>{f[1]}</b></div>)}</div>}
+                    <div className="tray-acts"><button type="button" className="tray-go" onClick={() => { setOn(false); onOpen(c); }}>{c.cta}</button></div>
+                    <div className="tray-later"><i>Remind me</i><button type="button" onClick={() => { setOpen(null); onSkip([c.id], 3); }}>Later today</button><button type="button" onClick={() => { setOpen(null); onSkip([c.id], 0); }}>Tomorrow</button></div>
+                  </div>}
+                </div>
+              );
+            })}
+          </div>
+          <div className="tray-ft">
+            <button type="button" className="tray-cards" onClick={() => { setOn(false); onShowCards(); }}>Show as cards</button>
+            <i style={{ flex: 1 }}></i>
+            {anySkipped && <button type="button" className="tray-restore" onClick={onRestore}>Restore skipped</button>}
+          </div>
+        </div>}
       </div>
     );
   }
@@ -2040,6 +2133,31 @@
       document.addEventListener('mousedown', h);
       return () => document.removeEventListener('mousedown', h);
     }, [bellMenu]);
+    /* What has been put off on Home or in the Today tray. Kept for this
+       tab under the person and the desk's date, so it is per computer, it
+       is not part of the shop's saved state, and the next day or the next
+       person starts with everything showing. 0 means the rest of the day;
+       a time means back then. */
+    const homeDay = window.CDOS.deskDay(clock, settings.timezone || 'America/Toronto');
+    const readHomeSkips = () => {
+      try {
+        const v = JSON.parse(sessionStorage.getItem('cdos_home_skipped') || 'null');
+        if (!v || v.who !== me.name || v.day !== homeDay || !v.ids) return {};
+        if (Array.isArray(v.ids)) { const o = {}; v.ids.forEach(id => { o[id] = 0; }); return o; }
+        return typeof v.ids === 'object' ? v.ids : {};
+      } catch (e) { return {}; }
+    };
+    const [homeSkips, setHomeSkipsState] = useState(readHomeSkips);
+    useEffect(() => { setHomeSkipsState(readHomeSkips()); }, [me.name, homeDay]);
+    const saveHomeSkips = (ids) => {
+      setHomeSkipsState(ids);
+      try { if (Object.keys(ids).length) sessionStorage.setItem('cdos_home_skipped', JSON.stringify({ who: me.name, day: homeDay, ids })); else sessionStorage.removeItem('cdos_home_skipped'); } catch (e) {}
+    };
+    const homeSkipped = (c) => !c.keep && Object.prototype.hasOwnProperty.call(homeSkips, c.id) && (homeSkips[c.id] === 0 || homeSkips[c.id] > clock.getTime());
+    const skipHome = (ids, hours) => { const o = { ...homeSkips }; ids.forEach(id => { o[id] = hours ? clock.getTime() + hours * 3600000 : 0; }); saveHomeSkips(o); };
+    const homeBackAt = (c) => homeSkips[c.id] ? 'Back at ' + window.CDOS.deskTime(new Date(homeSkips[c.id]), settings.timeFormat, settings.timezone || 'America/Toronto') : 'Back tomorrow morning';
+    const peekTimer = useRef(null);
+    useEffect(() => () => clearTimeout(peekTimer.current), []);
     const [acctMenu, setAcctMenu] = useState(false);
     const acctRef = useRef(null);
     useEffect(() => {
@@ -2869,10 +2987,13 @@
       await hydrateTenant();
       try { sessionStorage.setItem(AUTH_KEY, '1'); sessionStorage.setItem('yorkfx_staff_user', user || 'staff'); } catch (e) {}
       setStage('desktop');
-      /* With the desktop, not a moment later. A deferred open used to land
-         on top of whatever had just been clicked: the Ledger arrived about
-         60ms after sign-in and covered it. */
-      openApp(planAllows('ledger') ? 'ledger' : 'rates');
+      /* A desktop lands on Home, as the design file draws the main screen:
+         the greeting and what needs the person, with the apps one click
+         away on the dock. A phone has no Home yet (CD-95), so it still
+         opens the Ledger, with the desktop and not a moment later: a
+         deferred open used to land on top of whatever had just been
+         clicked. */
+      if (window.innerWidth <= 430) openApp(planAllows('ledger') ? 'ledger' : 'rates');
     }
     function logout() {
       /* The cookie is httpOnly, so clearing this browser does not end the
@@ -2997,6 +3118,15 @@
       today: window.CDOS.deskDay(clock, settings.timezone || 'America/Toronto'),
       wireCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).wireCode, largeCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).largeCode,
       can: (id) => orderedApps.includes(id) && planAllows(id) });
+    /* On the first landing of the day, once Home's cards have settled,
+       Compliance opens itself for five seconds so nothing red waits
+       unseen, then tucks away. It stays if the pointer is on it. */
+    const peekCompliance = () => {
+      if (alerts.str + alerts.id + alerts.rpt + jViol.length <= 0) return;
+      setBellMenu(true);
+      clearTimeout(peekTimer.current);
+      peekTimer.current = setTimeout(() => { if (!(bellRef.current && bellRef.current.matches(':hover'))) setBellMenu(false); }, 5000);
+    };
     const openHomeCard = (c) => {
       if (c.open === 'filing') openComplianceFiling(c.obligation);
       else if (c.open === 'client') openClientProfile(c.customer);
@@ -3205,6 +3335,11 @@
                 </div>
               )}
             </div>
+            <span className="mb-sig-sep" aria-hidden="true"></span>
+            <TodayBell cards={homeCards.filter(c => c.ch === 'bell')} isSkipped={homeSkipped} backAt={homeBackAt}
+              dateText={(() => { const o = { weekday: 'short', day: 'numeric', month: 'short' }; try { return clock.toLocaleDateString(undefined, { ...o, timeZone: settings.timezone || 'America/Toronto' }); } catch (e) { return clock.toLocaleDateString(undefined, o); } })()}
+              onOpen={openHomeCard} onSkip={skipHome} onRestore={() => saveHomeSkips({})}
+              onShowCards={() => setWins(ws => ws.map(w => w.min ? w : { ...w, min: true }))} />
             <button className={'mb-op mb-op-tool' + (day.closed ? ' mb-op-off' : '')} title={day.closed ? 'Day is closed — reopen to post' : 'New transaction'} onClick={quickNewDeal}><Ic n="plus" s={17} /></button>
             <button className="mb-op mb-op-tool" title="Calculator" onClick={() => openApp('calc')}><Ic n="calcmono" s={17} /></button>
             <button className={'mb-op mb-op-tool' + (locked ? ' on' : '')} title={locked ? 'Unlock rates for this branch' : 'Lock rates for this branch'} onClick={toggleLock}><Ic n="lock" s={17} /></button>
@@ -3311,7 +3446,7 @@
       <div id="desktop">
         {stage === 'signup-welcome' && signupHomeRef.current ? <window.CDOS.SignupHome tenant={signupHomeRef.current} owner={me.name} /> : <div className="desk-watermark"><div className="big">CD·OS</div>the operating system for exchange houses</div>}
         {stage !== 'signup-welcome' && !wins.some(w => !w.min) && <DeskHome who={me.name} role={me.role} now={clock} tz={settings.timezone || 'America/Toronto'}
-          place={(branches.find(b => b.id === station.branchId) || {}).name || ''} cards={homeCards} onOpen={openHomeCard} />}
+          place={(branches.find(b => b.id === station.branchId) || {}).name || ''} cards={homeCards} onOpen={openHomeCard} isSkipped={homeSkipped} onSkip={skipHome} onRestore={() => saveHomeSkips({})} onSettled={peekCompliance} />}
         {wins.map(w => w.min ? null : (
           <Win key={w.id} win={w} meta={metaFor(w)} active={w.id === activeId} nav={winNav[w.id]}
             onFocus={focusWin} onClose={closeWin} onMin={minWin} onZoom={zoomWin} onDrag={moveWin} onResize={sizeWin} onRestore={restoreWin} onSnap={snapWin} onAdd={duplicateWin}>

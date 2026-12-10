@@ -132,7 +132,7 @@ export const seamTest = test.extend({
  * the caller on the chooser with no error to explain why the next click
  * found nothing. Call this after a reload.
  */
-export async function landOnDesktop(page: Page): Promise<void> {
+export async function landOnDesktop(page: Page, opts: { stayOnHome?: boolean } = {}): Promise<void> {
   const chooser = page.getByRole("heading", { name: /Where are you working/i });
   const deskWin = page.locator("#desktop .win.show");
   /* A wide window still paints "Rates" on the module strip before the
@@ -141,8 +141,16 @@ export async function landOnDesktop(page: Page): Promise<void> {
   /* isVisible answers this instant. A missing window or label is
      false, not an error, so there is nothing to catch. A throw is a
      broken page and the helper should fail on it. */
+  /* A desktop lands on Home with no window open. */
+  const home = page.locator("[data-desk-home]");
+  const arrived = () =>
+    Promise.race([
+      deskWin.first().waitFor({ state: "visible", timeout: 15_000 }),
+      home.waitFor({ state: "visible", timeout: 15_000 }),
+    ]);
   const onDesk = async () =>
     (await deskWin.first().isVisible()) ||
+    (await home.isVisible()) ||
     (await rateBoard.isVisible());
   /* Waits for whichever arrives. `isVisible()` does NOT wait — it answers
      about this instant — so asking it straight after a reload answered "no
@@ -150,10 +158,11 @@ export async function landOnDesktop(page: Page): Promise<void> {
   await Promise.race([
     chooser.waitFor({ state: "visible", timeout: 45_000 }),
     deskWin.first().waitFor({ state: "visible", timeout: 45_000 }),
+    home.waitFor({ state: "visible", timeout: 45_000 }),
     rateBoard.waitFor({ state: "visible", timeout: 45_000 }),
   ]);
   if (!(await chooser.isVisible()) || (await onDesk())) {
-    await frontWindow(page);
+    await frontWindow(page, !opts.stayOnHome);
     return;
   }
 
@@ -174,28 +183,48 @@ export async function landOnDesktop(page: Page): Promise<void> {
        did not show the button, so the loop continues. */
     if (await takeOver.isVisible({ timeout: 3_000 }).catch(() => false)) await takeOver.click();
     if (await onDesk()) {
-      await frontWindow(page);
+      await frontWindow(page, !opts.stayOnHome);
       return;
     }
     /* This till did not open the desk. The loop tries another, and
        the wait after the loop throws if none of them do. */
-    await deskWin.first().waitFor({ state: "visible", timeout: 15_000 }).catch(() => {
+    await arrived().catch(() => {
       /* ignored on purpose: a timeout here is the retry, not the result */
     });
     if (await onDesk()) {
-      await frontWindow(page);
+      await frontWindow(page, !opts.stayOnHome);
       return;
     }
   }
-  await deskWin.first().waitFor({ state: "visible", timeout: 45_000 });
-  await frontWindow(page);
+  await Promise.race([
+    deskWin.first().waitFor({ state: "visible", timeout: 45_000 }),
+    home.waitFor({ state: "visible", timeout: 45_000 }),
+  ]);
+  await frontWindow(page, !opts.stayOnHome);
 }
 
-/* The desk opens the Ledger (or Rates, on a basic plan) as the
-   desktop appears. Waiting for the dock is not enough: a window that is
-   still arriving sits on top of the next click. */
-async function frontWindow(page: Page): Promise<void> {
-  await page.locator(".win.show.active").first().waitFor({ state: "visible", timeout: 15_000 });
+/* A desktop lands on Home; a phone still opens the Ledger (or Rates, on
+   a basic plan) as the desk appears. The specs were written against a
+   desk that opened the Ledger, so on Home the helper opens it the way a
+   teller does, from the dock, and then waits for it: a window that is
+   still arriving sits on top of the next click. A spec about Home itself
+   closes the window again. */
+async function frontWindow(page: Page, openLedger = true): Promise<void> {
+  const win = page.locator(".win.show.active").first();
+  const home = page.locator("[data-desk-home]");
+  await Promise.race([
+    win.waitFor({ state: "visible", timeout: 15_000 }),
+    home.waitFor({ state: "visible", timeout: 15_000 }),
+  ]);
+  /* A locked desk has nothing to open: the glass is over everything. */
+  if (await page.locator("[data-desk-lock]").isVisible()) return;
+  /* A spec about the landing itself asks to be left where the desk put it. */
+  if (!openLedger) return;
+  if (!(await win.isVisible())) {
+    const ledger = page.locator('#appbar [data-app="ledger"]');
+    await ((await ledger.isVisible()) ? ledger : page.locator('#appbar [data-app="rates"]')).click();
+  }
+  await win.waitFor({ state: "visible", timeout: 15_000 });
 }
 
 /** Sign in at the desk and land on the OS, whoever they are. */
