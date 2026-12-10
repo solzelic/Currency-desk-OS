@@ -39686,7 +39686,22 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       n: "pencil",
       s: 11,
       c: override ? 'var(--cd-on-ink)' : CD.ink
-    }), " ", override ? 'Hand-priced' : deskPop ? 'Change the rate' : 'Override'))), isExchange && tq && /*#__PURE__*/React.createElement("div", {
+    }), " ", override ? 'Hand-priced' : deskPop ? 'Change the rate' : 'Override'))), deskPop && isExchange && /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-record",
+      "data-v28-record": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "rk"
+    }, "On the record"), /*#__PURE__*/React.createElement("div", {
+      className: "rr"
+    }, /*#__PURE__*/React.createElement("span", null, "Customer"), /*#__PURE__*/React.createElement("b", {
+      className: customer ? '' : 'amber'
+    }, customer ? customer : 'Not chosen yet')), /*#__PURE__*/React.createElement("div", {
+      className: "rr"
+    }, /*#__PURE__*/React.createElement("span", null, "Report"), /*#__PURE__*/React.createElement("b", {
+      className: single ? 'red' : ''
+    }, paused ? 'Rules not set' : single ? (regime.largeCode || 'Report') + ' due' : 'None due')), /*#__PURE__*/React.createElement("div", {
+      className: "rn"
+    }, paused ? 'The desk cannot say what this amount needs until the rules are set.' : single ? 'This amount is reportable. The desk files it from the posted deal.' : idRequired ? 'ID is needed at this amount.' : 'Nothing more is needed at this amount.')), isExchange && tq && /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5 px-3 py-2.5 tg-bub",
       style: {
         background: '#F2E6DD',
@@ -40580,7 +40595,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         color: CD.faint,
         fontFamily: 'Space Mono, monospace'
       }
-    }, "Before you post"), /*#__PURE__*/React.createElement("span", {
+    }, deskPop ? 'Before you pay out' : 'Before you post'), /*#__PURE__*/React.createElement("span", {
       "data-testid": "before-you-post",
       className: "cd-tx-kicker cd-tx-quiet text-[10px] px-1.5 py-0.5",
       style: {

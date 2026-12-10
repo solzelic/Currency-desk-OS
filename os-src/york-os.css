@@ -4396,3 +4396,10 @@ html[data-cdtheme="dark"] .cd-fly { background: rgba(38,37,33,0.97); border-colo
 .desk-pop .cd-v28-till .tw.short { color: var(--cd-flag); }
 .desk-pop .cd-v28-gg input.gg-amt[data-len="mid"] { font-size: 44px; }
 .desk-pop .cd-v28-gg input.gg-amt[data-len="long"] { font-size: 34px; }
+.desk-pop .cd-v28-record { padding: 14px 18px; border-radius: 12px; background: var(--cd-panel); border: 1px solid var(--cd-line); }
+.desk-pop .cd-v28-record .rk { margin-bottom: 8px; font-family: var(--f-mono, 'Space Mono', monospace); font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--cd-mute); }
+.desk-pop .cd-v28-record .rr { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 13px; color: var(--cd-mute); }
+.desk-pop .cd-v28-record .rr b { color: var(--cd-ink); font-weight: 600; }
+.desk-pop .cd-v28-record .rr b.amber { color: var(--cd-amber); }
+.desk-pop .cd-v28-record .rr b.red { color: var(--cd-flag); }
+.desk-pop .cd-v28-record .rn { margin-top: 6px; font-size: 12.5px; color: var(--cd-mute); }

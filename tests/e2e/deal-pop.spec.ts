@@ -273,6 +273,9 @@ test("over the desk the form is v2.8: the kind is one chip (T), the dot flips th
   await expect(pop.locator("[data-v28-strip]")).toContainText("Draft");
   await expect(pop.locator("[data-v28-needs]")).toBeVisible();
   await expect(pop.locator("[data-v28-needs]")).toHaveAttribute("data-stage", "under");
+  await expect(pop.locator("[data-v28-record]")).toContainText("Not chosen yet");
+  await expect(pop.locator("[data-v28-record]")).toContainText("None due");
+  await expect(pop.getByText("Before you pay out", { exact: true })).toBeVisible();
 
   /* F flips the deal when no field has the cursor. */
   const give = pop.locator(".cd-v28-gg .gg-side").first().locator(".cd-v28-ccy");

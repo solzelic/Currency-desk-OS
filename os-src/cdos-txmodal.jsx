@@ -1380,6 +1380,16 @@
                 </div>
               )}
 
+              {/* v2.8: on the record, beside the deal. Who it is for and
+                  what report this amount makes, from the rules in force. */}
+              {deskPop && isExchange && (
+                <div className="cd-v28-record" data-v28-record>
+                  <div className="rk">On the record</div>
+                  <div className="rr"><span>Customer</span><b className={customer ? '' : 'amber'}>{customer ? customer : 'Not chosen yet'}</b></div>
+                  <div className="rr"><span>Report</span><b className={single ? 'red' : ''}>{paused ? 'Rules not set' : single ? ((regime.largeCode || 'Report') + ' due') : 'None due'}</b></div>
+                  <div className="rn">{paused ? 'The desk cannot say what this amount needs until the rules are set.' : single ? 'This amount is reportable. The desk files it from the posted deal.' : idRequired ? 'ID is needed at this amount.' : 'Nothing more is needed at this amount.'}</div>
+                </div>
+              )}
               {/* Texts hold redemption — pops in from the Text quote button, or when hand-pricing */}
               {isExchange && tq && (
                 <div className="flex items-center gap-2.5 px-3 py-2.5 tg-bub" style={{ background: '#F2E6DD', border: '1px solid #E0CCBE', borderRadius: 12 }}>
@@ -1622,7 +1632,7 @@
                 {/* the checklist */}
                 <div className="px-3.5 py-3" style={{ background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12 }}>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="cd-tx-kicker cd-tx-quiet text-[10px] uppercase tracking-wider font-semibold" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Before you post</span>
+                    <span className="cd-tx-kicker cd-tx-quiet text-[10px] uppercase tracking-wider font-semibold" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>{deskPop ? 'Before you pay out' : 'Before you post'}</span>
                     <span data-testid="before-you-post" className="cd-tx-kicker cd-tx-quiet text-[10px] px-1.5 py-0.5" style={{ borderRadius: 999, background: handPosted ? CD.lineSoft : allGreen ? CD.greenSoft : CD.lineSoft, color: handPosted ? CD.mute : allGreen ? CD.green : CD.mute, fontFamily: 'Space Mono, monospace', whiteSpace: 'normal', textAlign: 'right' }}>{handPosted ? 'ID typed by hand, not checked' : allGreen ? (phoneSheet ? 'Ready' : 'READY') : (phoneSheet ? `${remaining} left` : `${remaining} LEFT`)}</span>
                   </div>
                   {reqs.map(r => <Check key={r.key} ok={r.ok} hand={r.hand} warn={r.warn && !r.ok} label={r.label} sub={!r.ok ? r.sub : null} testId={r.key === 'id' ? 'post-id-row' : ''} mark={phoneSheet && missKey === r.key} onActivate={phoneSheet && r.key === 'server-facts' && !r.ok ? focusFacts : undefined} action={phoneSheet && r.key === 'id' && !r.ok && customer ? <button type="button" onClick={() => setRecordId(true)} className="cd-tx-id-need-go mt-1">Record the ID</button> : null} />)}
