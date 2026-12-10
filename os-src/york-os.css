@@ -4232,3 +4232,12 @@ button.tk-badge:focus-visible, button.tk-badge.open { box-shadow: 0 0 0 2px rgba
 .fb-it.open { color: #17583A; }
 .fb-sep { height: 1px; margin: 6px 4px; background: rgba(23,20,15,0.1); }
 .fbar .fb.on { background: rgba(23,20,15,0.08); }
+
+/* Dark theme: the drawer and assistant icons carry their own dark ink.
+   On the tools bar they take the button's colour instead, so they can
+   be seen. */
+html[data-cdtheme="dark"] .fbar .fb svg [stroke="#17140F"] { stroke: currentColor; }
+/* The desk menu's rows that drop open: the arrow points down when shut
+   and up when open. */
+.dm-dd .dm-chv svg { transform: rotate(90deg); }
+.dm-dd.open .dm-chv svg { transform: rotate(-90deg); }
