@@ -1,0 +1,74 @@
+/* The tools bar at the bottom of the desk: a deal starts there, the
+   money tools sit beside it, and it folds to a dot. */
+import { test, expect, signInAtDesk, landOnDesktop } from "./fixtures";
+import type { Page } from "@playwright/test";
+
+async function dismissTour(page: Page): Promise<void> {
+  const skip = page.locator(".cdos-tour-skip");
+  if (await skip.isVisible({ timeout: 2_000 }).catch(() => false)) await skip.click();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "j.masri");
+  await dismissTour(page);
+});
+
+test("the bar opens the same things the top bar does", async ({ page }) => {
+  const bar = page.locator('[data-desk-tools="open"]');
+  await expect(bar).toBeVisible();
+
+  await bar.getByRole("button", { name: "Calculator" }).click();
+  await expect(page.locator("#desktop .win", { hasText: /calculator/i }).first()).toBeVisible();
+
+  /* New deal is the coded New transaction: the Ledger with its form open. */
+  await bar.getByRole("button", { name: "New deal" }).click();
+  await expect(page.locator(".cd-tx-customer").first()).toBeVisible();
+});
+
+test("the bar sits over an open window, inside the desk", async ({ page }) => {
+  const bar = page.locator('[data-desk-tools="open"]');
+  const box = await bar.boundingBox();
+  const desk = await page.locator("#desktop").boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(desk!.x);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(desk!.x + desk!.width);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(desk!.y + desk!.height);
+  /* Nothing on the desk covers it. */
+  const calc = bar.getByRole("button", { name: "Calculator" });
+  const c = await calc.boundingBox();
+  const top = await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x!, y!);
+    return !!(el && el.closest("[data-desk-tools]"));
+  }, [c!.x + c!.width / 2, c!.y + c!.height / 2]);
+  expect(top).toBe(true);
+});
+
+test("it folds to a dot, stays folded over a reload, and opens again", async ({ page }) => {
+  await page.locator('[data-desk-tools="open"]').getByRole("button", { name: "Fold the tools bar" }).click();
+  const dot = page.locator('[data-desk-tools="folded"]');
+  await expect(dot).toBeVisible();
+  await expect(page.getByRole("button", { name: "New deal" })).toHaveCount(0);
+
+  await page.reload();
+  await landOnDesktop(page);
+  await expect(dot).toBeVisible();
+
+  await dot.getByRole("button", { name: "Open the tools bar" }).click();
+  await expect(page.locator('[data-desk-tools="open"]').getByRole("button", { name: "New deal" })).toBeVisible();
+});
+
+test("left alone it folds itself, and that fold is not kept over a reload", async ({ page }) => {
+  await expect(page.locator('[data-desk-tools="open"]')).toBeVisible();
+  await page.mouse.move(40, 300);
+  await expect(page.locator('[data-desk-tools="folded"]')).toBeVisible({ timeout: 16_000 });
+  await page.reload();
+  await landOnDesktop(page);
+  await expect(page.locator('[data-desk-tools="open"]')).toBeVisible();
+});
+
+test("the phone keeps its own bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await expect(page.locator("[data-desk-tools]")).toBeHidden();
+  await expect(page.locator("#phonebar")).toBeVisible();
+});

@@ -3710,3 +3710,51 @@ body:has(#cdos-staging-banner) #lock { overflow: auto; }
 @media (prefers-reduced-motion: reduce) {
   #cdos-staging-banner, #cdos-staging-banner[data-hidden], #os, #lock { transition: none; }
 }
+
+/* ---- Desk tools: the floating bar that folds to a dot. Built to the
+   main screen in the design file. It sits over the windows and under
+   the lock screen and the pop-ups. The phone has its own bar. ---- */
+.fbar {
+  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 8000;
+  display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 13px;
+  background: rgba(255,255,255,0.55); backdrop-filter: saturate(160%) blur(16px); -webkit-backdrop-filter: saturate(160%) blur(16px);
+  border: 1px solid rgba(23,20,15,0.13);
+  box-shadow: 0 18px 40px -22px rgba(23,20,15,0.45), 0 1px 0 rgba(255,255,255,0.7) inset;
+  user-select: none; font-family: var(--f-display, "Archivo", system-ui, sans-serif);
+  animation: fbUnfold .34s cubic-bezier(.2,.9,.3,1.15) both;
+}
+@keyframes fbUnfold { from { opacity: 0; transform: translateX(-50%) scale(.92); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes dotBreathe { 0%, 100% { box-shadow: 0 0 0 3px rgba(46,163,107,0.28); } 50% { box-shadow: 0 0 0 6px rgba(46,163,107,0.12); } }
+.fbar.folded { padding: 0; border-radius: 999px; gap: 0; background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+.fbar .money { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(31,138,76,0.1); border: 1px solid rgba(31,138,76,0.22); }
+.fbar .fb {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 34px; padding: 0;
+  border: 0; background: transparent; border-radius: 9px; color: #4a453d; cursor: pointer; transition: background .15s, color .15s, transform .15s;
+}
+.fbar .fb:hover { background: rgba(10,10,10,0.08); color: #17140F; }
+.fbar .fb:active { transform: scale(.94); }
+.fbar .fb:focus-visible, .fbar .fold:focus-visible, .fbar .peek:focus-visible { outline: 2px solid #1F8A4C; outline-offset: 2px; }
+.fbar .money .fb { color: #17583A; }
+.fbar .money .fb:hover { background: rgba(31,138,76,0.14); color: #17583A; }
+.fbar .money .fb.deal { background: #1F8A4C; color: #fff; }
+.fbar .money .fb.deal:hover { background: #17583A; }
+.fbar .money .fb.deal.off { background: rgba(23,20,15,0.25); }
+.fbar .fsep { width: 1px; height: 20px; background: rgba(23,20,15,0.13); margin: 0 2px; flex: none; }
+.fbar .fsep.big { height: 26px; margin: 0 5px; }
+.fbar .fold { width: 24px; height: 24px; padding: 0; border-radius: 7px; border: 0; background: transparent; color: rgba(23,20,15,0.45); display: grid; place-items: center; cursor: pointer; transition: background .15s; }
+.fbar .fold:hover { background: rgba(10,10,10,0.08); color: #17140F; }
+.fbar .fold svg { width: 12px; height: 12px; }
+.fbar .peek { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; background: #17140F; border-radius: 50%; cursor: pointer; box-shadow: 0 6px 16px -8px rgba(23,20,15,0.6); transition: transform .15s; }
+.fbar .peek:hover { transform: scale(1.06); }
+.fbar .peek .dotc { width: 9px; height: 9px; border-radius: 50%; background: #2EA36B; box-shadow: 0 0 0 3px rgba(46,163,107,0.28); animation: dotBreathe 2.6s ease-in-out infinite; }
+html[data-cdtheme="dark"] .fbar:not(.folded) { background: rgba(38,37,33,0.62); border-color: rgba(255,255,255,0.12); box-shadow: 0 18px 40px -22px rgba(0,0,0,0.8), 0 1px 0 rgba(255,255,255,0.06) inset; }
+html[data-cdtheme="dark"] .fbar .fb { color: #cfcabf; }
+html[data-cdtheme="dark"] .fbar .fb:hover { background: rgba(255,255,255,0.1); color: #fff; }
+html[data-cdtheme="dark"] .fbar .money .fb { color: #7fd3a6; }
+html[data-cdtheme="dark"] .fbar .money .fb.deal { color: #fff; }
+html[data-cdtheme="dark"] .fbar .fsep { background: rgba(255,255,255,0.16); }
+html[data-cdtheme="dark"] .fbar .fold { color: rgba(255,255,255,0.5); }
+html[data-cdtheme="dark"] .fbar .fold:hover { background: rgba(255,255,255,0.1); color: #fff; }
+html[data-cdtheme="dark"] .fbar .peek { background: #eceae3; }
+@media (max-width: 430px) { .fbar { display: none; } }
+@media (prefers-reduced-motion: reduce) { .fbar, .fbar .peek .dotc { animation: none; } }

@@ -79065,6 +79065,111 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), " Back to sign-in")));
   }
 
+  /* ====================== DESK TOOLS (the floating bar) ======================
+     Built to the main screen in the design file: a bar at the bottom of the
+     desk that folds to a dot. A deal starts here, with the money tools
+     beside it. It is open by default. The fold is kept for this tab only,
+     in sessionStorage: localStorage keys named cdos_ are saved to the
+     shop's state and handed to every other computer, and one teller
+     folding the bar is not the shop's business.
+     Not here yet: deals on hold (CD-317), search, and moving the bar. */
+  function DeskTools({
+    dayClosed,
+    can,
+    onNewDeal,
+    onContact,
+    onOpen
+  }) {
+    const [folded, setFolded] = useState(() => {
+      try {
+        return sessionStorage.getItem('cdos_tools_folded') === '1';
+      } catch (e) {
+        return false;
+      }
+    });
+    const fold = on => {
+      setFolded(on);
+      try {
+        if (on) sessionStorage.setItem('cdos_tools_folded', '1');else sessionStorage.removeItem('cdos_tools_folded');
+      } catch (e) {}
+    };
+    /* Left alone for twelve seconds, the open bar folds itself so it never
+       sits on a window for long. The pointer over it starts the count again.
+       Only a fold the person asked for is kept over a reload. */
+    const barRef = useRef(null);
+    useEffect(() => {
+      if (folded) return undefined;
+      let t = setTimeout(() => setFolded(true), 12000);
+      const again = () => {
+        clearTimeout(t);
+        t = setTimeout(() => setFolded(true), 12000);
+      };
+      const el = barRef.current;
+      if (el) {
+        el.addEventListener('pointermove', again);
+        el.addEventListener('pointerdown', again);
+        el.addEventListener('focusin', again);
+      }
+      return () => {
+        clearTimeout(t);
+        if (el) {
+          el.removeEventListener('pointermove', again);
+          el.removeEventListener('pointerdown', again);
+          el.removeEventListener('focusin', again);
+        }
+      };
+    }, [folded]);
+    const tool = (label, icon, onClick, cls) => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'fb' + (cls ? ' ' + cls : ''),
+      title: label,
+      "aria-label": label,
+      onClick: onClick
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: icon,
+      s: 18
+    }));
+    if (folded) return /*#__PURE__*/React.createElement("div", {
+      className: "fbar folded",
+      "data-desk-tools": "folded"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "peek",
+      title: "Tools",
+      "aria-label": "Open the tools bar",
+      onClick: () => fold(false)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dotc"
+    })));
+    return /*#__PURE__*/React.createElement("div", {
+      ref: barRef,
+      className: "fbar",
+      "data-desk-tools": "open",
+      role: "toolbar",
+      "aria-label": "Desk tools"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "money"
+    }, tool(dayClosed ? 'Day is closed. Reopen to post' : 'New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : '')), tool('Add a verified contact', 'id', onContact)), /*#__PURE__*/React.createElement("span", {
+      className: "fsep big"
+    }), can('till') && tool('Cash drawer', 'tilldrawer', () => onOpen('till')), tool('Calculator', 'calcmono', () => onOpen('calc')), can('assistant') && /*#__PURE__*/React.createElement("span", {
+      className: "fsep"
+    }), can('assistant') && tool('Ask the desk', 'aispark', () => onOpen('assistant')), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "fold",
+      title: "Fold",
+      "aria-label": "Fold the tools bar",
+      onClick: () => fold(true)
+    }, /*#__PURE__*/React.createElement("svg", {
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2.6",
+      strokeLinecap: "round"
+    }, /*#__PURE__*/React.createElement("path", {
+      d: "M6 6l12 12M18 6L6 18"
+    }))));
+  }
+
   /* ====================== STATION SWITCHER (header) ======================
      You sign in to ONE store, so the header shows that branch and lets you
      hop between the TILLS at THIS location only. Changing store means signing
@@ -83609,7 +83714,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onRestore: restoreWin,
       onSnap: snapWin,
       onAdd: duplicateWin
-    }, renderApp(w.id))), phoneMore && /*#__PURE__*/React.createElement("div", {
+    }, renderApp(w.id))), stage !== 'signup-welcome' && /*#__PURE__*/React.createElement(DeskTools, {
+      dayClosed: !!day.closed,
+      can: id => orderedApps.includes(id) && planAllows(id),
+      onNewDeal: quickNewDeal,
+      onContact: () => setAddContactOpen(true),
+      onOpen: openApp
+    }), phoneMore && /*#__PURE__*/React.createElement("div", {
       id: "phone-more",
       role: "dialog",
       "aria-label": "More"
