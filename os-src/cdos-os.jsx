@@ -711,6 +711,55 @@
     </div></div>);
   }
 
+  /* ====================== DESK TOOLS (the floating bar) ======================
+     Built to the main screen in the design file: a bar at the bottom of the
+     desk that folds to a dot. A deal starts here, with the money tools
+     beside it. It is open by default. The fold is kept for this tab only,
+     in sessionStorage: localStorage keys named cdos_ are saved to the
+     shop's state and handed to every other computer, and one teller
+     folding the bar is not the shop's business.
+     Not here yet: deals on hold (CD-317), search, and moving the bar. */
+  function DeskTools({ dayClosed, can, onNewDeal, onContact, onOpen }) {
+    const [folded, setFolded] = useState(() => { try { return sessionStorage.getItem('cdos_tools_folded') === '1'; } catch (e) { return false; } });
+    const fold = (on) => { setFolded(on); try { if (on) sessionStorage.setItem('cdos_tools_folded', '1'); else sessionStorage.removeItem('cdos_tools_folded'); } catch (e) {} };
+    /* Left alone for twelve seconds, the open bar folds itself so it never
+       sits on a window for long. The pointer over it starts the count again.
+       Only a fold the person asked for is kept over a reload. */
+    const barRef = useRef(null);
+    useEffect(() => {
+      if (folded) return undefined;
+      let t = setTimeout(() => setFolded(true), 12000);
+      const again = () => { clearTimeout(t); t = setTimeout(() => setFolded(true), 12000); };
+      const el = barRef.current;
+      if (el) { el.addEventListener('pointermove', again); el.addEventListener('pointerdown', again); el.addEventListener('focusin', again); }
+      return () => { clearTimeout(t); if (el) { el.removeEventListener('pointermove', again); el.removeEventListener('pointerdown', again); el.removeEventListener('focusin', again); } };
+    }, [folded]);
+    const tool = (label, icon, onClick, cls) => (
+      <button type="button" className={'fb' + (cls ? ' ' + cls : '')} title={label} aria-label={label} onClick={onClick}><Ic n={icon} s={18} /></button>
+    );
+    if (folded) return (
+      <div className="fbar folded" data-desk-tools="folded">
+        <button type="button" className="peek" title="Tools" aria-label="Open the tools bar" onClick={() => fold(false)}><span className="dotc"></span></button>
+      </div>
+    );
+    return (
+      <div ref={barRef} className="fbar" data-desk-tools="open" role="toolbar" aria-label="Desk tools">
+        <div className="money">
+          {tool(dayClosed ? 'Day is closed. Reopen to post' : 'New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''))}
+          {tool('Add a verified contact', 'id', onContact)}
+        </div>
+        <span className="fsep big"></span>
+        {can('till') && tool('Cash drawer', 'tilldrawer', () => onOpen('till'))}
+        {tool('Calculator', 'calcmono', () => onOpen('calc'))}
+        {can('assistant') && <span className="fsep"></span>}
+        {can('assistant') && tool('Ask the desk', 'aispark', () => onOpen('assistant'))}
+        <button type="button" className="fold" title="Fold" aria-label="Fold the tools bar" onClick={() => fold(true)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    );
+  }
+
   /* ====================== STATION SWITCHER (header) ======================
      You sign in to ONE store, so the header shows that branch and lets you
      hop between the TILLS at THIS location only. Changing store means signing
@@ -2987,6 +3036,8 @@
             {renderApp(w.id)}
           </Win>
         ))}
+        {stage !== 'signup-welcome' && <DeskTools dayClosed={!!day.closed} can={(id) => orderedApps.includes(id) && planAllows(id)}
+          onNewDeal={quickNewDeal} onContact={() => setAddContactOpen(true)} onOpen={openApp} />}
         {phoneMore && (
           <div id="phone-more" role="dialog" aria-label="More">
             {phoneMoreApps.length === 0 && <p className="phone-more-empty">No other apps for this role.</p>}
