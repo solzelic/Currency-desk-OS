@@ -3763,3 +3763,9 @@ html[data-cdtheme="dark"] .fbar .fold:hover { background: rgba(255,255,255,0.1);
 html[data-cdtheme="dark"] .fbar .peek { background: #eceae3; }
 @media (max-width: 430px) { .fbar { display: none; } }
 @media (prefers-reduced-motion: reduce) { .fbar, .fbar .peek .dotc { animation: none; } }
+
+/* The top of a desktop is for what needs attention: alerts, the clock and
+   who is signed in. A deal and the calculator start from the tools bar;
+   Settings and the rates lock are in the session menu and their own apps.
+   The phone has no tools bar, so it keeps these four where they were. */
+@media (min-width: 431px) { .mb-ops .mb-op-tool { display: none; } }

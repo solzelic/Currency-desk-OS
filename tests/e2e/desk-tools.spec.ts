@@ -14,16 +14,18 @@ test.beforeEach(async ({ page }) => {
   await dismissTour(page);
 });
 
-test("the bar opens the same things the top bar does", async ({ page }) => {
+test("the bar opens the calculator and starts a deal", async ({ page }) => {
   const bar = page.locator('[data-desk-tools="open"]');
   await expect(bar).toBeVisible();
 
   await bar.getByRole("button", { name: "Calculator" }).click();
   await expect(page.locator("#desktop .win", { hasText: /calculator/i }).first()).toBeVisible();
 
-  /* New deal is the coded New transaction: the Ledger with its form open. */
+  /* New deal is the coded New transaction: the Ledger with its form open.
+     With the day closed it does what that button always did and opens
+     the Cash Drawer, so either is the right answer here. */
   await bar.getByRole("button", { name: "New deal" }).click();
-  await expect(page.locator(".cd-tx-customer").first()).toBeVisible();
+  await expect(page.locator(".cd-tx-customer").or(page.locator("#desktop .win", { hasText: /cash drawer/i })).first()).toBeVisible();
 });
 
 test("the bar sits over an open window, inside the desk", async ({ page }) => {

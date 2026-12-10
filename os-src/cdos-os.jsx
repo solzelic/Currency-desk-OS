@@ -734,8 +734,10 @@
       if (el) { el.addEventListener('pointermove', again); el.addEventListener('pointerdown', again); el.addEventListener('focusin', again); }
       return () => { clearTimeout(t); if (el) { el.removeEventListener('pointermove', again); el.removeEventListener('pointerdown', again); el.removeEventListener('focusin', again); } };
     }, [folded]);
-    const tool = (label, icon, onClick, cls) => (
-      <button type="button" className={'fb' + (cls ? ' ' + cls : '')} title={label} aria-label={label} onClick={onClick}><Ic n={icon} s={18} /></button>
+    /* The name a screen reader and a test use stays the same; only the
+       hover text changes when the day is closed. */
+    const tool = (label, icon, onClick, cls, hover) => (
+      <button type="button" className={'fb' + (cls ? ' ' + cls : '')} title={hover || label} aria-label={label} onClick={onClick}><Ic n={icon} s={18} /></button>
     );
     if (folded) return (
       <div className="fbar folded" data-desk-tools="folded">
@@ -745,7 +747,7 @@
     return (
       <div ref={barRef} className="fbar" data-desk-tools="open" role="toolbar" aria-label="Desk tools">
         <div className="money">
-          {tool(dayClosed ? 'Day is closed. Reopen to post' : 'New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''))}
+          {tool('New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''), dayClosed ? 'Day is closed. Reopen to post' : '')}
           {tool('Add a verified contact', 'id', onContact)}
         </div>
         <span className="fsep big"></span>
@@ -2927,10 +2929,10 @@
                 </div>
               )}
             </div>
-            <button className={'mb-op' + (day.closed ? ' mb-op-off' : '')} title={day.closed ? 'Day is closed — reopen to post' : 'New transaction'} onClick={quickNewDeal}><Ic n="plus" s={17} /></button>
-            <button className="mb-op" title="Calculator" onClick={() => openApp('calc')}><Ic n="calcmono" s={17} /></button>
-            <button className={'mb-op' + (locked ? ' on' : '')} title={locked ? 'Unlock rates for this branch' : 'Lock rates for this branch'} onClick={toggleLock}><Ic n="lock" s={17} /></button>
-            <button className="mb-op" title="Settings" onClick={() => openApp('settings')}><Ic n="gear" s={17} /></button>
+            <button className={'mb-op mb-op-tool' + (day.closed ? ' mb-op-off' : '')} title={day.closed ? 'Day is closed — reopen to post' : 'New transaction'} onClick={quickNewDeal}><Ic n="plus" s={17} /></button>
+            <button className="mb-op mb-op-tool" title="Calculator" onClick={() => openApp('calc')}><Ic n="calcmono" s={17} /></button>
+            <button className={'mb-op mb-op-tool' + (locked ? ' on' : '')} title={locked ? 'Unlock rates for this branch' : 'Lock rates for this branch'} onClick={toggleLock}><Ic n="lock" s={17} /></button>
+            <button className="mb-op mb-op-tool" title="Settings" onClick={() => openApp('settings')}><Ic n="gear" s={17} /></button>
             <span className="mb-op-div"></span>
             {/* Same clock as the Audit Trail, in the desk's timezone.
                 The hidden sizer is the widest reading for this mode, so
