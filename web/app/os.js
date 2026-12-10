@@ -36836,7 +36836,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
   function CcyPicker({
     value,
     onChange,
-    disabled
+    disabled,
+    pill
   }) {
     const [open, setOpen] = useState(false);
     const [rect, setRect] = useState(null);
@@ -36868,7 +36869,28 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       if (!open && btnRef.current) setRect(btnRef.current.getBoundingClientRect());
       setOpen(o => !o);
     };
-    return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    return /*#__PURE__*/React.createElement(React.Fragment, null, pill ? /*#__PURE__*/React.createElement("button", {
+      ref: btnRef,
+      type: "button",
+      onClick: toggle,
+      className: "cd-v28-ccy"
+    }, (() => {
+      const F = window.CDOS.ratesUi && window.CDOS.ratesUi.Flag;
+      return F ? /*#__PURE__*/React.createElement("span", {
+        "aria-hidden": "true",
+        className: "cd-v28-flag"
+      }, /*#__PURE__*/React.createElement(F, {
+        code: value,
+        size: 22
+      })) : null;
+    })(), value, /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true",
+      className: "cd-v28-chev"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "chev",
+      s: 11,
+      c: CD.mute
+    }))) : /*#__PURE__*/React.createElement("button", {
       ref: btnRef,
       type: "button",
       onClick: toggle,
@@ -37992,6 +38014,22 @@ tr.void td{opacity:.5;text-decoration:line-through;}
        this form mounted, drawing nothing, until it is picked up. Nothing
        is posted and no cash moves. An empty deal just closes. The Ledger's
        own New transaction passes no onHold and closes as it always has. */
+    const [kindOpen, setKindOpen] = useState(false);
+    /* v2.8 "Till after this deal": what this till holds now, from the
+       ledger, read once when the pop-up opens over a server-backed desk. */
+    const [tillNow, setTillNow] = useState(null);
+    useEffect(() => {
+      if (!deskPop || !serverBacked || typeof fetch !== 'function') return;
+      let live = true;
+      fetch('/api/ledger/till-balances', {
+        credentials: 'same-origin'
+      }).then(r => r.ok ? r.json() : null).then(d => {
+        if (live && d) setTillNow(d);
+      }).catch(() => {});
+      return () => {
+        live = false;
+      };
+    }, [deskPop, serverBacked]);
     const holdNow = () => onHold({
       customer: String(customer || query || '').trim(),
       type,
@@ -38024,6 +38062,31 @@ tr.void td{opacity:.5;text-decoration:line-through;}
             return;
           }
         }
+        /* v2.8 over the desk: F flips the deal, T opens the kind. Never
+           while a field has the cursor. */
+        if (deskPop && !e.metaKey && !e.ctrlKey && !e.altKey && !present && !addFlow && !quickChk && !recordId && !discardAsk) {
+          const t2 = e.target;
+          const typing2 = t2 && (t2.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t2.tagName || ''));
+          if (!typing2 && (e.key === 'f' || e.key === 'F') && type === 'Currency Exchange') {
+            e.preventDefault();
+            setInCcy(outCcy);
+            setOutCcy(inCcy);
+            setLock(null);
+            setOverride(false);
+            setManualRate('');
+            return;
+          }
+          if (!typing2 && (e.key === 't' || e.key === 'T')) {
+            e.preventDefault();
+            setKindOpen(o => !o);
+            return;
+          }
+          if (e.key === 'Escape' && kindOpen) {
+            e.preventDefault();
+            setKindOpen(false);
+            return;
+          }
+        }
         if (e.key !== 'Escape' || present || addFlow || quickChk || recordId) return;
         if (discardAsk) {
           setDiscardAsk(false);
@@ -38041,7 +38104,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       };
       document.addEventListener('keydown', h);
       return () => document.removeEventListener('keydown', h);
-    }, [onClose, onHold, parked, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty, customer, query, type, inAmt, inCcy, outCcy]);
+    }, [onClose, onHold, parked, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty, customer, query, type, inAmt, inCcy, outCcy, kindOpen, deskPop]);
     /* The soft keyboard shrinks the visual viewport and leaves the layout
        viewport tall, so a footer pinned to the layout bottom sits under
        the keys. The sheet tracks the visual viewport, and the footer sits
@@ -39079,7 +39142,59 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         borderBottom: `1px solid ${CD.line}`,
         background: 'var(--cd-panel)'
       }
-    }, /*#__PURE__*/React.createElement("div", {
+    }, deskPop ? /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-headl",
+      "data-v28-head": true
+    }, /*#__PURE__*/React.createElement("h2", {
+      className: "cd-v28-title"
+    }, "New transaction"), /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-kindwrap"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-v28-kind": true,
+      "aria-haspopup": "menu",
+      "aria-expanded": kindOpen,
+      onClick: () => setKindOpen(o => !o),
+      className: "cd-v28-kind"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: meta.icon,
+      s: 15,
+      c: CD.ink
+    }), " ", meta.short, " ", /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true",
+      className: "cd-v28-chev"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "chev",
+      s: 11,
+      c: CD.mute
+    }))), kindOpen && /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-kinds",
+      role: "menu",
+      "data-v28-kinds": true
+    }, TYPE_LIST.map(t => {
+      const m2 = TYPE_META[t];
+      const on = type === t;
+      return /*#__PURE__*/React.createElement("button", {
+        key: t,
+        type: "button",
+        role: "menuitem",
+        className: on ? 'on' : '',
+        onClick: () => {
+          setType(t);
+          setKindOpen(false);
+        }
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: m2.icon,
+        s: 15,
+        c: on ? CD.green : CD.mute
+      }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, m2.short), /*#__PURE__*/React.createElement("i", null, m2.blurb)), on && /*#__PURE__*/React.createElement(Ic, {
+        n: "check",
+        s: 13,
+        c: CD.green
+      }));
+    }))), /*#__PURE__*/React.createElement("span", {
+      className: "cd-tx-quiet cd-v28-who"
+    }, me.name, " \xB7 ", phoneDay(TODAY))) : /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5"
     }, /*#__PURE__*/React.createElement("span", {
       className: "grid place-items-center",
@@ -39105,7 +39220,10 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }
     }, meta.short, " \xB7 ", me.name, " \xB7 ", phoneDay(TODAY)))), /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-1.5"
-    }, deskPop && onHold && /*#__PURE__*/React.createElement("button", {
+    }, deskPop && /*#__PURE__*/React.createElement("span", {
+      className: "cd-v28-keys",
+      "aria-hidden": "true"
+    }, "H holds \xB7 T changes the kind", isExchange ? ' · F flips' : ''), deskPop && onHold && /*#__PURE__*/React.createElement("button", {
       type: "button",
       "data-deal-hold": true,
       onClick: () => dealDirty && holdNow(),
@@ -39143,7 +39261,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       c: CD.mute
     })))), /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-scroll"
-    }, /*#__PURE__*/React.createElement("div", {
+    }, !deskPop && /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-types-bar flex-none px-5 pt-3.5 pb-3",
       style: {
         borderBottom: `1px solid ${CD.line}`,
@@ -39197,8 +39315,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }
     }, /*#__PURE__*/React.createElement("div", {
       "data-req-field": "cust",
-      className: missField === 'cust' ? 'cd-tx-missing' : undefined
-    }, /*#__PURE__*/React.createElement(CustomerPicker, {
+      className: (missField === 'cust' ? 'cd-tx-missing' : '') + (deskPop ? ' cd-v28-cust' : '') || undefined
+    }, deskPop && /*#__PURE__*/React.createElement("span", {
+      className: "v28-step",
+      "aria-hidden": "true"
+    }, "1"), /*#__PURE__*/React.createElement(CustomerPicker, {
       label: custLabel,
       hint: idRequired ? 'ID required' : 'optional',
       value: customer,
@@ -39318,13 +39439,88 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     }), /*#__PURE__*/React.createElement("span", {
       className: "cd-tx-id-need-label"
     }, rec && rec.idStanding && rec.idStanding.onFile ? `${rec && rec.idType || 'ID'} on file${rec && rec.idExpiry ? ` · exp ${phoneSheet ? phoneDay(rec.idExpiry) : rec.idExpiry}` : ''}` : `${rec && rec.idType || 'ID'} typed by hand${rec && rec.idExpiry ? ` · exp ${phoneSheet ? phoneDay(rec.idExpiry) : rec.idExpiry}` : ''}`)), isExchange && /*#__PURE__*/React.createElement("div", {
-      className: "p-3.5",
+      className: 'p-3.5' + (deskPop ? ' cd-v28-card' : ''),
       style: {
         background: 'var(--cd-panel)',
         border: `1px solid ${CD.line}`,
         borderRadius: 12
       }
-    }, /*#__PURE__*/React.createElement(Lbl, null, "Customer pays in"), /*#__PURE__*/React.createElement("div", {
+    }, deskPop ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-gg",
+      "data-v28-exchange": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "gg-side"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "gg-k"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "v28-step"
+    }, "2"), "Customer gives"), /*#__PURE__*/React.createElement("span", {
+      className: "sr-only"
+    }, "Customer pays in"), /*#__PURE__*/React.createElement("div", {
+      "data-req-field": "amt",
+      className: 'cd-money gg-money' + (missField === 'amt' ? ' cd-tx-missing' : '')
+    }, /*#__PURE__*/React.createElement(CcyPicker, {
+      pill: true,
+      value: inCcy,
+      onChange: v => {
+        setInCcy(v);
+        resetPricing();
+      }
+    }), /*#__PURE__*/React.createElement("input", {
+      value: (() => {
+        const t = String(inAmt || '');
+        const m = /^(\d+)(\.\d*)?$/.exec(t);
+        return m ? m[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (m[2] || '') : t;
+      })(),
+      onChange: e => {
+        /* v2.8: commas go in as you type; what is kept is the
+           plain figure. One ticket stops at nine digits. */
+        const raw = e.target.value.replace(/,/g, '');
+        if (raw !== '' && !/^\d{0,9}(\.\d{0,8})?$/.test(raw)) return;
+        setInAmt(raw);
+      },
+      inputMode: "decimal",
+      autoFocus: true,
+      placeholder: "0.00",
+      "aria-label": "Customer pays in",
+      className: "gg-amt",
+      "data-len": String(inAmt || '').length > 9 ? 'long' : String(inAmt || '').length > 6 ? 'mid' : ''
+    }))), /*#__PURE__*/React.createElement("div", {
+      className: "gg-mid cd-tx-rate-line"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "cd-tx-rate-shown gg-rate"
+    }, exchangeRateLine || (quotePending ? 'Pending' : '')), /*#__PURE__*/React.createElement("div", {
+      className: "gg-track"
+    }, /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: swap,
+      title: "Flip the deal (F)",
+      "aria-label": "Swap",
+      className: "cd-tx-swap gg-dot"
+    }), /*#__PURE__*/React.createElement("span", null)), /*#__PURE__*/React.createElement("span", {
+      "data-side": dealSide || '',
+      className: "cd-tx-side gg-sidelbl"
+    }, (override ? 'Hand rate' : lockLive ? 'Held rate' : 'Shop rate') + ' · ' + (dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross')), /*#__PURE__*/React.createElement(SheetRateNote, {
+      on: liveFace.rounded,
+      hold: quotePending
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "gg-side right"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "gg-k"
+    }, "Customer gets"), /*#__PURE__*/React.createElement("div", {
+      className: "cd-money gg-money"
+    }, /*#__PURE__*/React.createElement(CcyPicker, {
+      pill: true,
+      value: outCcy,
+      onChange: v => {
+        setOutCcy(v);
+        resetPricing();
+      }
+    }), /*#__PURE__*/React.createElement("div", {
+      className: 'gg-amt cd-tx-receive' + (shownOut ? '' : ' none')
+    }, shownOut ? unitText(shownOut, outCcy) : quotePending ? 'Pending' : 'Not set')))), /*#__PURE__*/React.createElement("div", {
+      className: "gg-hint"
+    }, "Type what they give. The other side is quoted.")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Lbl, null, "Customer pays in"), /*#__PURE__*/React.createElement("div", {
       "data-req-field": "amt",
       className: missField === 'amt' ? 'cd-tx-missing' : undefined
     }, /*#__PURE__*/React.createElement(Money, {
@@ -39379,7 +39575,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       accent: CD.green,
       mark: "cd-tx-receive",
       big: true
-    }), /*#__PURE__*/React.createElement("div", {
+    })), /*#__PURE__*/React.createElement("div", {
       className: "grid grid-cols-2 gap-2 mt-3"
     }, /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-rate-field"
@@ -39490,7 +39686,22 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       n: "pencil",
       s: 11,
       c: override ? 'var(--cd-on-ink)' : CD.ink
-    }), " ", override ? 'Hand-priced' : 'Override'))), isExchange && tq && /*#__PURE__*/React.createElement("div", {
+    }), " ", override ? 'Hand-priced' : deskPop ? 'Change the rate' : 'Override'))), deskPop && isExchange && /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-record",
+      "data-v28-record": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "rk"
+    }, "On the record"), /*#__PURE__*/React.createElement("div", {
+      className: "rr"
+    }, /*#__PURE__*/React.createElement("span", null, "Customer"), /*#__PURE__*/React.createElement("b", {
+      className: customer ? '' : 'amber'
+    }, customer ? customer : 'Not chosen yet')), /*#__PURE__*/React.createElement("div", {
+      className: "rr"
+    }, /*#__PURE__*/React.createElement("span", null, "Report"), /*#__PURE__*/React.createElement("b", {
+      className: single ? 'red' : ''
+    }, paused ? 'Rules not set' : single ? (regime.largeCode || 'Report') + ' due' : 'None due')), /*#__PURE__*/React.createElement("div", {
+      className: "rn"
+    }, paused ? 'The desk cannot say what this amount needs until the rules are set.' : single ? 'This amount is reportable. The desk files it from the posted deal.' : idRequired ? 'ID is needed at this amount.' : 'Nothing more is needed at this amount.')), isExchange && tq && /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5 px-3 py-2.5 tg-bub",
       style: {
         background: '#F2E6DD',
@@ -40132,7 +40343,105 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }
     }, /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-rail-scroll flex-1 overflow-auto p-4 space-y-3"
-    }, /*#__PURE__*/React.createElement("div", {
+    }, deskPop && isExchange && (() => {
+      const fmtLine = v => v == null ? null : fmt(v, home).replace(/\.00$/, '');
+      const marks = [{
+        k: 'under',
+        at: idFloor,
+        label: idFloor != null ? 'Under ' + fmtLine(idFloor) : 'Any amount'
+      }];
+      if (idFloor != null) marks.push({
+        k: 'id',
+        at: idFloor,
+        label: 'From ' + fmtLine(idFloor)
+      });
+      if (TH != null) marks.push({
+        k: 'report',
+        at: TH,
+        label: 'From ' + fmtLine(TH)
+      });
+      const v = unpriced ? 0 : inCadEquiv || 0;
+      const stage = TH != null && single ? 'report' : idFloor != null && v >= idFloor ? 'id' : 'under';
+      const said = paused ? 'The rules are not set, so the desk cannot say yet.' : stage === 'report' ? 'ID, and a ' + (regime.largeCode || 'report') + ' is due.' : stage === 'id' ? 'A name and their ID.' : 'A name. No ID needed.';
+      const packName = packNow && (packNow.name || packNow.jurisdiction);
+      return /*#__PURE__*/React.createElement("div", {
+        className: "cd-v28-needs",
+        "data-v28-needs": true,
+        "data-stage": stage
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "nh"
+      }, /*#__PURE__*/React.createElement("span", null, "What this amount needs"), packName && /*#__PURE__*/React.createElement("b", null, packName, " rules")), /*#__PURE__*/React.createElement("div", {
+        className: "nbar",
+        style: {
+          gridTemplateColumns: 'repeat(' + marks.length + ', 1fr)'
+        }
+      }, marks.map(m => /*#__PURE__*/React.createElement("span", {
+        key: m.k,
+        className: m.k === stage ? 'on' : marks.findIndex(x => x.k === m.k) < marks.findIndex(x => x.k === stage) ? 'past' : ''
+      }))), /*#__PURE__*/React.createElement("div", {
+        className: "nlab",
+        style: {
+          gridTemplateColumns: 'repeat(' + marks.length + ', 1fr)'
+        }
+      }, marks.map(m => /*#__PURE__*/React.createElement("span", {
+        key: m.k,
+        className: m.k === stage ? 'on' : ''
+      }, m.label))), /*#__PURE__*/React.createElement("div", {
+        className: "nsay"
+      }, said));
+    })(), deskPop && isExchange && tillNow && (() => {
+      const minor = (v, p) => {
+        const t = String(v == null ? '' : v).replace(/,/g, '').trim();
+        if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+        const neg = t[0] === '-';
+        const [w, f = ''] = t.replace('-', '').split('.');
+        const frac = (f + '0'.repeat(p)).slice(0, p);
+        const n = BigInt(w + frac);
+        return neg ? -n : n;
+      };
+      const show = (n, p) => {
+        const neg = n < 0n;
+        let a = (neg ? -n : n).toString().padStart(p + 1, '0');
+        const w = p ? a.slice(0, -p) : a;
+        const f = p ? a.slice(-p) : '';
+        return (neg ? '−' : '') + w.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p ? '.' + f : '');
+      };
+      const placesOf = c => typeof currencyPlaces === 'function' ? currencyPlaces(c) : 2;
+      const rowsT = [inCcy, outCcy].filter((c, i, a) => a.indexOf(c) === i).map(c => {
+        const p = placesOf(c);
+        const now = tillNow.balances && tillNow.balances[c] != null ? minor(tillNow.balances[c], p) : null;
+        const inn = c === inCcy && amtN > 0 ? minor(inAmt, p) : 0n;
+        const out = c === outCcy && shownOut != null ? minor(shownOut, p) : null;
+        const delta = (inn || 0n) - (c === outCcy ? out || 0n : 0n);
+        const known = c !== outCcy || shownOut != null || !(amtN > 0);
+        return {
+          c,
+          p,
+          now,
+          delta,
+          known
+        };
+      });
+      return /*#__PURE__*/React.createElement("div", {
+        className: "cd-v28-till",
+        "data-v28-till": true
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "th"
+      }, /*#__PURE__*/React.createElement("span", null, tillNow.tillId ? 'Till after this deal' : 'Till after this deal'), /*#__PURE__*/React.createElement("span", null, "This deal"), /*#__PURE__*/React.createElement("span", null, "Then holds")), tillNow.amountsWithheld ? /*#__PURE__*/React.createElement("div", {
+        className: "tw"
+      }, "Another person holds this till, so its amounts are not shown here.") : rowsT.map(r => /*#__PURE__*/React.createElement("div", {
+        key: r.c,
+        className: "tr"
+      }, /*#__PURE__*/React.createElement("b", null, r.c), /*#__PURE__*/React.createElement("span", {
+        className: r.delta < 0n ? 'neg' : ''
+      }, r.known ? r.delta === 0n ? show(0n, r.p) : (r.delta > 0n ? '+' : '') + show(r.delta, r.p) : 'Pending'), /*#__PURE__*/React.createElement("span", {
+        className: r.now != null && r.known && r.now + r.delta < 0n ? 'short' : ''
+      }, r.now == null ? 'Not on record' : r.known ? show(r.now + r.delta, r.p) : show(r.now, r.p)))), !tillNow.amountsWithheld && feeN > 0 && /*#__PURE__*/React.createElement("div", {
+        className: "tw"
+      }, "The fee is not in these figures."), !tillNow.amountsWithheld && rowsT.some(r => r.now != null && r.known && r.now + r.delta < 0n) && /*#__PURE__*/React.createElement("div", {
+        className: "tw short"
+      }, "The drawer cannot pay this deal from what it holds."));
+    })(), /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-ticket",
       style: {
         background: CD.ink,
@@ -40286,7 +40595,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         color: CD.faint,
         fontFamily: 'Space Mono, monospace'
       }
-    }, "Before you post"), /*#__PURE__*/React.createElement("span", {
+    }, deskPop ? 'Before you pay out' : 'Before you post'), /*#__PURE__*/React.createElement("span", {
       "data-testid": "before-you-post",
       className: "cd-tx-kicker cd-tx-quiet text-[10px] px-1.5 py-0.5",
       style: {
@@ -40439,7 +40748,14 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       style: {
         color: CD.mute
       }
-    }, "Cancel"))))), discardAsk && /*#__PURE__*/React.createElement("div", {
+    }, "Cancel"))))), deskPop && /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-strip",
+      "data-v28-strip": true
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "d"
+    }), /*#__PURE__*/React.createElement("b", null, serverQuote ? 'Frozen quote' : 'Draft'), isExchange && dealSide && /*#__PURE__*/React.createElement("span", null, dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross ' + inCcy + ' to ' + outCcy), !isExchange && /*#__PURE__*/React.createElement("span", null, meta.short), /*#__PURE__*/React.createElement("span", null, me.name), /*#__PURE__*/React.createElement("span", null, phoneDay(TODAY), " \xB7 ", window.CDOS.deskTime ? window.CDOS.deskTime(new Date(nowMs), settings && settings.timeFormat, settings && settings.timezone || 'America/Toronto') : ''), packNow && (packNow.name || packNow.jurisdiction) && /*#__PURE__*/React.createElement("span", {
+      className: "r"
+    }, packNow.name || packNow.jurisdiction, " rules")), discardAsk && /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-discard",
       onMouseDown: e => {
         e.stopPropagation();
