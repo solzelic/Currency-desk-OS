@@ -56,7 +56,12 @@ test("a teller does not become the owner when that flag is off", async ({ page }
 
   const button = await account(page);
   await expect(button).toContainText("M. Costa");
+  /* The list of people opens after the teller's own PIN. */
+  const mine = await page.request.post("/api/staff/pin/verify", { data: { pin: "3141" } });
+  if (!mine.ok()) expect((await page.request.post("/api/staff/pin", { data: { pin: "3141" } })).ok()).toBe(true);
   await button.click();
+  await page.locator(".acct-menu:visible").getByRole("button", { name: "Switch person" }).click();
+  for (const digit of "3141") await page.getByRole("button", { name: digit, exact: true }).click();
   const menu = page.locator(".acct-menu:visible");
   await menu.getByRole("button", { name: /J\. Masri/ }).click();
   await expect(page.getByText("Switch account", { exact: true })).toBeVisible();

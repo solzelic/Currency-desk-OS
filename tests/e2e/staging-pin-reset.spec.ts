@@ -58,7 +58,12 @@ async function enterAs(page: Page, role: string): Promise<void> {
 test("a staging door person switches to the manager with 0000", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await enterAs(page, "Teller");
+  /* The door person proves who they are first. On staging their own
+     PIN is 0000 too. Then the list of people shows. */
   await page.locator(".mb-acct:visible").first().click();
+  await page.locator(".acct-menu:visible").getByRole("button", { name: "Switch person" }).click();
+  await expect(page.getByText("Step 1 of 2 · your PIN", { exact: true })).toBeVisible();
+  for (const digit of "0000") await page.getByRole("button", { name: digit, exact: true }).click();
   const menu = page.locator(".acct-menu:visible");
   await expect(menu.getByText("Switch account", { exact: true })).toBeVisible();
   /* The owner on this runtime is Jakob. The desk directory still lists

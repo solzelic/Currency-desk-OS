@@ -1949,12 +1949,20 @@
       if (pickTill) { setStage('station'); return; }
       setCashVersion(v => v + 1);
     };
+    /* Switching and handing over start with the person at the desk
+       proving who they are: their own PIN, then the list of people, then
+       the next person's PIN. The list is not shown to someone who only
+       walked up to an open desk. The lock screen is the one way in that
+       skips this step, because the person who locked it is not there. */
+    const [peopleOk, setPeopleOk] = useState(false);
+    useEffect(() => { if (!acctMenu) setPeopleOk(false); }, [acctMenu, me.name]);
+    const proveMe = (then) => askPin({ title: 'Confirm it’s you', sub: 'Step 1 of 2 · your PIN', name: me.name, onOk: then });
     const switchTo = (s) => {
       setAcctMenu(false);
       if (s.name === me.name) return;
       askPin({
         title: 'Switch account',
-        sub: 'Enter ' + s.name + '’s PIN to continue',
+        sub: 'Step 2 of 2 · enter ' + s.name + '’s PIN',
         name: s.name,
         staffId: s.code,
         purpose: 'switch',
@@ -2883,8 +2891,9 @@
             <button className="mb-menu-row" onClick={() => { openSettingsTab('account'); setAcctMenu(false); }}><Ic n="id" s={16} /> <span className="mb-menu-lbl">View profile</span></button>
             {canSettings && <button className="mb-menu-row" onClick={() => { openApp('settings'); setAcctMenu(false); }}><Ic n="gear" s={16} /> <span className="mb-menu-lbl">Account settings</span></button>}
             <div className="mb-menu-div"></div>
-            <div className="mb-menu-cap">Switch account</div>
-            {(settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => (
+            {!peopleOk && <button className="mb-menu-row" onClick={() => { setAcctMenu(false); proveMe(() => { setPeopleOk(true); setAcctMenu(true); }); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch person</span></button>}
+            {peopleOk && <div className="mb-menu-cap">Switch account</div>}
+            {peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => (
               <button key={s.name} className={'mb-menu-row' + (s.name === me.name ? ' active' : '')} onClick={() => switchTo(s)}>
                 <span className="mb-menu-dot">{inits(s.name)}</span>
                 <span className="mb-menu-lbl">{s.name} <i>· {s.role}</i></span>
@@ -3029,7 +3038,7 @@
                   <button className="mb-menu-row" onClick={() => { toggleLock(); setOpMenu(false); }}><Ic n="lock" s={16} /> <span className="mb-menu-lbl">{locked ? 'Unlock rates' : 'Lock rates'}</span></button>
                   <div className="mb-menu-div"></div>
                   <button className="mb-menu-row" onClick={() => { setOpMenu(false); setDeskLocked(true); }}><Ic n="lock" s={16} /> <span className="mb-menu-lbl">Lock desk</span></button>
-                  <button className="mb-menu-row" onClick={() => { setOpMenu(false); setHandover(true); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch operator</span></button>
+                  <button className="mb-menu-row" onClick={() => { setOpMenu(false); proveMe(() => setHandover(true)); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch operator</span></button>
                   <div className="mb-menu-div"></div>
                   <button className="mb-menu-row danger" onClick={() => { setOpMenu(false); logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
                 </div>
