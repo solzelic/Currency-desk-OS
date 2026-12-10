@@ -180,6 +180,14 @@ test("CAD to USD: the card, the deal, and the till pay one amount", async ({ pag
     await fillDeal(page, "1000");
     await expect(page.locator(".cd-tx-receive")).toHaveText("722.10", { timeout: 20_000 });
     await expect(page.locator(".cd-tx-rate-line .cd-tx-rate-shown")).toHaveText("1 CAD = 0.722104 USD");
+    /* v2.8 over the desk: the till after this deal, from the ledger's
+       own balances, plus what comes in and minus what goes out. */
+    const till = page.locator("[data-v28-till]");
+    if (await page.locator('[data-deal-pop="open"]').count()) {
+      await expect(till).toBeVisible();
+      await expect(till.locator(".tr").filter({ hasText: "CAD" })).toContainText("+1,000.00");
+      await expect(till.locator(".tr").filter({ hasText: "USD" })).toContainText("−722.10");
+    }
     const ratePaint = await page.locator(".cd-tx-rate-line .cd-tx-rate-shown").evaluate((el) => ({ size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color }));
     expect(ratePaint).toEqual({ size: "14px", color: "rgb(17, 17, 17)" });
     await showFrozenCard(page);

@@ -563,6 +563,15 @@
        is posted and no cash moves. An empty deal just closes. The Ledger's
        own New transaction passes no onHold and closes as it always has. */
     const [kindOpen, setKindOpen] = useState(false);
+    /* v2.8 "Till after this deal": what this till holds now, from the
+       ledger, read once when the pop-up opens over a server-backed desk. */
+    const [tillNow, setTillNow] = useState(null);
+    useEffect(() => {
+      if (!deskPop || !serverBacked || typeof fetch !== 'function') return;
+      let live = true;
+      fetch('/api/ledger/till-balances', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(d => { if (live && d) setTillNow(d); }).catch(() => {});
+      return () => { live = false; };
+    }, [deskPop, serverBacked]);
     const holdNow = () => onHold({ customer: String(customer || query || '').trim(), type, amount: String(inAmt || '').trim(), from: inCcy, to: outCcy });
     const requestClose = () => {
       if (phoneSheet && dealDirty) { setDiscardAsk(true); return; }
@@ -1541,6 +1550,35 @@
                     <div className="nbar" style={{ gridTemplateColumns: 'repeat(' + marks.length + ', 1fr)' }}>{marks.map(m => <span key={m.k} className={m.k === stage ? 'on' : (marks.findIndex(x => x.k === m.k) < marks.findIndex(x => x.k === stage) ? 'past' : '')}></span>)}</div>
                     <div className="nlab" style={{ gridTemplateColumns: 'repeat(' + marks.length + ', 1fr)' }}>{marks.map(m => <span key={m.k} className={m.k === stage ? 'on' : ''}>{m.label}</span>)}</div>
                     <div className="nsay">{said}</div>
+                  </div>);
+                })()}
+                {/* v2.8: the till after this deal. Exact: amounts are added
+                    as whole minor units, never as floats. The fee is not in
+                    it; the line says so when there is one. */}
+                {deskPop && isExchange && tillNow && (() => {
+                  const minor = (v, p) => { const t = String(v == null ? '' : v).replace(/,/g, '').trim(); if (!/^-?\d+(\.\d+)?$/.test(t)) return null; const neg = t[0] === '-'; const [w, f = ''] = t.replace('-', '').split('.'); const frac = (f + '0'.repeat(p)).slice(0, p); const n = BigInt(w + frac); return neg ? -n : n; };
+                  const show = (n, p) => { const neg = n < 0n; let a = (neg ? -n : n).toString().padStart(p + 1, '0'); const w = p ? a.slice(0, -p) : a; const f = p ? a.slice(-p) : ''; return (neg ? '−' : '') + w.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p ? '.' + f : ''); };
+                  const placesOf = (c) => (typeof currencyPlaces === 'function' ? currencyPlaces(c) : 2);
+                  const rowsT = [inCcy, outCcy].filter((c, i, a) => a.indexOf(c) === i).map(c => {
+                    const p = placesOf(c);
+                    const now = tillNow.balances && tillNow.balances[c] != null ? minor(tillNow.balances[c], p) : null;
+                    const inn = c === inCcy && amtN > 0 ? minor(inAmt, p) : 0n;
+                    const out = c === outCcy && shownOut != null ? minor(shownOut, p) : null;
+                    const delta = (inn || 0n) - (c === outCcy ? (out || 0n) : 0n);
+                    const known = c !== outCcy || shownOut != null || !(amtN > 0);
+                    return { c, p, now, delta, known };
+                  });
+                  return (<div className="cd-v28-till" data-v28-till>
+                    <div className="th"><span>{tillNow.tillId ? 'Till after this deal' : 'Till after this deal'}</span><span>This deal</span><span>Then holds</span></div>
+                    {tillNow.amountsWithheld
+                      ? <div className="tw">Another person holds this till, so its amounts are not shown here.</div>
+                      : rowsT.map(r => (<div key={r.c} className="tr">
+                          <b>{r.c}</b>
+                          <span className={r.delta < 0n ? 'neg' : ''}>{r.known ? (r.delta === 0n ? show(0n, r.p) : (r.delta > 0n ? '+' : '') + show(r.delta, r.p)) : 'Pending'}</span>
+                          <span className={r.now != null && r.known && r.now + r.delta < 0n ? 'short' : ''}>{r.now == null ? 'Not on record' : r.known ? show(r.now + r.delta, r.p) : show(r.now, r.p)}</span>
+                        </div>))}
+                    {!tillNow.amountsWithheld && feeN > 0 && <div className="tw">The fee is not in these figures.</div>}
+                    {!tillNow.amountsWithheld && rowsT.some(r => r.now != null && r.known && r.now + r.delta < 0n) && <div className="tw short">The drawer cannot pay this deal from what it holds.</div>}
                   </div>);
                 })()}
                 {/* deal ticket */}
