@@ -7,7 +7,7 @@
    someone is let go.
    ============================================================ */
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, ne } from "drizzle-orm";
 import type { Db } from "../db/index.js";
 import { schema } from "../db/index.js";
 
@@ -246,4 +246,36 @@ export async function revokeAllSessions(db: Db, userId: string, keepToken?: stri
     .update(schema.sessions)
     .set({ revokedAt: new Date() })
     .where(and(...conds));
+}
+
+/* A LOCKED DESK IS LOCKED HERE (CD-319).
+
+   Lock desk used to be a screen in the browser: clear it with developer
+   tools and the server went on serving. Now the session itself carries the
+   lock. `deskLockOf` says whether a cookie's session is locked; the app's
+   request hook refuses its work while it is. Only the same person's right
+   PIN clears it (`setDeskLock(..., false)` from the PIN check), and a
+   switch to another person or a sign-out ends the session anyway. */
+export async function deskLockOf(db: Db, token: string | undefined): Promise<boolean> {
+  if (!token) return false;
+  const rows = await db
+    .select({ at: schema.sessions.deskLockedAt })
+    .from(schema.sessions)
+    .where(and(eq(schema.sessions.tokenHash, sha256(token)), isNull(schema.sessions.revokedAt)))
+    .limit(1);
+  return !!rows[0]?.at;
+}
+
+/* Returns whether the lock changed, so the caller audits a real change only. */
+export async function setDeskLock(db: Db, token: string, on: boolean): Promise<boolean> {
+  const changed = await db
+    .update(schema.sessions)
+    .set({ deskLockedAt: on ? new Date() : null })
+    .where(and(
+      eq(schema.sessions.tokenHash, sha256(token)),
+      isNull(schema.sessions.revokedAt),
+      on ? isNull(schema.sessions.deskLockedAt) : isNotNull(schema.sessions.deskLockedAt),
+    ))
+    .returning();
+  return changed.length > 0;
 }

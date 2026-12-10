@@ -82977,12 +82977,20 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         return '';
       }
     });
+    /* The lock is also the server's (CD-319): Lock desk marks the session,
+       and until this person's right PIN the server refuses its work. The
+       PIN check clears that mark, so unlocking needs no second call here.
+       Without a server (a preview) the screen still locks. */
     const setDeskLocked = on => {
       const who = on ? me.name : '';
       setDeskLock(who);
       try {
         if (who) sessionStorage.setItem('cdos_desk_locked', who);else sessionStorage.removeItem('cdos_desk_locked');
       } catch (e) {}
+      if (on && srvUserRef.current) fetch('/api/desk/lock', {
+        method: 'POST',
+        credentials: 'same-origin'
+      }).catch(() => {});
     };
     const deskLocked = !!deskLock && deskLock === me.name;
     const [handover, setHandover] = useState(false); // C · operator handover
@@ -83471,6 +83479,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         setStagingOn(false);
         setStage(cur => cur === 'lock' || cur === 'signup' || cur === 'verify' ? cur : 'lock');
       };
+      /* The server says this session is locked: a reload, or another tab
+         that locked it. Show the lock screen, not the desk. */
+      const adoptLock = name => {
+        if (!alive || !name) return;
+        setDeskLock(name);
+        try {
+          sessionStorage.setItem('cdos_desk_locked', name);
+        } catch (e) {}
+      };
       const check = () => {
         if (typeof fetch !== 'function') return;
         fetch('/api/auth/me', {
@@ -83491,6 +83508,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
              the read-only figures, with no inputs. */
           if (stageRef.current !== 'desktop') return;
           const u = d.user;
+          if (d.deskLocked === true) adoptLock(u.name || u.id);
           const role = SRV2OS[u.role] || 'Cashier';
           const name = u.name || u.id;
           const cur = meRef.current;
@@ -83568,6 +83586,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setStage('signup-welcome');
             return;
           }
+          if (d.deskLocked === true) adoptLock(rec.name);
           routeAfterAuth(rec);
         }).catch(() => {});
       };

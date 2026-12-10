@@ -104,3 +104,27 @@ test("the lock screen fits a phone and its buttons can be tapped", async ({ page
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
 });
+
+test("the lock is the server's: work is refused while locked, a fresh tab opens on the lock, and the PIN gives it back", async ({ page, context }) => {
+  await lockTheDesk(page);
+  await expect.poll(async () => (await page.request.get("/api/auth/me")).json().then((d) => d.deskLocked)).toBe(true);
+  const refused = await page.request.get("/api/held-deals");
+  expect(refused.status()).toBe(423);
+  expect((await refused.json()).error).toBe("desk_locked");
+
+  /* Taking the lock out of the tab is not a way in: a fresh tab has no
+     memory of it, and the server puts the lock screen back. */
+  const other = await context.newPage();
+  await other.setViewportSize({ width: 1280, height: 800 });
+  await other.goto("/app");
+  await landOnDesktop(other, { stayOnHome: true });
+  await expect(other.locator("[data-desk-lock]")).toBeVisible({ timeout: 20_000 });
+  await other.close();
+
+  const lock = page.locator("[data-desk-lock]");
+  await lock.getByRole("button", { name: "Unlock" }).click();
+  await typePin(page, PIN);
+  await expect(lock).toHaveCount(0);
+  expect((await page.request.get("/api/held-deals")).status()).toBe(200);
+  expect((await (await page.request.get("/api/auth/me")).json()).deskLocked).toBe(false);
+});

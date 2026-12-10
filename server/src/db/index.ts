@@ -554,6 +554,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS platform_mfa_at timestamptz;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS step_up_at timestamptz;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS desk_locked_at timestamptz;
 CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS staff_identities (
   id text PRIMARY KEY,

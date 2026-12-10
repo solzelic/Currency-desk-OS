@@ -456,6 +456,9 @@ export const sessions = pgTable(
     /* Set by a fresh step-up. Linking and unlinking read it. A new
        sign-in does not copy it onto the next session. */
     stepUpAt: timestamp("step_up_at", { withTimezone: true }),
+    /* Set by Lock desk, cleared by the same person's right PIN. While set,
+       the server refuses the session's work (CD-319). */
+    deskLockedAt: timestamp("desk_locked_at", { withTimezone: true }),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
