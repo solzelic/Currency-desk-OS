@@ -69,6 +69,31 @@ test("left alone it folds itself, and that fold is not kept over a reload", asyn
   await expect(page.locator('[data-desk-tools="open"]')).toBeVisible();
 });
 
+test("the grip moves the bar to an edge, and it stays there over a reload", async ({ page }) => {
+  const bar = page.locator('[data-desk-tools="open"]');
+  await expect(bar).toHaveAttribute("data-dock", "bottom");
+  const desk = (await page.locator("#desktop").boundingBox())!;
+  const dragTo = async (x: number, y: number) => {
+    const grip = (await page.locator('[data-desk-tools="open"] .grip').boundingBox())!;
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.mouse.up();
+  };
+  await dragTo(desk.x + 20, desk.y + desk.height / 2);
+  await expect(bar).toHaveAttribute("data-dock", "left");
+  const box = (await bar.boundingBox())!;
+  expect(box.height).toBeGreaterThan(box.width);
+  expect(box.x).toBeGreaterThanOrEqual(desk.x);
+
+  await page.reload();
+  await landOnDesktop(page);
+  await expect(page.locator('[data-desk-tools="open"]')).toHaveAttribute("data-dock", "left");
+
+  await dragTo(desk.x + desk.width / 2, desk.y + desk.height - 10);
+  await expect(page.locator('[data-desk-tools="open"]')).toHaveAttribute("data-dock", "bottom");
+});
+
 test("the phone keeps its own bar", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await expect(page.locator("[data-desk-tools]")).toBeHidden();
