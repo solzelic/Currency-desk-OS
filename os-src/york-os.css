@@ -4174,10 +4174,15 @@ button.tk-badge:focus-visible, button.tk-badge.open { box-shadow: 0 0 0 2px rgba
    New transaction; here the desk dims under it, the top bar stays live
    above it, and the tools bar steps aside while it is open. ---- */
 @media (min-width: 431px) {
+  #os.deal-open .fbar { display: none; }
+}
+/* The top bar stays live above the pop-up only where the screen is tall
+   enough to spare its 44 px. On a short screen the form keeps the whole
+   height, as it always had: a form that has to scroll is the worse trade. */
+@media (min-width: 431px) and (min-height: 800px) {
   .cd-tx-overlay.desk-pop { top: calc(var(--cdos-banner, 0px) + 44px); }
   .cd-tx-overlay.desk-pop > .cd-tx { max-height: calc(100vh - 76px - var(--cdos-banner, 0px)) !important; }
   #os.deal-open #menubar { position: relative; z-index: 9300; }
-  #os.deal-open .fbar { display: none; }
 }
 .fbar .fb.fbhold { width: auto; padding: 0 12px; background: #FFF8E6; border: 1px solid rgba(185,128,28,0.35); color: #6B4A12; font-family: var(--f-display); font-size: 12.5px; white-space: nowrap; }
 .fbar .fb.fbhold:hover, .fbar .fb.fbhold.on { background: #FFF4D6; }

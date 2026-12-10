@@ -35029,7 +35029,8 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     serverBacked,
     onTillChanged,
     subs,
-    beneficiaries
+    beneficiaries,
+    onNewDeal
   }) {
     const can = k => me.role === 'Owner' ? true : !!perms.Teller[k];
     /* The desk's own trading day and its own reporting line, both from the
@@ -35188,9 +35189,18 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     }, [focusSignal]);
 
     // day-closed guard: block opening the New-Transaction modal
+    /* On a desktop the desk owns New transaction: it opens the same form as
+       a pop-up over the desk and keeps a started deal on hold if it is
+       left. A phone, a Ledger mounted without the desk, and a desk without
+       the guided form (this file's own sheet is the fallback) open the
+       form here as before. */
     const openNew = () => {
       if (dayClosed) {
         onOpenDayClose && onOpenDayClose();
+        return;
+      }
+      if (onNewDeal && window.CDOS && window.CDOS.TxModal && window.innerWidth > 430) {
+        onNewDeal(client || '');
         return;
       }
       setModal(true);
@@ -84497,6 +84507,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setReceipt,
             client: (ledgerParams[id] || {}).client || null,
             setClient: () => {},
+            onNewDeal: quickNewDeal,
             openLedgerForClient,
             openLedgerForRefs,
             openClientProfile,
@@ -84535,6 +84546,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setReceipt,
             client: ledgerClient,
             setClient: setLedgerClient,
+            onNewDeal: quickNewDeal,
             newSignal: newDealSignal,
             searchSignal: ledgerSearch,
             onNewConsumed: () => setNewDealSignal(null),

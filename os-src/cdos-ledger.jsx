@@ -1503,7 +1503,7 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
   /* =====================================================================
      LEDGER — immutable record list
   ===================================================================== */
-  function Ledger({ rows, setRows, clients, setClients, settings, me, perms, log, setReceipt, client, setClient, newSignal, onNewConsumed, searchSignal, openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal, focusSignal, rateVersion, dayClosed, onOpenDayClose, cheques, setCheques, chequeSchedule, onOpenCheques, onOpenCompliance, registerNav, winId, onFileLCTR, serverBacked, onTillChanged, subs, beneficiaries }) {
+  function Ledger({ rows, setRows, clients, setClients, settings, me, perms, log, setReceipt, client, setClient, newSignal, onNewConsumed, searchSignal, openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal, focusSignal, rateVersion, dayClosed, onOpenDayClose, cheques, setCheques, chequeSchedule, onOpenCheques, onOpenCompliance, registerNav, winId, onFileLCTR, serverBacked, onTillChanged, subs, beneficiaries , onNewDeal }) {
     const can = (k) => me.role === 'Owner' ? true : !!perms.Teller[k];
     /* The desk's own trading day and its own reporting line, both from the
        server. `deskFacts` changes when either arrives, which is what makes
@@ -1607,7 +1607,16 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
     useEffect(() => { if (focusSignal && focusSignal.n && focusSignal.n !== lastFocus.current) { lastFocus.current = focusSignal.n; setFocusRefs((focusSignal.refs && focusSignal.refs.length) ? focusSignal.refs : null); setFocusLabel(focusSignal.label || ''); } }, [focusSignal]);
 
     // day-closed guard: block opening the New-Transaction modal
-    const openNew = () => { if (dayClosed) { onOpenDayClose && onOpenDayClose(); return; } setModal(true); };
+    /* On a desktop the desk owns New transaction: it opens the same form as
+       a pop-up over the desk and keeps a started deal on hold if it is
+       left. A phone, a Ledger mounted without the desk, and a desk without
+       the guided form (this file's own sheet is the fallback) open the
+       form here as before. */
+    const openNew = () => {
+      if (dayClosed) { onOpenDayClose && onOpenDayClose(); return; }
+      if (onNewDeal && window.CDOS && window.CDOS.TxModal && window.innerWidth > 430) { onNewDeal(client || ''); return; }
+      setModal(true);
+    };
 
     const flags = useMemo(() => computeFlags(rows, clients, settings), [rows, clients, settings, deskFacts]);
     const detail = detailId != null ? rows.find(r => r.id === detailId) : null;
