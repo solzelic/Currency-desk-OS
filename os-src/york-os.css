@@ -4140,3 +4140,27 @@ html[data-cdtheme="dark"] .dm-seg button.on { border-color: var(--green); color:
   #os.ts-on .fbar .fb.fbsearch .lb { font-size: calc(9.5px * var(--ts, 1)); }
 }
 @media (prefers-reduced-motion: reduce) { .dm-seg { animation: none; } .dm-dd .dm-chv svg { transition: none; } }
+
+/* ---- The rate badge is the control. Built to the tenant bar in the
+   design file: it rolls between how rates update and what the ticker
+   shows, and opens the rates menu. ---- */
+.mb-ticker-wrap { position: relative; }
+button.tk-badge { -webkit-appearance: none; appearance: none; border: 0; cursor: pointer; font: inherit; font-family: var(--f-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.13em; }
+button.tk-badge:focus { outline: none; }
+button.tk-badge:focus-visible, button.tk-badge.open { box-shadow: 0 0 0 2px rgba(23,20,15,0.25); }
+.tk-roll { position: relative; display: inline-grid; overflow: hidden; height: 1.2em; line-height: 1.2em; }
+.tk-roll .tk-word { grid-area: 1 / 1; white-space: nowrap; transition: transform .5s cubic-bezier(.6,0,.2,1), opacity .35s ease; }
+.tk-roll .tk-word.b { transform: translateY(110%); opacity: 0; }
+.tk-roll.flip .tk-word.a { transform: translateY(-110%); opacity: 0; }
+.tk-roll.flip .tk-word.b { transform: none; opacity: 1; }
+.mb-menu.rate-menu { left: 0; right: auto; top: calc(100% + 12px); width: 300px; z-index: 620; }
+.rm-hd { padding: 8px 10px 4px; font-family: var(--f-display); font-size: calc(13px * var(--ts, 1)); font-weight: 800; color: var(--ink); }
+.rm-lab { padding: 8px 10px 4px; font-family: var(--f-mono); font-size: calc(9px * var(--ts, 1)); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.rm-fact { padding: 0 10px 6px; }
+.rm-fact b { display: block; font-family: var(--f-display); font-size: calc(13px * var(--ts, 1)); font-weight: 600; color: var(--ink); }
+.rm-fact span, .rm-note { display: block; font-family: var(--f-display); font-size: calc(11.5px * var(--ts, 1)); line-height: 1.45; color: var(--mute); }
+.rm-note { padding: 4px 10px 6px; }
+.rm-opt.on { background: rgba(23,20,15,0.05); }
+.rm-opt:disabled { cursor: default; }
+.rm-opt:disabled:not(.on) { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) { .tk-roll .tk-word { transition: none; } }

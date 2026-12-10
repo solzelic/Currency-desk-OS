@@ -1249,7 +1249,31 @@
     const list = (typeof CUR !== 'undefined' ? CUR : []).filter(c => c.code !== 'CAD');
     return list.map(c => ({ code: c.code, name: c.name, flag: c.flag, mid: book[c.code] ? 1 / book[c.code] : 1 / c.perCadDefault, show: true, chg: c.chg }));
   }
-  function Ticker({ locked, cfg, book }) {
+  function Ticker({ locked, cfg, book, canLock, onToggleLock, onOpenRates }) {
+    /* The badge is the control, as the design file draws it. It rolls
+       quietly between how rates update (HOURLY, or LOCKED) and what the
+       ticker is showing, and a click opens what the desk can do about
+       rates today: who may hold them at the last pull does it here, and
+       margins are one click away. The ticker shows the spot rate; our own
+       buy and sell rates on the ticker are not built, so they are not
+       offered. */
+    const [menu, setMenu] = useState(false);
+    const [flip, setFlip] = useState(false);
+    const wrapRef = useRef(null);
+    useEffect(() => {
+      let reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (reduce) return undefined;
+      const t = setTimeout(() => setFlip(f => !f), flip ? 3200 : 7000);
+      return () => clearTimeout(t);
+    }, [flip]);
+    useEffect(() => {
+      if (!menu) return undefined;
+      const h = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setMenu(false); };
+      const k = (e) => { if (e.key === 'Escape') setMenu(false); };
+      document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+      return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+    }, [menu]);
     const c0 = cfg || { speed: 'medium', direction: 'left', metric: 'cadPerUnit', showFlags: true, showChange: true, hidden: [] };
     const hidden = c0.hidden || [];
     const [home, setHome] = useState(deskHome);
@@ -1294,6 +1318,7 @@
     }, [foreign, frozen, frozenSig, tape, home]);
     const shown = items.filter(it => !hidden.includes(it.code) && it.code !== home);
     if (!shown.length) return <div className="mb-ticker-wrap" />;
+    const say = 'Rates ' + (locked ? 'held at the last pull' : 'update hourly') + ', showing the spot rate. Change';
     const SPEED = { slow: 5.2, medium: 3.4, fast: 2.0 };
     const dur = Math.max(20, shown.length * (SPEED[c0.speed] || 3.4));
     const price = (it) => (!foreign && c0.metric === 'perCad') ? tkMid(1 / it.mid) : tkMid(it.mid);
@@ -1307,11 +1332,25 @@
       </span>
     );
     return (
-      <div className={'mb-ticker-wrap' + (locked ? ' locked' : '')} title={locked ? 'Rates locked — held at last pull' : 'Spot rates from the Rate Board — updated hourly'}>
-        <span className={'tk-badge' + (locked ? ' locked' : '')}>
+      <div ref={wrapRef} className={'mb-ticker-wrap' + (locked ? ' locked' : '')}>
+        <button type="button" className={'tk-badge' + (locked ? ' locked' : '') + (menu ? ' open' : '')} title={say} aria-label={say} aria-haspopup="true" aria-expanded={menu} data-rate-badge onClick={() => setMenu(o => !o)}>
           {locked ? <Ic n="lock" s={10} /> : <span className="tk-pulse"></span>}
-          {locked ? 'LOCKED' : 'HOURLY'}
-        </span>
+          <span className={'tk-roll' + (flip ? ' flip' : '')}><span className="tk-word a">{locked ? 'LOCKED' : 'HOURLY'}</span><span className="tk-word b" aria-hidden="true">SPOT RATE</span></span>
+        </button>
+        {menu && <div className="mb-menu mb-menu-solid rate-menu" role="menu" aria-label="Rates on this desk" data-rate-menu>
+          <div className="rm-hd">Rates on this desk</div>
+          <div className="rm-lab">The ticker shows</div>
+          <div className="rm-fact"><b>Spot rate</b><span>Mid-market, straight from the Rate Board. No margin on it.</span></div>
+          <div className="rm-lab">Updates</div>
+          {[[false, 'Hourly, from the Rate Board'], [true, 'Hold at the last pull']].map(([want, label]) => (
+            <button type="button" key={label} role="menuitemradio" aria-checked={locked === want} disabled={!canLock || locked === want} className={'mb-menu-row rm-opt' + (locked === want ? ' on' : '')} onClick={() => { if (locked !== want) onToggleLock(); }}>
+              <span className="mb-menu-lbl">{label}</span><small>{locked === want ? 'now' : ''}</small>
+            </button>
+          ))}
+          {!canLock && <div className="rm-note">Only the owner and managers can hold rates.</div>}
+          <div className="mb-menu-div"></div>
+          <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setMenu(false); onOpenRates(); }}><Ic n="percent" s={16} /> <span className="mb-menu-lbl">Open Pricing &amp; Rates</span><small>margins</small></button>
+        </div>}
         <div className="mb-ticker">
           <div className="mb-ticker-track" style={{ animationDuration: dur + 's', animationDirection: c0.direction === 'right' ? 'reverse' : 'normal' }}>
             {shown.map((it, i) => cell(it, i, 'a'))}
@@ -3504,7 +3543,7 @@
           </div>
         </div>
         <div className="tenant-right">
-          {stage !== 'signup-welcome' && <Ticker locked={locked} cfg={tickerCfg} book={lockedBook} />}
+          {stage !== 'signup-welcome' && <Ticker locked={locked} cfg={tickerCfg} book={lockedBook} canLock={canLock} onToggleLock={toggleLock} onOpenRates={() => openApp(planAllows('pricing') ? 'pricing' : 'rates')} />}
         </div>
       </div>
 

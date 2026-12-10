@@ -80719,8 +80719,45 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   function Ticker({
     locked,
     cfg,
-    book
+    book,
+    canLock,
+    onToggleLock,
+    onOpenRates
   }) {
+    /* The badge is the control, as the design file draws it. It rolls
+       quietly between how rates update (HOURLY, or LOCKED) and what the
+       ticker is showing, and a click opens what the desk can do about
+       rates today: who may hold them at the last pull does it here, and
+       margins are one click away. The ticker shows the spot rate; our own
+       buy and sell rates on the ticker are not built, so they are not
+       offered. */
+    const [menu, setMenu] = useState(false);
+    const [flip, setFlip] = useState(false);
+    const wrapRef = useRef(null);
+    useEffect(() => {
+      let reduce = false;
+      try {
+        reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch (e) {}
+      if (reduce) return undefined;
+      const t = setTimeout(() => setFlip(f => !f), flip ? 3200 : 7000);
+      return () => clearTimeout(t);
+    }, [flip]);
+    useEffect(() => {
+      if (!menu) return undefined;
+      const h = e => {
+        if (wrapRef.current && !wrapRef.current.contains(e.target)) setMenu(false);
+      };
+      const k = e => {
+        if (e.key === 'Escape') setMenu(false);
+      };
+      document.addEventListener('mousedown', h);
+      document.addEventListener('keydown', k);
+      return () => {
+        document.removeEventListener('mousedown', h);
+        document.removeEventListener('keydown', k);
+      };
+    }, [menu]);
     const c0 = cfg || {
       speed: 'medium',
       direction: 'left',
@@ -80787,6 +80824,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     if (!shown.length) return /*#__PURE__*/React.createElement("div", {
       className: "mb-ticker-wrap"
     });
+    const say = 'Rates ' + (locked ? 'held at the last pull' : 'update hourly') + ', showing the spot rate. Change';
     const SPEED = {
       slow: 5.2,
       medium: 3.4,
@@ -80808,16 +80846,72 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: 'tk-chg ' + (it.chg >= 0 ? 'up' : 'down')
     }, it.chg >= 0 ? '▲' : '▼', Math.abs(it.chg).toFixed(2), "%"));
     return /*#__PURE__*/React.createElement("div", {
-      className: 'mb-ticker-wrap' + (locked ? ' locked' : ''),
-      title: locked ? 'Rates locked — held at last pull' : 'Spot rates from the Rate Board — updated hourly'
-    }, /*#__PURE__*/React.createElement("span", {
-      className: 'tk-badge' + (locked ? ' locked' : '')
+      ref: wrapRef,
+      className: 'mb-ticker-wrap' + (locked ? ' locked' : '')
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'tk-badge' + (locked ? ' locked' : '') + (menu ? ' open' : ''),
+      title: say,
+      "aria-label": say,
+      "aria-haspopup": "true",
+      "aria-expanded": menu,
+      "data-rate-badge": true,
+      onClick: () => setMenu(o => !o)
     }, locked ? /*#__PURE__*/React.createElement(Ic, {
       n: "lock",
       s: 10
     }) : /*#__PURE__*/React.createElement("span", {
       className: "tk-pulse"
-    }), locked ? 'LOCKED' : 'HOURLY'), /*#__PURE__*/React.createElement("div", {
+    }), /*#__PURE__*/React.createElement("span", {
+      className: 'tk-roll' + (flip ? ' flip' : '')
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "tk-word a"
+    }, locked ? 'LOCKED' : 'HOURLY'), /*#__PURE__*/React.createElement("span", {
+      className: "tk-word b",
+      "aria-hidden": "true"
+    }, "SPOT RATE"))), menu && /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu mb-menu-solid rate-menu",
+      role: "menu",
+      "aria-label": "Rates on this desk",
+      "data-rate-menu": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "rm-hd"
+    }, "Rates on this desk"), /*#__PURE__*/React.createElement("div", {
+      className: "rm-lab"
+    }, "The ticker shows"), /*#__PURE__*/React.createElement("div", {
+      className: "rm-fact"
+    }, /*#__PURE__*/React.createElement("b", null, "Spot rate"), /*#__PURE__*/React.createElement("span", null, "Mid-market, straight from the Rate Board. No margin on it.")), /*#__PURE__*/React.createElement("div", {
+      className: "rm-lab"
+    }, "Updates"), [[false, 'Hourly, from the Rate Board'], [true, 'Hold at the last pull']].map(([want, label]) => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      key: label,
+      role: "menuitemradio",
+      "aria-checked": locked === want,
+      disabled: !canLock || locked === want,
+      className: 'mb-menu-row rm-opt' + (locked === want ? ' on' : ''),
+      onClick: () => {
+        if (locked !== want) onToggleLock();
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, label), /*#__PURE__*/React.createElement("small", null, locked === want ? 'now' : ''))), !canLock && /*#__PURE__*/React.createElement("div", {
+      className: "rm-note"
+    }, "Only the owner and managers can hold rates."), /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      role: "menuitem",
+      className: "mb-menu-row",
+      onClick: () => {
+        setMenu(false);
+        onOpenRates();
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "percent",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Open Pricing & Rates"), /*#__PURE__*/React.createElement("small", null, "margins"))), /*#__PURE__*/React.createElement("div", {
       className: "mb-ticker"
     }, /*#__PURE__*/React.createElement("div", {
       className: "mb-ticker-track",
@@ -85204,7 +85298,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, stage !== 'signup-welcome' && /*#__PURE__*/React.createElement(Ticker, {
       locked: locked,
       cfg: tickerCfg,
-      book: lockedBook
+      book: lockedBook,
+      canLock: canLock,
+      onToggleLock: toggleLock,
+      onOpenRates: () => openApp(planAllows('pricing') ? 'pricing' : 'rates')
     }))), /*#__PURE__*/React.createElement("header", {
       className: "phone-head",
       style: {
