@@ -1503,7 +1503,7 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
   /* =====================================================================
      LEDGER — immutable record list
   ===================================================================== */
-  function Ledger({ rows, setRows, clients, setClients, settings, me, perms, log, setReceipt, client, setClient, newSignal, onNewConsumed, openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal, focusSignal, rateVersion, dayClosed, onOpenDayClose, cheques, setCheques, chequeSchedule, onOpenCheques, onOpenCompliance, registerNav, winId, onFileLCTR, serverBacked, onTillChanged, subs, beneficiaries }) {
+  function Ledger({ rows, setRows, clients, setClients, settings, me, perms, log, setReceipt, client, setClient, newSignal, onNewConsumed, searchSignal, openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal, focusSignal, rateVersion, dayClosed, onOpenDayClose, cheques, setCheques, chequeSchedule, onOpenCheques, onOpenCompliance, registerNav, winId, onFileLCTR, serverBacked, onTillChanged, subs, beneficiaries }) {
     const can = (k) => me.role === 'Owner' ? true : !!perms.Teller[k];
     /* The desk's own trading day and its own reporting line, both from the
        server. `deskFacts` changes when either arrives, which is what makes
@@ -1577,6 +1577,12 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
 
     // menu-bar "New" signal opens the modal — works whether the Ledger was
     // already open or is being mounted fresh by the same click (timestamped intent)
+    /* The desk's search hands its words over: the Ledger shows the same
+       deals the search counted. */
+    const lastSearch = useRef(0);
+    useEffect(() => {
+      if (searchSignal && searchSignal.n && searchSignal.n !== lastSearch.current) { lastSearch.current = searchSignal.n; setQ(searchSignal.q || ''); }
+    }, [searchSignal]);
     const lastNew = useRef(0);
     useEffect(() => {
       if (newSignal && newSignal.n && newSignal.n !== lastNew.current) {

@@ -3844,3 +3844,91 @@ html[data-cdtheme="dark"] .dhome-tag.due { color: #d9a92c; }
 @media (max-width: 720px) { .dhome-cards { grid-template-columns: minmax(0, 1fr); gap: 12px; } .dhome-card { height: auto; min-height: 184px; } }
 @media (max-width: 430px) { .dhome { display: none; } }
 @media (prefers-reduced-motion: reduce) { .dhome-card { animation: none; } }
+
+/* ---- Desk search: the tools bar's Search. Built to the search in the
+   design file. Over the desk and the tools bar, under the lock screen. ---- */
+.spot { position: fixed; inset: 0; z-index: 8500; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 24px 24px; background: rgba(23,20,15,0.32); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); animation: spotScrim .18s ease both; font-family: 'Archivo', system-ui, sans-serif; color: #17140F; }
+.spot .box { width: 100%; max-width: 780px; border-radius: 18px; background: rgba(255,255,255,0.97); border: 1px solid rgba(23,20,15,0.16); box-shadow: 0 50px 110px -30px rgba(23,20,15,0.65), 0 14px 34px -14px rgba(23,20,15,0.35); overflow: hidden; animation: spotIn .26s cubic-bezier(.2,.85,.2,1) both; }
+.spot .hd { display: flex; align-items: center; gap: 14px; height: 64px; padding: 0 20px; border-bottom: 1px solid rgba(23,20,15,0.1); }
+.spot .hd svg { width: 22px; height: 22px; flex: none; }
+.spot .hd svg * { stroke: #6E675E; }
+.spot .hd input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; font-family: inherit; font-size: 22px; font-weight: 500; letter-spacing: -0.01em; color: #17140F; }
+.spot .hd input::placeholder { color: #767066; }
+.spot kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 6px; border: 1px solid rgba(23,20,15,0.16); background: rgba(23,20,15,0.04); font-family: 'Space Mono', monospace; font-size: 10px; color: #6E675E; }
+.spot .sc { display: flex; align-items: center; gap: 6px; padding: 9px 14px 0; flex-wrap: wrap; }
+.spot .sc button, .spot .rd button { height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(23,20,15,0.14); background: #fff; font-family: 'Space Mono', monospace; font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: #6E675E; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, border-color .15s; }
+.spot .sc button:hover, .spot .rd button:hover { color: #17140F; border-color: rgba(23,20,15,0.34); }
+.spot .sc button.on { background: #17140F; border-color: #17140F; color: #fff; }
+.spot .rd { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 8px 16px; border-bottom: 1px solid rgba(23,20,15,0.1); font-size: 12px; color: #6E675E; flex-wrap: wrap; }
+.spot .rd .lb { font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; margin-right: 2px; }
+.spot .rd button { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; }
+.spot .rd .chip { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 7px; background: rgba(31,138,76,0.1); color: #17583A; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.spot .rd .tot { margin-left: auto; font-weight: 600; color: #17140F; white-space: nowrap; }
+.spot .bd { display: grid; grid-template-columns: 330px minmax(0, 1fr); height: min(384px, calc(100vh - 12vh - 236px)); min-height: 220px; }
+.spot .r .amt { margin-left: auto; padding-left: 8px; font-family: 'Space Mono', monospace; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.spot .r.sumr { background: rgba(31,138,76,0.07); }
+.spot .r.sumr.on { background: rgba(31,138,76,0.16); }
+.spot .more { padding: 8px 10px 4px; font-size: 11.5px; color: #6E675E; }
+.spot .pv .row em.hold { color: #8F2A1D; }
+.spot .pv .row em.due { color: #6B4A12; }
+.spot .ls { overflow-y: auto; scrollbar-width: thin; padding: 8px; border-right: 1px solid rgba(23,20,15,0.1); }
+.spot .g { padding: 10px 10px 5px; font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #6E675E; }
+.spot .r { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; text-align: left; font-family: inherit; color: inherit; cursor: pointer; }
+.spot .r.on { background: rgba(23,20,15,0.08); }
+.spot .r:focus { outline: none; }
+.spot .av, .spot .ic { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; }
+.spot .av { background: #17140F; color: #fff; font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700; }
+.spot .ic { background: rgba(23,20,15,0.06); }
+.spot .ic svg { width: 16px; height: 16px; }
+.spot .tx { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.spot .tx b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spot .tx i { font-style: normal; font-size: 11.5px; color: #6E675E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spot .none, .spot .pv-empty { padding: 28px 16px; font-size: 13px; line-height: 1.5; color: #6E675E; text-align: center; }
+.spot .pv { display: flex; flex-direction: column; min-height: 0; }
+.spot .pv .pv-s { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 20px 22px 14px; }
+.spot .pv .head { display: flex; align-items: center; gap: 13px; }
+.spot .pv .head .av { width: 46px; height: 46px; border-radius: 13px; font-size: 14px; }
+.spot .pv .head b { display: block; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.spot .pv .head i { font-style: normal; font-size: 12px; color: #6E675E; }
+.spot .pv .big { font-family: 'Instrument Serif', serif; font-size: 40px; line-height: 1; letter-spacing: -0.01em; }
+.spot .pv .big.sm { font-family: inherit; font-size: 20px; font-weight: 700; margin-top: 14px; }
+.spot .pv .bsub { font-size: 13px; color: #6E675E; margin-top: 6px; }
+.spot .pv .k { margin: 16px 0 6px; font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #6E675E; }
+.spot .pv .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid rgba(23,20,15,0.08); font-size: 13px; }
+.spot .pv .k + .row { border-top: 0; padding-top: 2px; }
+.spot .pv .row span { color: #4a453d; min-width: 0; }
+.spot .pv .row b { font-family: 'Space Mono', monospace; font-size: 12px; white-space: nowrap; }
+.spot .pv .row em { font-style: normal; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.spot .pv .row em.ok { color: #17583A; }
+.spot .pv .row em.warn { color: #8F2A1D; }
+.spot .pv .f { padding: 9px 11px; border-radius: 10px; font-size: 12.5px; font-weight: 600; margin-top: 4px; }
+.spot .pv .f.amber { background: #F5E8CF; color: #6B4A12; }
+.spot .pv .f.red { background: #F7E1DD; color: #8F2A1D; }
+.spot .pv .appbig { width: 64px; height: 64px; border-radius: 16px; background: rgba(23,20,15,0.06); display: grid; place-items: center; }
+.spot .pv .appbig svg { width: 32px; height: 32px; }
+.spot .pv .acts { flex: none; display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 22px 14px; border-top: 1px solid rgba(23,20,15,0.1); }
+.spot .pv .acts button { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(23,20,15,0.16); background: #fff; font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: #17140F; cursor: pointer; }
+.spot .pv .acts button:hover { border-color: rgba(23,20,15,0.4); }
+.spot .pv .acts button.pri { background: #1D6B45; border-color: #1D6B45; color: #fff; }
+.spot .pv .acts button.pri:hover { background: #17583A; }
+.spot .ft { display: flex; gap: 18px; justify-content: flex-end; padding: 9px 16px; border-top: 1px solid rgba(23,20,15,0.1); background: rgba(23,20,15,0.025); font-size: 11px; color: #6E675E; }
+.spot .ft span { display: inline-flex; align-items: center; gap: 5px; }
+@keyframes spotScrim { from { opacity: 0; } to { opacity: 1; } }
+@keyframes spotIn { from { opacity: 0; transform: translateY(-8px) scale(.985); } to { opacity: 1; transform: none; } }
+.fbar .fb.fbsearch { width: auto; padding: 0 12px 0 9px; gap: 7px; height: 28px; margin: 0 2px; border-radius: 999px; background: rgba(23,20,15,0.07); color: #17140F; }
+.fbar .fb.fbsearch:hover { background: rgba(23,20,15,0.13); }
+.fbar .fb.fbsearch .lb { font-family: 'Space Mono', monospace; font-size: 9.5px; letter-spacing: .12em; font-weight: 700; }
+.fbar.v .fb.fbsearch { width: 36px; padding: 0; height: 34px; border-radius: 9px; margin: 0; background: transparent; }
+.fbar.v .fb.fbsearch .lb { display: none; }
+html[data-cdtheme="dark"] .fbar .fb.fbsearch { background: rgba(255,255,255,0.1); color: #eceae3; }
+html[data-cdtheme="dark"] .spot { color: #eceae3; }
+html[data-cdtheme="dark"] .spot .box { background: rgba(32,31,28,0.98); border-color: rgba(255,255,255,0.14); }
+html[data-cdtheme="dark"] .spot .hd input, html[data-cdtheme="dark"] .spot .pv .acts button { color: #eceae3; }
+html[data-cdtheme="dark"] .spot .sc button, html[data-cdtheme="dark"] .spot .rd button, html[data-cdtheme="dark"] .spot .pv .acts button { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.16); color: #cfcabf; }
+html[data-cdtheme="dark"] .spot .sc button.on { background: #eceae3; border-color: #eceae3; color: #17140F; }
+html[data-cdtheme="dark"] .spot .r.on, html[data-cdtheme="dark"] .spot .ic, html[data-cdtheme="dark"] .spot .pv .appbig { background: rgba(255,255,255,0.1); }
+html[data-cdtheme="dark"] .spot .av { background: #eceae3; color: #17140F; }
+html[data-cdtheme="dark"] .spot .pv .row span, html[data-cdtheme="dark"] .spot .tx i, html[data-cdtheme="dark"] .spot .g, html[data-cdtheme="dark"] .spot .rd, html[data-cdtheme="dark"] .spot .ft, html[data-cdtheme="dark"] .spot .pv .bsub, html[data-cdtheme="dark"] .spot .pv .k { color: #aea89f; }
+html[data-cdtheme="dark"] .spot .pv .acts button.pri { background: #36ad6d; border-color: #36ad6d; color: #10100e; }
+@media (max-width: 720px) { .spot .bd { grid-template-columns: minmax(0, 1fr); } .spot .pv { display: none; } .spot .ls { border-right: 0; } }
+@media (prefers-reduced-motion: reduce) { .spot, .spot .box { animation: none; } }

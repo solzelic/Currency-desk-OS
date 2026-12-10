@@ -34853,6 +34853,7 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     setClient,
     newSignal,
     onNewConsumed,
+    searchSignal,
     openLedgerForClient,
     openLedgerForRefs,
     openClientProfile,
@@ -34983,6 +34984,15 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
 
     // menu-bar "New" signal opens the modal — works whether the Ledger was
     // already open or is being mounted fresh by the same click (timestamped intent)
+    /* The desk's search hands its words over: the Ledger shows the same
+       deals the search counted. */
+    const lastSearch = useRef(0);
+    useEffect(() => {
+      if (searchSignal && searchSignal.n && searchSignal.n !== lastSearch.current) {
+        lastSearch.current = searchSignal.n;
+        setQ(searchSignal.q || '');
+      }
+    }, [searchSignal]);
     const lastNew = useRef(0);
     useEffect(() => {
       if (newSignal && newSignal.n && newSignal.n !== lastNew.current) {
@@ -79207,6 +79217,315 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), " Back to sign-in")));
   }
 
+  /* ====================== DESK SEARCH (the tools bar's Search) ======================
+     Built to the search in the design file: one box for customers, deals,
+     apps and actions. Deals are read with the Ledger's own search
+     (window.CDOS.makeSearch), over the same rows the Ledger shows this
+     person, and only when their dock has the Ledger; customers only when
+     it has Clients. It counts deals and does not add them up: a total
+     across currencies is the ledger's to give, not this box's.
+     Not here yet, each from the design file: "Needs attention", totals by
+     teller and by kind, and recent customers before anything is typed. */
+  function DeskSearch({
+    rows,
+    flags,
+    clients,
+    apps,
+    seeDeals,
+    seeClients,
+    actions,
+    onApp,
+    onClient,
+    onClientDeals,
+    onDeals,
+    onClose
+  }) {
+    const [q, setQ] = useState('');
+    const [scope, setScope] = useState('all');
+    const [sel, setSel] = useState(0);
+    const SCOPES = [['all', 'All'], ['customer', 'Customers'], ['deal', 'Deals']];
+    /* The examples are the Ledger search's own, so every one of them reads. */
+    const TRY = (window.CDOS.SEARCH_EXAMPLES || []).slice(0, 5).map(x => x[0]);
+    const inits = nm => String(nm || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+    const amt = (v, c) => v == null || v === '' ? '' : Number(v).toLocaleString(undefined, {
+      maximumFractionDigits: 3
+    }) + (c ? ' ' + c : '');
+    const day = d => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
+      return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric'
+      }) : d || '';
+    };
+    const found = useMemo(() => {
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const has = hay => {
+        const h = String(hay || '').toLowerCase();
+        return words.every(w => h.indexOf(w) > -1);
+      };
+      const search = window.CDOS.makeSearch(q);
+      const want = k => scope === 'all' || scope === k;
+      const live = seeDeals ? rows.filter(r => r.status !== 'void') : [];
+      const deals = seeDeals && words.length ? live.filter(r => search.match(r, (flags || {})[r.id] || {})).sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))) : [];
+      const custs = seeClients && words.length ? Object.keys(clients || {}).filter(n => has(n)) : [];
+      const out = [];
+      if (deals.length && want('deal')) out.push({
+        k: 'sum',
+        title: deals.length === 1 ? '1 deal matches' : deals.length + ' deals match',
+        sub: 'See them in the Ledger',
+        group: 'Summary'
+      });
+      if (want('customer')) custs.slice(0, 5).forEach((n, i) => {
+        const c = live.filter(r => r.customer === n).length;
+        out.push({
+          k: 'customer',
+          name: n,
+          title: n,
+          sub: seeDeals ? c === 1 ? '1 deal' : c + ' deals' : 'Customer',
+          group: i ? '' : 'Customers'
+        });
+      });
+      if (want('deal')) deals.slice(0, 8).forEach((d, i) => out.push({
+        k: 'deal',
+        d,
+        title: (d.type || 'Deal') + ', ' + amt(d.inAmt, d.inCcy),
+        sub: (d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date),
+        right: d.ref || '',
+        group: i ? '' : 'Deals \u00b7 ' + deals.length,
+        more: i === 7 && deals.length > 8 ? deals.length - 8 : 0
+      }));
+      if (scope === 'all' && words.length) apps.filter(a => has(a.title + ' app')).slice(0, 6).forEach((a, i) => out.push({
+        k: 'app',
+        id: a.id,
+        icon: a.icon,
+        title: a.title,
+        sub: 'App',
+        group: i ? '' : 'Apps'
+      }));
+      if (scope === 'all') actions.filter(a => has(a.title + ' ' + a.sub + ' action')).forEach((a, i) => out.push({
+        k: 'action',
+        title: a.title,
+        sub: a.sub,
+        run: a.run,
+        group: i ? '' : 'Actions'
+      }));
+      return {
+        list: out,
+        chips: words.length ? search.chips : [],
+        deals,
+        empty: !words.length
+      };
+    }, [q, scope, rows, clients, seeDeals, seeClients]);
+    const list = found.list;
+    const at = Math.min(sel, Math.max(0, list.length - 1));
+    const cur = list[at];
+    const run = r => {
+      if (!r) return;
+      onClose();
+      if (r.k === 'customer') onClient(r.name);else if (r.k === 'deal') onClientDeals(r.d.customer);else if (r.k === 'sum') onDeals(q);else if (r.k === 'app') onApp(r.id);else if (r.run) r.run();
+    };
+    const key = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSel(Math.min(list.length - 1, at + 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSel(Math.max(0, at - 1));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        run(cur);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const i = SCOPES.findIndex(x => x[0] === scope);
+        setScope(SCOPES[(i + (e.shiftKey ? SCOPES.length - 1 : 1)) % SCOPES.length][0]);
+        setSel(0);
+      }
+    };
+    const row = (a, b) => /*#__PURE__*/React.createElement("div", {
+      className: "row"
+    }, /*#__PURE__*/React.createElement("span", null, a), /*#__PURE__*/React.createElement("b", null, b));
+    const preview = () => {
+      if (!cur) return /*#__PURE__*/React.createElement("div", {
+        className: "pv-empty"
+      }, "Names, amounts, dates, currencies and apps all work here, in any mix.");
+      if (cur.k === 'customer') {
+        const ds = rows.filter(r => seeDeals && r.status !== 'void' && r.customer === cur.name).slice(-4).reverse();
+        return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+          className: "pv-s"
+        }, /*#__PURE__*/React.createElement("div", {
+          className: "head"
+        }, /*#__PURE__*/React.createElement("span", {
+          className: "av"
+        }, inits(cur.name)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, cur.name), /*#__PURE__*/React.createElement("i", null, cur.sub))), ds.length > 0 && /*#__PURE__*/React.createElement("div", {
+          className: "k"
+        }, "Deals"), ds.map(d => /*#__PURE__*/React.createElement("div", {
+          key: d.id
+        }, row(day(d.date) + ' \u00b7 ' + (d.type || 'Deal'), amt(d.inAmt, d.inCcy))))), /*#__PURE__*/React.createElement("div", {
+          className: "acts"
+        }, /*#__PURE__*/React.createElement("button", {
+          type: "button",
+          className: "pri",
+          onClick: () => run(cur)
+        }, "Open in Clients"), seeDeals && /*#__PURE__*/React.createElement("button", {
+          type: "button",
+          onClick: () => {
+            onClose();
+            onClientDeals(cur.name);
+          }
+        }, "All their deals")));
+      }
+      if (cur.k === 'deal') {
+        const d = cur.d;
+        return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+          className: "pv-s"
+        }, /*#__PURE__*/React.createElement("div", {
+          className: "big"
+        }, amt(d.inAmt, d.inCcy)), /*#__PURE__*/React.createElement("div", {
+          className: "bsub"
+        }, d.type || 'Deal'), /*#__PURE__*/React.createElement("div", {
+          className: "k"
+        }, "Details"), row('Customer', d.customer || 'Walk-in'), row('When', day(d.date) + (d.time ? ' \u00b7 ' + d.time : '')), d.outAmt != null && row('Paid out', amt(d.outAmt, d.outCcy)), d.ref && row('Reference', d.ref)), /*#__PURE__*/React.createElement("div", {
+          className: "acts"
+        }, /*#__PURE__*/React.createElement("button", {
+          type: "button",
+          className: "pri",
+          onClick: () => run(cur)
+        }, "Open in Ledger")));
+      }
+      if (cur.k === 'sum') return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+        className: "pv-s"
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "big"
+      }, found.deals.length), /*#__PURE__*/React.createElement("div", {
+        className: "bsub"
+      }, found.deals.length === 1 ? 'deal matches' : 'deals match', found.chips.length ? ' \u00b7 ' + found.chips.join(' \u00b7 ') : ''), /*#__PURE__*/React.createElement("div", {
+        className: "k"
+      }, "Newest"), found.deals.slice(0, 4).map(d => /*#__PURE__*/React.createElement("div", {
+        key: d.id
+      }, row((d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), amt(d.inAmt, d.inCcy))))), /*#__PURE__*/React.createElement("div", {
+        className: "acts"
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "pri",
+        onClick: () => run(cur)
+      }, "Open in Ledger")));
+      return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+        className: "pv-s"
+      }, cur.k === 'app' && /*#__PURE__*/React.createElement("div", {
+        className: "appbig"
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: cur.icon,
+        s: 32
+      })), /*#__PURE__*/React.createElement("div", {
+        className: "big sm"
+      }, cur.title), /*#__PURE__*/React.createElement("div", {
+        className: "bsub"
+      }, cur.k === 'app' ? 'App on this desk' : cur.sub)), /*#__PURE__*/React.createElement("div", {
+        className: "acts"
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "pri",
+        onClick: () => run(cur)
+      }, cur.k === 'app' ? 'Open' : 'Go')));
+    };
+    return /*#__PURE__*/React.createElement("div", {
+      className: "spot",
+      role: "dialog",
+      "aria-label": "Search this desk",
+      "data-desk-search": true,
+      onMouseDown: e => {
+        if (e.target === e.currentTarget) onClose();
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "box"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "hd"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "search",
+      s: 22,
+      c: "var(--mute)"
+    }), /*#__PURE__*/React.createElement("input", {
+      type: "text",
+      autoFocus: true,
+      autoComplete: "off",
+      spellCheck: "false",
+      value: q,
+      placeholder: "Search customers, deals, dates, apps",
+      "aria-label": "Search this desk",
+      onChange: e => {
+        setQ(e.target.value);
+        setSel(0);
+      },
+      onKeyDown: key
+    }), /*#__PURE__*/React.createElement("kbd", null, "esc")), /*#__PURE__*/React.createElement("div", {
+      className: "sc",
+      role: "group",
+      "aria-label": "Search in"
+    }, SCOPES.map(x => /*#__PURE__*/React.createElement("button", {
+      key: x[0],
+      type: "button",
+      className: scope === x[0] ? 'on' : '',
+      "aria-pressed": scope === x[0],
+      onClick: () => {
+        setScope(x[0]);
+        setSel(0);
+      }
+    }, x[1]))), /*#__PURE__*/React.createElement("div", {
+      className: "rd"
+    }, found.empty ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, "Try"), TRY.map(x => /*#__PURE__*/React.createElement("button", {
+      key: x,
+      type: "button",
+      onClick: () => {
+        setQ(x);
+        setSel(0);
+      }
+    }, x))) : found.chips.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, "Read as"), found.chips.map((c, i) => /*#__PURE__*/React.createElement("span", {
+      key: i,
+      className: "chip"
+    }, c))) : /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, list.length === 1 ? '1 result' : list.length + ' results')), /*#__PURE__*/React.createElement("div", {
+      className: "bd"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "ls"
+    }, list.length ? list.map((r, i) => /*#__PURE__*/React.createElement("div", {
+      key: i
+    }, r.group && /*#__PURE__*/React.createElement("div", {
+      className: "g"
+    }, r.group), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'r' + (r.k === 'sum' ? ' sumr' : '') + (i === at ? ' on' : ''),
+      onMouseEnter: () => setSel(i),
+      onClick: () => run(r)
+    }, r.k === 'customer' ? /*#__PURE__*/React.createElement("span", {
+      className: "av"
+    }, inits(r.name)) : /*#__PURE__*/React.createElement("span", {
+      className: "ic"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: r.k === 'app' ? r.icon : r.k === 'deal' ? 'swap' : r.k === 'sum' ? 'search' : 'chev',
+      s: 16
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "tx"
+    }, /*#__PURE__*/React.createElement("b", null, r.title), /*#__PURE__*/React.createElement("i", null, r.sub)), r.right && /*#__PURE__*/React.createElement("span", {
+      className: "amt"
+    }, r.right)), r.more > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "more"
+    }, "and ", r.more, " more. Narrow it with a date, an amount or a name."))) : /*#__PURE__*/React.createElement("div", {
+      className: "none"
+    }, found.empty ? 'Type a name, an amount, a date or an app.' : 'Nothing on this desk matches that. Try a name, an amount like \u201cfee > 50\u201d, or a day like \u201ctoday\u201d.')), /*#__PURE__*/React.createElement("div", {
+      className: "pv"
+    }, preview())), /*#__PURE__*/React.createElement("div", {
+      className: "ft"
+    }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, '\u2191'), /*#__PURE__*/React.createElement("kbd", null, '\u2193'), "move"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "tab"), "narrow"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, '\u21b5'), "open"))));
+  }
+
   /* ====================== DESK HOME (what the desk shows when no window is open) ======================
      Built to the Home part of the design file: the date, a greeting, and
      "Everything on the desk": one card for each thing that needs someone.
@@ -79344,7 +79663,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     can,
     onNewDeal,
     onContact,
-    onOpen
+    onOpen,
+    onSearch
   }) {
     const [folded, setFolded] = useState(() => {
       try {
@@ -79500,7 +79820,20 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "money"
     }, tool('New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''), dayClosed ? 'Day is closed. Reopen to post' : ''), tool('Add a verified contact', 'id', onContact)), /*#__PURE__*/React.createElement("span", {
       className: "fsep big"
-    }), can('till') && tool('Cash drawer', 'tilldrawer', () => onOpen('till')), tool('Calculator', 'calcmono', () => onOpen('calc')), can('assistant') && /*#__PURE__*/React.createElement("span", {
+    }), can('till') && tool('Cash drawer', 'tilldrawer', () => onOpen('till')), tool('Calculator', 'calcmono', () => onOpen('calc')), /*#__PURE__*/React.createElement("span", {
+      className: "fsep"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "fb fbsearch",
+      title: "Search (Ctrl K)",
+      "aria-label": "Search",
+      onClick: onSearch
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "search",
+      s: 14
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, "SEARCH")), can('assistant') && /*#__PURE__*/React.createElement("span", {
       className: "fsep"
     }), can('assistant') && tool('Ask the desk', 'aispark', () => onOpen('assistant')), /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -81143,6 +81476,18 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const [receipt, setReceipt] = useState(null);
     const [addContactOpen, setAddContactOpen] = useState(false); // quick "add a verified contact" flow, launched from the edge-rail
     const [ledgerClient, setLedgerClient] = useState(null);
+    const [searchOpen, setSearchOpen] = useState(false); // the tools bar's Search
+    const [ledgerSearch, setLedgerSearch] = useState(null); // {q, n}: words the search hands to the Ledger
+    useEffect(() => {
+      const h = e => {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key).toLowerCase() === 'k') {
+          e.preventDefault();
+          setSearchOpen(o => !o);
+        }
+      };
+      document.addEventListener('keydown', h);
+      return () => document.removeEventListener('keydown', h);
+    }, []);
     const [newDealSignal, setNewDealSignal] = useState(null); // {n} — request the Ledger to open a fresh New-Transaction modal
     const [reportOpen, setReportOpen] = useState(null); // {id, n} — open the Reports app focused on a specific report
     const openReport = id => {
@@ -83201,6 +83546,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             client: ledgerClient,
             setClient: setLedgerClient,
             newSignal: newDealSignal,
+            searchSignal: ledgerSearch,
             onNewConsumed: () => setNewDealSignal(null),
             openLedgerForClient,
             openLedgerForRefs,
@@ -84175,7 +84521,44 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       can: id => orderedApps.includes(id) && planAllows(id),
       onNewDeal: quickNewDeal,
       onContact: () => setAddContactOpen(true),
-      onOpen: openApp
+      onOpen: openApp,
+      onSearch: () => setSearchOpen(true)
+    }), searchOpen && stage !== 'signup-welcome' && !deskLocked && /*#__PURE__*/React.createElement(DeskSearch, {
+      rows: rows,
+      flags: flags,
+      clients: clients,
+      seeDeals: orderedApps.includes('ledger') && planAllows('ledger'),
+      seeClients: orderedApps.includes('clients') && planAllows('clients'),
+      apps: visibleApps.map(id => ({
+        id,
+        title: (APPMETA[baseApp(id)] || {}).title || id,
+        icon: (APPMETA[baseApp(id)] || {}).icon || 'grid4'
+      })),
+      actions: [{
+        title: 'New deal',
+        sub: 'Start an exchange or a transfer',
+        run: quickNewDeal
+      }, {
+        title: 'Add a verified contact',
+        sub: 'Put a customer and their ID on file',
+        run: () => setAddContactOpen(true)
+      }, {
+        title: 'Lock the desk',
+        sub: 'Your PIN brings it back',
+        run: () => setDeskLocked(true)
+      }],
+      onApp: openApp,
+      onClient: openClientProfile,
+      onClientDeals: openLedgerForClient,
+      onDeals: words => {
+        setLedgerClient(null);
+        setLedgerSearch({
+          q: words,
+          n: Date.now()
+        });
+        openApp('ledger');
+      },
+      onClose: () => setSearchOpen(false)
     }), phoneMore && /*#__PURE__*/React.createElement("div", {
       id: "phone-more",
       role: "dialog",
