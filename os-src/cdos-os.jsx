@@ -1197,20 +1197,36 @@
       if (e.button != null && e.button !== 0) return;
       e.preventDefault();
       const x0 = e.clientX, y0 = e.clientY;
-      const move = (ev) => setDrag({ dx: ev.clientX - x0, dy: ev.clientY - y0 });
+      const nearOf = (ev, r) => [['left', ev.clientX - r.left], ['right', r.right - ev.clientX], ['top', ev.clientY - r.top], ['bottom', r.bottom - ev.clientY]].sort((p, q) => p[1] - q[1])[0][0];
+      /* While it moves, a green outline shows the edge it will dock to, as
+         the design file draws it. A small nudge is not a move and shows none. */
+      const move = (ev) => {
+        const desk = document.getElementById('desktop');
+        const moved = Math.abs(ev.clientX - x0) >= 6 || Math.abs(ev.clientY - y0) >= 6;
+        const r = desk ? desk.getBoundingClientRect() : null;
+        setDrag({ dx: ev.clientX - x0, dy: ev.clientY - y0, near: r && moved ? nearOf(ev, r) : null, rect: r ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null });
+      };
       const up = (ev) => {
         window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
         setDrag(null);
         const desk = document.getElementById('desktop');
         if (!desk || (Math.abs(ev.clientX - x0) < 6 && Math.abs(ev.clientY - y0) < 6)) return;
         const r = desk.getBoundingClientRect();
-        const near = [['left', ev.clientX - r.left], ['right', r.right - ev.clientX], ['top', ev.clientY - r.top], ['bottom', r.bottom - ev.clientY]].sort((p, q) => p[1] - q[1])[0][0];
+        const near = nearOf(ev, r);
         setDock(near);
         try { if (near === 'bottom') sessionStorage.removeItem('cdos_tools_dock'); else sessionStorage.setItem('cdos_tools_dock', near); } catch (err) {}
       };
       window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
     };
     const upright = dock === 'left' || dock === 'right';
+    const target = drag && drag.near && drag.rect ? (() => {
+      const R = drag.rect, pad = 12, w = 58;
+      const at = drag.near === 'bottom' ? { left: R.l + pad, width: R.r - R.l - pad * 2, top: R.b - pad - w, height: w }
+        : drag.near === 'top' ? { left: R.l + pad, width: R.r - R.l - pad * 2, top: R.t + pad, height: w }
+        : drag.near === 'left' ? { left: R.l + pad, width: w, top: R.t + pad, height: R.b - R.t - pad * 2 }
+        : { left: R.r - pad - w, width: w, top: R.t + pad, height: R.b - R.t - pad * 2 };
+      return ReactDOM.createPortal(<div className="fb-target" data-dock-target={drag.near} aria-hidden="true" style={at}></div>, document.body);
+    })() : null;
     const lift = drag ? { transition: 'none', animation: 'none', transform: upright ? 'translate(' + drag.dx + 'px, calc(-50% + ' + drag.dy + 'px))' : 'translate(calc(-50% + ' + drag.dx + 'px), ' + drag.dy + 'px)' } : undefined;
     useEffect(() => {
       /* An open list or menu keeps the bar open. */
@@ -1233,6 +1249,7 @@
     );
     return (
       <div ref={barRef} className={'fbar' + (upright ? ' v' : '') + (drag ? ' dragging' : '')} data-desk-tools="open" data-dock={dock} style={lift} role="toolbar" aria-label="Desk tools" aria-orientation={upright ? 'vertical' : 'horizontal'}>
+        {target}
         <span className="grip" title="Move" aria-hidden="true" onPointerDown={startDrag}>
           <svg viewBox="0 0 12 20" width="8" height="14" fill="currentColor"><circle cx="3" cy="4" r="1.4" /><circle cx="9" cy="4" r="1.4" /><circle cx="3" cy="10" r="1.4" /><circle cx="9" cy="10" r="1.4" /><circle cx="3" cy="16" r="1.4" /><circle cx="9" cy="16" r="1.4" /></svg>
         </span>
