@@ -554,10 +554,13 @@ button { font-family: inherit; }
 }
 .tenant-brand { display: flex; align-items: center; gap: 12px; flex: none; }
 .tenant-logo {
-  width: 132px; height: 34px; flex: none;
-  display: flex; align-items: center; gap: 7px; padding: 0 12px;
-  border: 1px dashed var(--hair); border-radius: 8px;
-  background: rgba(10,10,10,0.015);
+  /* As big as the CurrencyDesk mark beside it, so the shop's own logo
+     carries the same weight. With no logo set it is the building icon
+     alone: the name beside it already says whose desk this is. */
+  width: 46px; height: 40px; flex: none;
+  display: flex; align-items: center; justify-content: center; padding: 0;
+  border: 1px solid var(--hair); border-radius: 10px;
+  background: rgba(10,10,10,0.035);
 }
 .tenant-logo-hint {
   font-family: var(--f-mono); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase;
@@ -568,7 +571,7 @@ button { font-family: inherit; }
 .tenant-sub { font-family: var(--f-mono); font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
 .tenant-right { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding-left: 16px; margin-left: 4px; border-left: 1px solid var(--hair); height: 30px; }
 .tenant-right .mb-ticker-wrap { margin: 0; }
-.tenant-right .mb-ticker { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 96px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 96px), transparent 100%); }
+.tenant-right .mb-ticker { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 46px), rgba(0,0,0,0.4) calc(100% - 16px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 46px), rgba(0,0,0,0.4) calc(100% - 16px), transparent 100%); }
 
 /* ============================================================
    APP SUB-BAR  (the "sub bar within the main bar")
@@ -587,8 +590,10 @@ button { font-family: inherit; }
 /* ticker-like edge fade — only when browsing (not while editing, so the red
    remove notches stay fully visible) */
 #appbar:not(.editing) {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 104px), transparent calc(100% - 64px));
-  mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 104px), transparent calc(100% - 64px));
+  /* The same short fade as the ticker above it, ending where the two
+     buttons at the right of this row begin. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 110px), rgba(0,0,0,0.4) calc(100% - 80px), transparent calc(100% - 64px));
+  mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 110px), rgba(0,0,0,0.4) calc(100% - 80px), transparent calc(100% - 64px));
 }
 .app-btn {
   display: flex; align-items: center; gap: 10px;

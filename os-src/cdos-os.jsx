@@ -824,8 +824,10 @@
     return (<div ref={ref} style={{ position: 'relative' }}>
       <button onClick={() => canSwitch && setOpen(o => !o)} title={canSwitch ? 'Switch till at this location' : (lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: open ? 'var(--cd-hover)' : 'transparent', border: 0, padding: '2px 6px', margin: '0 -6px', borderRadius: 7, cursor: canSwitch ? 'pointer' : 'default', color: 'inherit' }}>
         <span style={{ width: 6, height: 6, borderRadius: 999, background: ab && ab.status === 'open' ? CD.green : CD.faint, flex: 'none' }}></span>
-        <span style={{ fontSize: 12, fontWeight: 600, color: 'inherit', whiteSpace: 'nowrap' }}>{ab ? ab.name : 'Station'}</span>
-        {at && <span style={{ fontSize: 11, color: CD.faint, whiteSpace: 'nowrap' }}>· {at.name.replace(/\s+—.*/, '')}</span>}
+        {/* The place is said quietly and the till in bold: the till is what a
+            teller changes, and the place only changes by signing out. */}
+        <span data-station-place style={{ fontSize: 12, fontWeight: at ? 500 : 600, color: at ? CD.mute : 'inherit', whiteSpace: 'nowrap' }}>{ab ? ab.name : 'Station'}</span>
+        {at && <span data-station-till style={{ fontSize: 12, fontWeight: 700, color: 'inherit', whiteSpace: 'nowrap' }}>· {at.name.replace(/\s+—.*/, '')}</span>}
         {canSwitch && <span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}><Ic n="chev" s={11} c={CD.faint} /></span>}
       </button>
       {open && canSwitch && (<div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 7, width: 250, background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12, boxShadow: '0 16px 44px var(--cd-shade)', zIndex: 9999, overflow: 'hidden' }}>
@@ -2971,7 +2973,7 @@
       <div id="tenantbar" className={chromeCollapsed ? 'collapsed' : ''}>
         <div className="tenant-brand">
           <div className="tenant-logo" title="Business logo — set in Settings → Business profile">
-            {settings.logo ? <img src={settings.logo} alt="logo" style={{ maxWidth: 40, maxHeight: 26, objectFit: 'contain' }} /> : <><Ic n="building" s={17} c={CD.faint} /><span className="tenant-logo-hint">Your logo</span></>}
+            {settings.logo ? <img src={settings.logo} alt="logo" style={{ maxWidth: 40, maxHeight: 34, objectFit: 'contain' }} /> : <Ic n="building" s={23} c={CD.mute} />}
           </div>
           <div className="tenant-meta">
             <span className="tenant-name">{settings.operatingName || settings.bizName || 'Exchange house'}</span>
