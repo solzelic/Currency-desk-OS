@@ -164,9 +164,31 @@ test("the bell lists what is routine, puts a row off until later, and brings it 
   }
 });
 
+test("a desktop lands on Home after sign-in, and a phone still opens the Ledger", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "m.costa");
+  /* The sign-in helper opens the Ledger for the specs that need it. A
+     reload comes back through the same landing with nothing clicked. */
+  await page.reload();
+  await landOnDesktop(page, { stayOnHome: true });
+  const home = page.locator("[data-desk-home]");
+  await expect(home).toBeVisible();
+  await expect(page.locator("#desktop .win.show")).toHaveCount(0);
+  await expect(home.getByText(/^Good (morning|afternoon|evening), M\. Costa$/)).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.reload();
+  await landOnDesktop(page, { stayOnHome: true });
+  await expect(page.locator("#desktop .win.show").first()).toBeVisible();
+  await expect(home).toBeHidden();
+});
+
 test("the morning intro plays the first time Home shows in a day, and not again", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAtDesk(page, "m.costa");
+  /* Signing in already showed Home once. Forget that, so the next
+     showing is the first of the day again. */
+  await page.evaluate(() => sessionStorage.removeItem("cdos_home_seen"));
   await clearTheDesk(page);
   const home = page.locator("[data-desk-home]");
   await expect(home.locator("[data-home-intro]")).toHaveCount(1);
@@ -174,8 +196,7 @@ test("the morning intro plays the first time Home shows in a day, and not again"
   /* The intro takes no clicks: the desk under it stays live. */
   await expect(home.locator("[data-home-intro]")).toHaveCSS("pointer-events", "none");
   await page.reload();
-  await landOnDesktop(page);
-  await clearTheDesk(page);
+  await landOnDesktop(page, { stayOnHome: true });
   await expect(home).toBeVisible();
   await expect(home.locator("[data-home-intro]")).toHaveCount(0);
 });

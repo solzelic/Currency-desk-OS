@@ -867,7 +867,7 @@
   }
   window.CDOS = Object.assign(window.CDOS || {}, { buildHomeCards });
 
-  function DeskHome({ who, role, place, now, tz, cards, onOpen, isSkipped, onSkip, onRestore }) {
+  function DeskHome({ who, role, place, now, tz, cards, onOpen, isSkipped, onSkip, onRestore, onSettled }) {
     const [page, setPage] = useState(0);
     const dayKey = window.CDOS.deskDay(now, tz);
     const live = cards.filter(c => !isSkipped(c));
@@ -882,15 +882,23 @@
        waiting, then the cards are dealt. After that the cards are just
        there. Only opacity and transform move (Head of Design's motion
        checks on CD-92), and nothing in the intro takes a click. */
-    const [first] = useState(() => {
+    const [firstOfDay] = useState(() => {
       try {
-        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
         const mark = who + '|' + dayKey;
         const seen = sessionStorage.getItem('cdos_home_seen') === mark;
         sessionStorage.setItem('cdos_home_seen', mark);
         return !seen;
       } catch (e) { return false; }
     });
+    const [first] = useState(() => { try { return firstOfDay && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return firstOfDay; } });
+    /* Once the cards have settled on that first showing, the shell is told,
+       so Compliance can show itself for a moment. Leaving Home first
+       cancels it. */
+    useEffect(() => {
+      if (!firstOfDay || !onSettled) return;
+      const t = setTimeout(onSettled, first ? 3700 : 700);
+      return () => clearTimeout(t);
+    }, []);
     let hour = 12;
     try { hour = Number(new Intl.DateTimeFormat('en-CA', { hour: 'numeric', hourCycle: 'h23', timeZone: tz }).format(now)); } catch (e) {}
     const part = hour < 12 ? 'morning' : (hour < 18 ? 'afternoon' : 'evening');
@@ -2148,6 +2156,8 @@
     const homeSkipped = (c) => !c.keep && Object.prototype.hasOwnProperty.call(homeSkips, c.id) && (homeSkips[c.id] === 0 || homeSkips[c.id] > clock.getTime());
     const skipHome = (ids, hours) => { const o = { ...homeSkips }; ids.forEach(id => { o[id] = hours ? clock.getTime() + hours * 3600000 : 0; }); saveHomeSkips(o); };
     const homeBackAt = (c) => homeSkips[c.id] ? 'Back at ' + window.CDOS.deskTime(new Date(homeSkips[c.id]), settings.timeFormat, settings.timezone || 'America/Toronto') : 'Back tomorrow morning';
+    const peekTimer = useRef(null);
+    useEffect(() => () => clearTimeout(peekTimer.current), []);
     const [acctMenu, setAcctMenu] = useState(false);
     const acctRef = useRef(null);
     useEffect(() => {
@@ -2977,10 +2987,13 @@
       await hydrateTenant();
       try { sessionStorage.setItem(AUTH_KEY, '1'); sessionStorage.setItem('yorkfx_staff_user', user || 'staff'); } catch (e) {}
       setStage('desktop');
-      /* With the desktop, not a moment later. A deferred open used to land
-         on top of whatever had just been clicked: the Ledger arrived about
-         60ms after sign-in and covered it. */
-      openApp(planAllows('ledger') ? 'ledger' : 'rates');
+      /* A desktop lands on Home, as the design file draws the main screen:
+         the greeting and what needs the person, with the apps one click
+         away on the dock. A phone has no Home yet (CD-95), so it still
+         opens the Ledger, with the desktop and not a moment later: a
+         deferred open used to land on top of whatever had just been
+         clicked. */
+      if (window.innerWidth <= 430) openApp(planAllows('ledger') ? 'ledger' : 'rates');
     }
     function logout() {
       /* The cookie is httpOnly, so clearing this browser does not end the
@@ -3105,6 +3118,15 @@
       today: window.CDOS.deskDay(clock, settings.timezone || 'America/Toronto'),
       wireCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).wireCode, largeCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).largeCode,
       can: (id) => orderedApps.includes(id) && planAllows(id) });
+    /* On the first landing of the day, once Home's cards have settled,
+       Compliance opens itself for five seconds so nothing red waits
+       unseen, then tucks away. It stays if the pointer is on it. */
+    const peekCompliance = () => {
+      if (alerts.str + alerts.id + alerts.rpt + jViol.length <= 0) return;
+      setBellMenu(true);
+      clearTimeout(peekTimer.current);
+      peekTimer.current = setTimeout(() => { if (!(bellRef.current && bellRef.current.matches(':hover'))) setBellMenu(false); }, 5000);
+    };
     const openHomeCard = (c) => {
       if (c.open === 'filing') openComplianceFiling(c.obligation);
       else if (c.open === 'client') openClientProfile(c.customer);
@@ -3424,7 +3446,7 @@
       <div id="desktop">
         {stage === 'signup-welcome' && signupHomeRef.current ? <window.CDOS.SignupHome tenant={signupHomeRef.current} owner={me.name} /> : <div className="desk-watermark"><div className="big">CD·OS</div>the operating system for exchange houses</div>}
         {stage !== 'signup-welcome' && !wins.some(w => !w.min) && <DeskHome who={me.name} role={me.role} now={clock} tz={settings.timezone || 'America/Toronto'}
-          place={(branches.find(b => b.id === station.branchId) || {}).name || ''} cards={homeCards} onOpen={openHomeCard} isSkipped={homeSkipped} onSkip={skipHome} onRestore={() => saveHomeSkips({})} />}
+          place={(branches.find(b => b.id === station.branchId) || {}).name || ''} cards={homeCards} onOpen={openHomeCard} isSkipped={homeSkipped} onSkip={skipHome} onRestore={() => saveHomeSkips({})} onSettled={peekCompliance} />}
         {wins.map(w => w.min ? null : (
           <Win key={w.id} win={w} meta={metaFor(w)} active={w.id === activeId} nav={winNav[w.id]}
             onFocus={focusWin} onClose={closeWin} onMin={minWin} onZoom={zoomWin} onDrag={moveWin} onResize={sizeWin} onRestore={restoreWin} onSnap={snapWin} onAdd={duplicateWin}>
