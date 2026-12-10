@@ -80911,10 +80911,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const [opMenu, setOpMenu] = useState(false);
     /* B · session lock (PIN unlock). The lock is kept under the name of
        the person who set it, so a reload comes back locked and nobody
-       else inherits it. Sign out and a switch to another person clear it. */
+       else inherits it. Sign out and a switch to another person clear it.
+       It sits in sessionStorage beside the sign-in marker: localStorage
+       keys named cdos_ are saved to the shop's state on the server and
+       handed to every other computer, and a lock belongs to this one. */
     const [deskLock, setDeskLock] = useState(() => {
       try {
-        return localStorage.getItem('cdos_desk_locked') || '';
+        return sessionStorage.getItem('cdos_desk_locked') || '';
       } catch (e) {
         return '';
       }
@@ -80923,7 +80926,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       const who = on ? me.name : '';
       setDeskLock(who);
       try {
-        if (who) localStorage.setItem('cdos_desk_locked', who);else localStorage.removeItem('cdos_desk_locked');
+        if (who) sessionStorage.setItem('cdos_desk_locked', who);else sessionStorage.removeItem('cdos_desk_locked');
       } catch (e) {}
     };
     const deskLocked = !!deskLock && deskLock === me.name;
