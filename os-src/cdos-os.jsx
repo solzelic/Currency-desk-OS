@@ -3298,13 +3298,21 @@
             <div className="mb-menu-div"></div>
             {!peopleOk && <button className="mb-menu-row" onClick={() => { setAcctMenu(false); proveMe(() => { setPeopleOk(true); setAcctMenu(true); }); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch person</span></button>}
             {peopleOk && <div className="mb-menu-cap">Switch account</div>}
-            {peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => (
-              <button key={s.name} className={'mb-menu-row' + (s.name === me.name ? ' active' : '')} onClick={() => switchTo(s)}>
+            {peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => {
+              /* Where a person is comes from the ledger's open till sessions
+                 and nothing else. No session, no till shown: the desk does
+                 not guess who is on a drawer. */
+              const ids = [s.code, s.staffId, s.name].filter(Boolean).map(x => String(x).toLowerCase());
+              const occ = (w) => String((window.CDOS.Backend && window.CDOS.Backend.tillOccupant ? window.CDOS.Backend.tillOccupant(w.session) : '') || '').toLowerCase();
+              const on = ((ledgerScope && ledgerScope.workspaces) || []).find(w => { const o = occ(w); return o && ids.includes(o); });
+              return (
+              <button key={s.name} className={'mb-menu-row' + (s.name === me.name ? ' active' : '')} data-who={s.name} onClick={() => switchTo(s)}>
                 <span className="mb-menu-dot">{inits(s.name)}</span>
                 <span className="mb-menu-lbl">{s.name} <i>· {s.role}</i></span>
+                {on && <small className="mb-who-at" data-who-till><i className="d"></i>{String(on.tillId || '')}</small>}
                 {s.name === me.name && <Ic n="chev" s={13} />}
-              </button>
-            ))}
+              </button>);
+            })}
           </div>
         )}
       </div>

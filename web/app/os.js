@@ -84621,18 +84621,35 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "mb-menu-lbl"
     }, "Switch person")), peopleOk && /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-cap"
-    }, "Switch account"), peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => /*#__PURE__*/React.createElement("button", {
-      key: s.name,
-      className: 'mb-menu-row' + (s.name === me.name ? ' active' : ''),
-      onClick: () => switchTo(s)
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "mb-menu-dot"
-    }, inits(s.name)), /*#__PURE__*/React.createElement("span", {
-      className: "mb-menu-lbl"
-    }, s.name, " ", /*#__PURE__*/React.createElement("i", null, "\xB7 ", s.role)), s.name === me.name && /*#__PURE__*/React.createElement(Ic, {
-      n: "chev",
-      s: 13
-    })))));
+    }, "Switch account"), peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => {
+      /* Where a person is comes from the ledger's open till sessions
+         and nothing else. No session, no till shown: the desk does
+         not guess who is on a drawer. */
+      const ids = [s.code, s.staffId, s.name].filter(Boolean).map(x => String(x).toLowerCase());
+      const occ = w => String((window.CDOS.Backend && window.CDOS.Backend.tillOccupant ? window.CDOS.Backend.tillOccupant(w.session) : '') || '').toLowerCase();
+      const on = (ledgerScope && ledgerScope.workspaces || []).find(w => {
+        const o = occ(w);
+        return o && ids.includes(o);
+      });
+      return /*#__PURE__*/React.createElement("button", {
+        key: s.name,
+        className: 'mb-menu-row' + (s.name === me.name ? ' active' : ''),
+        "data-who": s.name,
+        onClick: () => switchTo(s)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-dot"
+      }, inits(s.name)), /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, s.name, " ", /*#__PURE__*/React.createElement("i", null, "\xB7 ", s.role)), on && /*#__PURE__*/React.createElement("small", {
+        className: "mb-who-at",
+        "data-who-till": true
+      }, /*#__PURE__*/React.createElement("i", {
+        className: "d"
+      }), String(on.tillId || '')), s.name === me.name && /*#__PURE__*/React.createElement(Ic, {
+        n: "chev",
+        s: 13
+      }));
+    })));
     return /*#__PURE__*/React.createElement("div", {
       id: "os",
       className: [lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' '),

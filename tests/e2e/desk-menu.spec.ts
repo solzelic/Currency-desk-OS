@@ -67,3 +67,30 @@ test("the App Store opens from the menu, a desktop has no right edge rail, and t
   await expect(who).toContainText("J. Masri");
   await expect(who).toContainText("Owner");
 });
+
+test("the people list names a till only where the ledger has an open session for that person", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signInAtDesk(page, "m.costa");
+  const mine = await page.request.post("/api/staff/pin/verify", { data: { pin: "3141" } });
+  if (!mine.ok()) expect((await page.request.post("/api/staff/pin", { data: { pin: "3141" } })).ok()).toBe(true);
+  await page.locator(".mb-acct:visible").click();
+  await page.locator(".acct-menu:visible").getByRole("button", { name: "Switch person" }).click();
+  for (const digit of "3141") await page.getByRole("button", { name: digit, exact: true }).click();
+  const menu = page.locator(".acct-menu:visible");
+  await expect(menu.getByText("Switch account", { exact: true })).toBeVisible();
+  /* What the ledger says is open right now. With no ledger that is nothing. */
+  const open = await page.evaluate(async () => {
+    const backend = (window as any).CDOS.Backend;
+    try {
+      const result = await backend.loadWorkspaces();
+      return ((result && result.workspaces) || []).filter((w: any) => backend.tillOccupant(w.session)).map((w: any) => String(w.tillId));
+    } catch (e) {
+      return [];
+    }
+  });
+  const shown = await menu.locator("[data-who-till]").allInnerTexts();
+  for (const till of shown) expect(open).toContain(till.trim());
+  /* The roster compiled into the page says A. Singh is on Till 1. Without
+     a session the desk does not repeat it. */
+  if (!open.length) await expect(menu.locator("[data-who-till]")).toHaveCount(0);
+});

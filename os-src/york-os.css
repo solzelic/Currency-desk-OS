@@ -4164,3 +4164,8 @@ button.tk-badge:focus-visible, button.tk-badge.open { box-shadow: 0 0 0 2px rgba
 .rm-opt:disabled { cursor: default; }
 .rm-opt:disabled:not(.on) { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) { .tk-roll .tk-word { transition: none; } }
+
+/* Who is on: a person with an open till session shows the till, with a
+   green dot. Built to the "who" part of the design file. */
+.mb-menu-row small.mb-who-at { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; font-size: 10.5px; color: var(--ink); }
+.mb-who-at .d { width: 7px; height: 7px; border-radius: 50%; background: #1F8A4C; box-shadow: 0 0 0 3px rgba(31,138,76,0.16); flex: none; }
