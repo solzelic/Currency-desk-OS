@@ -1,3 +1,20 @@
+## A quote never lasts past five minutes (CD-56, #547, server part of CD-211, 11 December 2026)
+
+`QUOTE_TTL_SECONDS` was read as any number, so an hour, a day or a typo
+made a rate that could be posted long after anyone stood behind it.
+
+- `server/src/quotes/ttl.ts`: a whole number of seconds from 1 to 300 is
+  used; missing, blank, a fraction, 0, negative, over 300 or not a number
+  falls back to 60. Quote creation uses it.
+- Boot no longer refuses to start on a bad `QUOTE_TTL_SECONDS`; it warns
+  once and uses 60. The other two number settings still refuse.
+- Posting an expired quote and posting a quote twice were already refused
+  and are still tested in `quote.postgres.test.ts`, which now also checks
+  that `QUOTE_TTL_SECONDS=3600` makes a 60 second quote.
+- Not in this PR: the desk timer following the server's `expiresAt` and
+  dropping the 15 minute `rateLockMins` setting. Those change the timer and
+  Settings screens and wait for a design pass.
+
 ## The board rate field no longer says "Rate unavailable" before an amount (11 December 2026)
 
 On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.
