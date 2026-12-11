@@ -32,6 +32,7 @@ postgres("cross-instance market sync", () => {
       CREATE TABLE market_rates (id text PRIMARY KEY, provider text NOT NULL,
         mids jsonb NOT NULL, provider_timestamp text, fetched_at timestamptz NOT NULL DEFAULT now());
       CREATE TABLE branches (id text PRIMARY KEY, rates_locked_at timestamptz,
+        rates_locked_until timestamptz,
         auto_publish_rates boolean NOT NULL DEFAULT false);
       CREATE TABLE legal_entities (id text PRIMARY KEY, home_currency text NOT NULL);
       CREATE TABLE rate_boards (id text PRIMARY KEY, tenant_id text NOT NULL,
