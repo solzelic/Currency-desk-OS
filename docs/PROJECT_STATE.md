@@ -15,6 +15,41 @@ one of those Hosts would have served the page.
   looks like live. Checked: without the new check, that test fails.
 - Needed before any live promote of #807. Nothing else changes.
 
+## The desk assistant answers from the server (CD-326, 11 December 2026)
+
+The AI Assistant window called a model from inside the page, which only
+works in a design preview. The model is now called from the server, with a
+key only the server holds, and it reads the desk through the same services
+as the screens.
+
+- `POST /api/assistant/messages` takes the conversation (up to 20 turns of
+  4,000 characters, starting and ending with the person's question) and
+  answers `{ answer, reads, outcome }`. `GET /api/assistant/status` says
+  whether this person can use it and, if not, why
+  (`server/src/assistant/`, registered from the ledger routes).
+- Who may ask: the ledger's session and workspace check, a Premium plan
+  (`PLAN_NOT_ENTITLED` otherwise), and every role but a teller
+  (`ASSISTANT_ROLE_OFF`) until Settings has a switch for it.
+- Four reads, run as the person asking: `desk_summary`, `desk_position`,
+  `till_balances` (now one function shared with its route, so it withholds
+  the same amounts) and `vault_position`. Reads that carry client details
+  (customers, structuring watch, filed reports) are left out until the
+  owner decides whether client details may go to the model provider.
+- At most 6 reads and a fixed answer length per question. A refusal from
+  the book reaches the model as its code only.
+- One audit row per question, `assistant.question`, with the model, the
+  reads, the outcome and token counts. The question and answer text are not
+  kept.
+- Settings: `ANTHROPIC_API_KEY` and `ASSISTANT_MODEL` (render.yaml,
+  `sync: false`, no default model in code). Missing either answers 503
+  `ASSISTANT_UNAVAILABLE` and the server boots as before.
+  `ASSISTANT_DAILY_QUESTIONS` (default 100) caps questions per desk per day
+  in server memory, as a guard until the monthly AI credits have their
+  table. Do not set the key on live before the credits land.
+
+No migration. The browser window still uses its preview model; moving it to
+this route is the next step.
+
 ## Browser tests no longer share one signup allowance (11 December 2026)
 
 CD-155. All browser tests run against one seam server, so earlier tests
