@@ -226,7 +226,7 @@ test("the owner sets how long a held deal is kept, in Settings, Deals", async ({
     expect((await put).ok()).toBeTruthy();
     await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
     expect((await page.evaluate(() => fetch("/api/held-deals").then((r) => r.json()))).keepMinutes).toBe(4320);
-    await expect(panel.getByText(/minutes · Rates & fees/)).toBeVisible();
+    await expect(panel.getByText(/minutes · Rate board/)).toBeVisible();
   } finally {
     await page.evaluate(() => fetch("/api/held-deals/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ keepMinutes: 1440 }) }));
   }

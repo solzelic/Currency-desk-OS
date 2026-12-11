@@ -85,7 +85,7 @@ test("a Serbia desk identifies at 5,000 EUR and shows the airside switch", async
     }), { timeout: 20_000 }).toBe("500000.00");
 
     await openSettings(page);
-    await page.locator('div[style*="width: 212px"]').getByText(/Compliance & jurisdiction/i).first().click();
+    await page.locator('.settings-nav').getByText(/Compliance & jurisdiction/i).first().click();
     const airside = page.getByTestId("serbia-airside");
     await expect(airside).toBeVisible();
     await expect(airside).toContainText("airside or inside a casino");
