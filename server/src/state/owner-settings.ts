@@ -69,7 +69,13 @@ export const OWNER_ONLY_GROUPS = {
   /* Pricing: a manager may change these, a teller may not. */
   rates: [...PRICING_KEYS],
   /* The owner's alone (Rates v2.5: guardrails are owner-only). */
-  guardrails: ["marginTargetPct", "marginFloorPct", "marginEnforce", "marginFloorByCcy"],
+  /* CD-14: how far below the pricing fee a fee may be cut before the deal
+     warns (feeDiscountWarnPct), and whether that warning needs a
+     supervisor's PIN instead (feeDiscountApproval). Guardrails too. */
+  guardrails: [
+    "marginTargetPct", "marginFloorPct", "marginEnforce", "marginFloorByCcy",
+    "feeDiscountWarnPct", "feeDiscountApproval",
+  ],
   till: ["requireCountOnHandoff"],
 } as const;
 

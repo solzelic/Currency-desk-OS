@@ -150,6 +150,11 @@ export const migrations: readonly Migration[] = [
   ["098_maker_checker_guard", "src/db/migrations/098_maker_checker_guard.sql"],
   /* 099 is the PIN step-up token table (CD-140, PR 2). */
   ["099_step_up_tokens", "src/db/migrations/099_step_up_tokens.sql"],
+  /* 101 keeps the shop's pricing fee beside the fee charged, on the quote
+     and on the posted deal, with who changed it, when and why (CD-14,
+     GitHub #457). Ledger tables, so not run on PGlite. 092, 093, 094 and
+     100 are taken by other open changes. */
+  ["101_deal_fee_pricing", "src/db/migrations/101_deal_fee_pricing.sql"],
 ] as const;
 
 type MigrationReader = {
