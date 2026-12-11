@@ -1,3 +1,17 @@
+## A till takeover never replays an earlier takeover's answer (CD-52, #543, 11 December 2026)
+
+Taking over a till made a fresh retry key on every press. So a retry after
+the network dropped could hand the till over twice, and nothing kept a
+later takeover from being an old answer if a key were ever reused.
+
+- `window.CDOS.Backend.retryKey()` (`os-src/cdos-backend.js`) keeps one key
+  for one attempt: the same counts sent again after a failure get the same
+  key, changed counts get a new one, and `done()` after a success drops it,
+  so the next takeover, even with the very same counts, is a new request.
+- The till's Take over sheet (`os-src/cdos-till.jsx`) uses it.
+- `server/tests/till-takeover-key.test.ts` runs the real backend file and
+  checks all three cases, and that the source and the built desk use it.
+
 ## The board rate field no longer says "Rate unavailable" before an amount (11 December 2026)
 
 On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.
