@@ -91,7 +91,7 @@
      and a control on the right. Consecutive rows draw as one white card
      (the .cd-srow rules in york-os.css), so a group is a label and the
      rows under it. */
-  const Sw = ({ on, click }) => (<button type="button" role="switch" aria-checked={!!on} onClick={click} className="relative flex-none" style={{ width: 44, height: 26, background: on ? CD.green : 'var(--cd-disabled)', borderRadius: 999, border: 0, padding: 0, transition: 'background .25s cubic-bezier(.22,1,.36,1)', cursor: 'pointer' }}><span className="absolute" style={{ top: 3, left: 3, width: 20, height: 20, background: '#ffffff', borderRadius: 999, boxShadow: '0 1px 3px rgba(0,0,0,0.25)', transform: on ? 'translateX(18px)' : 'none', transition: 'transform .25s cubic-bezier(.22,1,.36,1)' }} /></button>);
+  const Sw = ({ on, click }) => (<button type="button" role="switch" aria-checked={!!on} onClick={click} className="w-11 relative flex-none" style={{ width: 44, height: 26, background: on ? CD.green : 'var(--cd-disabled)', borderRadius: 999, border: 0, padding: 0, transition: 'background .25s cubic-bezier(.22,1,.36,1)', cursor: 'pointer' }}><span className="absolute" style={{ top: 3, left: 3, width: 20, height: 20, background: '#ffffff', borderRadius: 999, boxShadow: '0 1px 3px rgba(0,0,0,0.25)', transform: on ? 'translateX(18px)' : 'none', transition: 'transform .25s cubic-bezier(.22,1,.36,1)' }} /></button>);
   /* The hit area is 44px. The track sits inside it. Ink on the panel clears 4.5:1. */
   const PinSw = ({ on, click, label }) => (
     <button type="button" aria-label={label} onClick={click} className="relative flex-none" style={{ width: 48, height: 48, minWidth: 48, minHeight: 48, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>
@@ -710,7 +710,7 @@
      (`canChange`); anyone else sees the list read-only. */
   function IdSwitch({ on, label, disabled, onFlip }) {
     return (<button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onFlip}
-      className="relative flex-none"
+      className="w-11 relative flex-none"
       style={{ width: 44, height: 26, background: on ? CD.green : 'var(--cd-disabled)', borderRadius: 999, transition: 'background .15s', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.55 : 1 }}>
       <span className="absolute w-5 h-5" style={{ top: 3, left: on ? 21 : 3, background: '#ffffff', borderRadius: 999, boxShadow: '0 1px 2px rgba(23,20,15,0.25)', transition: 'left .15s' }} />
     </button>);

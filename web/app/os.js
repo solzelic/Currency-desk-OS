@@ -6970,7 +6970,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     role: "switch",
     "aria-checked": !!on,
     onClick: click,
-    className: "relative flex-none",
+    className: "w-11 relative flex-none",
     style: {
       width: 44,
       height: 26,
@@ -8020,7 +8020,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       "aria-label": label,
       disabled: disabled,
       onClick: onFlip,
-      className: "relative flex-none",
+      className: "w-11 relative flex-none",
       style: {
         width: 44,
         height: 26,
