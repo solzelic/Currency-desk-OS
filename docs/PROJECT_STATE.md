@@ -1,3 +1,14 @@
+## Fractional yen is refused at the money routes, with nothing written (11 December 2026)
+
+CD-62 (#553). Route tests now prove that 1500.7 JPY is refused at three
+doors: `POST /api/quotes` and `POST /api/quotes/:id/post` answer 400, and
+`POST /api/ledger/exchanges` answers 422, each with code `INVALID_REQUEST`
+and the message that JPY has no minor unit. Each refusal leaves the ledger
+tables, quotes, quote events, overrides and audit events exactly as they
+were (`server/tests/financial-state.ts` compares them). A whole 1500 JPY
+then goes through. Tests only; no product code changed. This re-cuts #703
+onto staging.
+
 ## Sign out ends the server session; a closed database connection is not an application error (8 December 2026)
 
 Desk Sign out cleared the browser and left the server session open, so the
