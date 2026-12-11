@@ -68,7 +68,9 @@ test("the public status answer is open to anyone and names three parts", async (
   const res = await page.request.get("/api/status");
   expect(res.status()).toBe(200);
   const body = await res.json();
-  expect(Object.keys(body.components).sort()).toEqual(["api", "database", "rates"]);
+  expect(Object.keys(body.components).sort()).toEqual(["api", "boc", "database", "rates"]);
+  expect(body.components.boc === "ok" || body.components.boc === "stale").toBe(true);
+  expect(JSON.stringify(body)).not.toMatch(/lastPulled|newestDate/);
   expect(body.components.api).toBe("up");
   expect(JSON.stringify(body)).not.toMatch(/commit|migration/i);
 });

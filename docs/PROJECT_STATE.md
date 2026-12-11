@@ -19,6 +19,18 @@ migration:
 Nothing on screen changes. Checked with `server/tests/onboarding.test.ts`
 and `server/tests/onboarding-scrub-secrets.postgres.test.ts`.
 
+## Bank of Canada migrations renumbered to follow staging (11 December 2026)
+
+CD-146 (#867) was built with migrations 090, 091 and 093. Staging has since
+taken 090 to 092 (rate lock, held deals, desk lock), and open PRs claim 093
+(#892) and 094 (#870). The Bank of Canada files are now 095
+(`boc_daily_rates`), 096 (the threshold-rate columns on a deal) and 097 (both
+rates on the deal, dropped series and the last pull). None of them has run on
+any database, since #867 has not merged. Their SQL is unchanged apart from one
+comment that named the old number. `server/tests/migrations.postgres.test.ts`
+checks the new order. Staging was merged into the branch; the server-errors
+change keeps staging's 57P01 rule and this branch's choice of whether to email.
+
 ## Fractional yen is refused at the money routes, with nothing written (11 December 2026)
 
 CD-62 (#553). Route tests now prove that 1500.7 JPY is refused at three
@@ -74,6 +86,93 @@ before the answer returns, and posting it a second time can move cash twice.
 
 Checked with `server/tests/auth.test.ts` and `server/tests/monitoring.test.ts`.
 
+## Canadian lines are measured at the Bank of Canada's rate (8 December 2026)
+
+Issue #631, ticket CD-146. PCMLTFR s.125 converts a foreign amount at the Bank
+of Canada's published rate. The server measured the 3,000 identification line,
+the 10,000 line and the 24-hour total at the shop's own board mid, and no Bank
+of Canada rate existed anywhere in the code. With a board mid 2% under the
+bank's, USD worth CAD 3,050 was valued at 2,989 and nobody was asked for
+identification.
+
+What is true now, on a desk with a Canadian pack and a dollar book:
+
+- The bank's daily rates are pulled from its Valet feed at boot and every six
+  hours, on the `RATES_SYNC` switch, and kept by date in `boc_daily_rates`
+  (migration 095, from the earlier slice in #675).
+- When an exchange posts, by frozen quote or directly, both legs are valued
+  for the identification line. Cash the customer handed over is what the
+  report and the 24-hour total use, stored as `cash_in_home`. The rate is the
+  latest Bank of Canada rate whose publication (that date at 16:30 Toronto)
+  is at or before the deal's own time. A frozen quote uses the time the quote
+  was made. A direct post uses the post itself.
+- The deal's price, spread and cost basis are untouched. They stay at the
+  board rate. Virtual currency is not valued at the Bank of Canada rate.
+- The deal stores the rate used and its own date, the source, the stale flag,
+  and both the Bank's rate and the board rate with both dates and both CAD
+  values (migration 097). Sources: `boc` when the Bank's rate is in effect;
+  `boc_late` when it is 6 or more calendar days old or the last pull failed;
+  `no_boc` when the Bank publishes none, with a reason `dropped`,
+  `never_published` or `no_data_loaded`. A dropped series is RUB or SAR after
+  2026-04-30, VND after 2019-12-31, or any series the last pull found 6 or
+  more days behind the newest date in that pull. A newer rate clears it.
+- Dollars paid in are taken as they are and nothing is converted.
+- With no bank rate and no board rate the deal is over every line. An exchange
+  cannot reach that today, because it is refused earlier for having no board
+  rate, and the post refuses it in the same words if it ever does.
+- The quote preview answers `threshold`: the value, its source, the stale flag
+  and the bank's date. The deal form uses that figure for its tier. Before the
+  server answers it uses the board, and a currency with no rate reads as
+  unknown, which the form already treats as identification required. The old
+  fallback to a rate of 1 is gone.
+
+If the Bank of Canada rate for this currency is unavailable or stale, the shop's board mid is used. If the Bank of Canada no longer publishes this currency, the shop's board mid is used, as the ordinary course rate.
+
+That is the owner's rule. A failed pull or a rate 6 or more calendar days
+old uses the board mid and is flagged. It is not the higher of the two
+rates. `LATE_BOC_POLICY` in `server/src/rates/boc-policy.ts` is the one
+constant, set to `board`. A weekend or a holiday is not stale. The
+Christmas gap from 24 to 29 December 2026 is 5 days.
+
+The large-cash total uses one clock for the whole legal entity, from local
+midnight to the next local midnight, including on a daylight-saving day.
+The clock is the timezone of the branch created first (`created_at`, then
+`id`). It is not the branch that is posting, and it is not the 3,000 line.
+A deal is flagged for review when a late Bank of Canada figure would cross
+the report line and the board would not, and also when a Bank rate in
+effect would not cross it and the board would. The report follows the
+figure that was used. `cash_in_home` holds that figure. The 24-hour total
+(`cashReceived`) and the structuring watch read it because both are
+compliance totals. The day's volume and the accounts read the home-currency
+leg and `realized_pnl_home`, not `cash_in_home`.
+
+The pull runs at boot, every six hours, and daily at 17:00 Toronto.
+`BOC_SYNC` exactly `off` stops it, including on staging. Otherwise it runs
+only when `STAGING` is exactly `1` or `BOC_SYNC` is exactly `on`. Live
+sets neither, so live does not pull. `recent=20`. `GET /api/admin/health`
+shows the last pull and the newest Bank of Canada date. `GET /api/status`
+keeps `ok`, `service`, and `components`, and `components.boc` is `ok` or
+`stale` with no timestamp. A failed pull, or a newest date 6 or more days
+old, emails `ERROR_ALERT_EMAILS` or else `PLATFORM_ADMIN_EMAILS`. A
+change of that state emails at once. The same state sends one reminder
+a day, and no more than one of those notes in that day. The note says
+the board mid is used. The desk screen still adds cash over the rolling
+24 hours before each deal. The server's large-cash check is the entity day.
+
+Not done: the form's own 24-hour hint still values earlier rows from the board
+when a row carries no server figure; the server's check is the one that binds.
+Cheques and remittances are valued in dollars already and are unchanged.
+Deals posted before this keep the board value they stored; nothing is
+backfilled, and the ticket's look back still applies if a real shop has traded.
+The feed has not been pulled from this sandbox, which cannot reach the bank;
+the parser is tested on the feed's shape.
+
+Checked on PostgreSQL 16: `server/tests/canada-boc-threshold.postgres.test.ts`
+(17 tests; the 8 that post a deal failed before the change),
+`server/tests/boc-daily-rates.postgres.test.ts`, two new tests in
+`server/tests/quote.postgres.test.ts`, and
+`tests/e2e/canada-line-value-seam.spec.ts`. Not reviewed by Compliance. Not
+checked on hosted staging.
 ## Server errors are kept, counted and emailed; a public status answer (8 December 2026)
 
 A request that failed with a 500 used to write one line to the host's log.
@@ -1612,14 +1711,18 @@ deliberately retained until external hot-linking can be ruled out.
 
 1. **Resend API key rotation** (issue #32) — the key passed through chat;
    rotation cannot be verified from the repo. Open until confirmed rotated.
-2. **Canadian compliance valuation** (issue #631) — still present at
-   `cab672f`: exchange posting values incoming foreign cash using the frozen
-   board mid (`server/src/ledger/service.ts`, `inputHome`) and uses that value
-   for identification and `cash_in_home`. The Canadian screen still falls
-   back to a one-for-one rate when its cross is missing
-   (`os-src/cdos-txmodal.jsx`, `cashInHome`). The issue tracks the required
-   Bank of Canada valuation separately from the shop's deal price. A green
-   operating-day test does not resolve that tracked launch blocker.
+2. **Canadian compliance valuation** (issue #631) — changed in code on
+   8 December 2026 and not yet reviewed by Compliance. A Canadian desk now
+   measures the 3,000 line, the 10,000 line and the 24-hour total at the
+   Bank of Canada's daily rate, on both the frozen-quote post and the direct
+   post, and stores that value as `cash_in_home`. The deal's price stays at
+   the board rate. The screen takes the value from the server's preview and
+   no longer values foreign cash one for one. See the entry at the top of
+   this file. Still open: Compliance has not ruled on a stale bank rate
+   (a late feed against a currency the bank stopped publishing), and until
+   it does a stale rate is valued both ways and the higher figure is used.
+   It stays a launch blocker until Compliance clears it and it is verified
+   on staging.
 3. **Embedded database differs from Postgres** (issue #404) — PGlite still
    runs the boot DDL and selected migrations rather than the complete list.
    The default server test command fails account switching because
@@ -1659,8 +1762,9 @@ Public `GET /api/health` is process-up only. It returns `{ ok: true, service: "c
    `verified`). The identification and large-cash lines stay the pack's.
    The platform desk tile counts those customers and that standing from
    `desk_clients`, not from the browser blob.
-2. Resolve the tracked Canadian valuation gap (#631) before treating that
-   walkthrough as evidence for a real Canadian shop opening.
+2. Have Compliance review the Canadian valuation change (#631) and rule on
+   a stale Bank of Canada rate before treating that walkthrough as evidence
+   for a real Canadian shop opening.
 
 ## Last reviewed
 
