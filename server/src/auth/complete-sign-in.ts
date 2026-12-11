@@ -8,6 +8,7 @@ import { schema } from "../db/index.js";
 import { audit } from "../audit.js";
 import { createSession } from "./sessions.js";
 import { tenantPlan } from "../routes/tenant.js";
+import { transfersAvailable } from "../ledger/transfers-gate.js";
 import { eq } from "drizzle-orm";
 import { SIGN_IN_AUDIT, signInAuditDetail } from "./signin-audit.js";
 
@@ -23,6 +24,8 @@ export type DeskUserPayload = {
   authorizedBranchIds: string[];
   mustChangePassword: boolean;
   plan: string;
+  /* Transfers are off for a real shop (CD-111); the desk hides the app. */
+  transfersAvailable: boolean;
 };
 
 export function sessionCookieOptions(): {
@@ -50,6 +53,7 @@ export async function deskUserPayload(db: Db, user: typeof schema.staffUsers.$in
     authorizedBranchIds: user.authorizedBranchIds,
     mustChangePassword: user.mustChangePassword,
     plan: await tenantPlan(db, user.tenantId),
+    transfersAvailable: await transfersAvailable(db, user.tenantId),
   };
 }
 

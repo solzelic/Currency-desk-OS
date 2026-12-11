@@ -1,3 +1,34 @@
+## Transfers are off for a real shop until the server keeps them (CD-111, #599, 11 December 2026)
+
+Transfers (EFT) live only in each browser's local storage. A wire with no
+server record is a wire nobody can report, so until transfer records are
+kept on the server (#597) a real shop cannot send or receive one.
+
+- `POST /api/ledger/remittances/send` and `/receive` answer 422
+  `TRANSFERS_NOT_AVAILABLE` for a real shop, for every role, before the
+  customer is screened, before the idempotency row is read and before
+  anything is written (`server/src/ledger/transfers-gate.ts`, run from the
+  routes with the application database). Each refusal is audited as
+  `transfer.refused_real_shop` with the route and the retry key only.
+- A test shop (`tenants.is_test_shop`: the staging demo, the staging
+  door's shops, and a test harness's shops through `markTestShop` in
+  `seed.ts`) keeps them. Settling or writing off an obligation is not gated.
+- Every desk sign-in payload (`deskUserPayload`, so password and
+  Google/Microsoft sign-in), `/api/auth/me` and the sign-up answer carry
+  `transfersAvailable`. The desk turns Transfers on only for an explicit
+  `true`: for anything else it drops the app from the app bar and the
+  phone's More list, says why in its place and in Settings > Transfers, and
+  Compliance builds no EFT cluster from the browser's store. Nothing already
+  in a browser is deleted.
+- Local `dev:prototype` on PGlite is a real shop, so Transfers are off there.
+  Switching on later needs #597's records and the shop's FINTRAC
+  registration listing money transferring.
+
+This re-cuts #671 onto staging (#671 was based on main). No migration.
+Staging's sanctions hold (`screening-hold.postgres.test.ts`) posts
+transfers on the demo shop, so that harness now marks it a test shop, as
+#671 did for the other harnesses.
+
 ## Settings drawn to the new design (11 December 2026)
 
 On `feat/settings-design`, based on `staging`. Jakob asked for the new
