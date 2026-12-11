@@ -18,6 +18,30 @@ before the answer returns, and posting it a second time can move cash twice.
 
 Checked with `server/tests/auth.test.ts` and `server/tests/monitoring.test.ts`.
 
+## One subscription price list (8 December 2026)
+
+The desk and the server were still carrying the old plan list, Basic
+US$199, Pro US$499 and Premium US$749, next to the current one. Setup
+offered those old names and prices. The control panel's desk list showed
+Basic and Pro. Full System was still priced at 499 in the onboarding
+plan step and in the admin monthly-recurring figure.
+
+There is one list now, `shared/plan-catalog.js`. Rates is US$299 a month,
+Full System US$599 and the AI Bundle US$749. Annual billing is 10% off,
+worked in cents and rounded once (Full System is US$6,469.20 a year).
+There is no setup fee. The stored tier ids stay `basic`, `pro` and
+`premium`, because that is what a tenant row already holds. The names
+on the setup wizard, Billing & plan, the Store, Texts and the control
+panel come from that file. So does the onboarding plan step and the
+admin recurring-revenue figure.
+
+A KYC check tier named Basic is a different list and was left as it was.
+Sign-up v2.1 still quotes per location in Canadian dollars (750 / 599 /
+299). That is that flow's billing currency, not the old US dollar list.
+
+Checked with `server/tests/plan-catalog.test.ts`. Not yet checked on
+hosted staging.
+
 ## Server errors are kept, counted and emailed; a public status answer (8 December 2026)
 
 A request that failed with a 500 used to write one line to the host's log.

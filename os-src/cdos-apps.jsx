@@ -261,7 +261,7 @@ ${snap}`;
   }
 
   function AppStore({ installed, available, locked, plan, coming, onAdd, onRemove, onOpen, onUpgrade }) {
-    const planName = { basic: 'Basic', pro: 'Pro', premium: 'Premium' }[plan] || '';
+    const planName = (window.CDOS.planCatalog && window.CDOS.planCatalog.label(plan)) || '';
     return (<div className="st-wrap">
       <div className="st-head">
         <div className="st-logo"><Ic n="storefront" s={22} c="var(--cd-on-ink)" /></div>

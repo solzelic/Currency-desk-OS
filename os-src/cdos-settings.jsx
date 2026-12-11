@@ -1575,14 +1575,11 @@
         </div>)}
 
         {tab === 'billing' && (() => {
-          const PLANS = [
-            { id: 'basic', name: 'Rates', price: 299, tag: 'Rate board only', feat: ['Live buy/sell Rate Board', 'Published customer storefront', 'Scrolling ticker tape', 'Single location', 'Email support'], excl: ['Ledger, Transfers & Cheques', 'Compliance & KYC', 'AI Assistant'] },
-            { id: 'pro', name: 'Full System', price: 599, tag: 'The full platform', feat: ['Everything in Rates', 'Ledger, Transfers, Cheques & bill pay', 'Clients · KYC + Compliance filings', 'Dashboard, Reports & Vault', 'Till, Branch network & multi-location', 'Unlimited staff seats'], excl: ['AI Assistant'] },
-            { id: 'premium', name: 'AI Bundle', price: 749, tag: 'Everything, incl. AI', best: true, feat: ['Everything in Full System', 'AI desk Assistant on your live numbers', 'Priority phone & email support', 'Early access to new tools'], excl: [] },
-          ];
+          const catalog = window.CDOS.planCatalog;
+          const PLANS = catalog.plans.map((p) => ({ id: p.id, name: p.name, price: p.monthlyUsd, tag: p.tag, feat: p.feat, excl: p.excl, best: !!p.best }));
           const plan = settings.billingPlan || 'premium';
           const cycle = settings.billingCycle || 'monthly';
-          const price = (pl) => pl == null ? null : (cycle === 'annual' ? pl.price * 12 * 0.9 : pl.price);
+          const price = (pl) => pl == null ? null : catalog.chargeUsd(pl.price, cycle);
           const cur = PLANS.find(p => p.id === plan) || PLANS[2];
           const seats = (window.CDOS.STAFF || []).length;
           const locs = (branches || []).length;
@@ -1640,7 +1637,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
                   {pl.best && <span className="absolute" style={{ top: -9, right: 12, background: CD.brass, color: 'var(--cd-on-ink)', fontSize: 9, fontWeight: 700, letterSpacing: '.05em', padding: '2px 7px', borderRadius: 999, fontFamily: 'Space Mono, monospace' }}>BEST VALUE</span>}
                   <div className="flex items-center justify-between"><span className="text-[14px] font-bold" style={{ color: CD.ink }}>{pl.name}</span>{on ? <span className="text-[9px] px-1.5 py-0.5 font-semibold flex items-center gap-1" style={{ background: CD.ink, color: 'var(--cd-on-ink)', borderRadius: 999 }}><Ic n="check" s={10} c="var(--cd-on-ink)" /> CURRENT</span> : null}</div>
                   <div className="mt-1"><span className="text-xl font-bold" style={{ color: CD.ink, fontFamily: 'Space Mono, monospace' }}>{fmt(price(pl), 'USD')}</span><span className="text-[11px]" style={{ color: CD.mute }}>/{cycle === 'annual' ? 'yr' : 'mo'}</span></div>
-                  <div className="text-[10.5px] mb-2" style={{ color: cycle === 'annual' ? CD.green : CD.mute }}>{cycle === 'annual' ? `${fmt(pl.price * 0.9, 'USD')}/mo equivalent · 10% annual savings` : pl.tag}</div>
+                  <div className="text-[10.5px] mb-2" style={{ color: cycle === 'annual' ? CD.green : CD.mute }}>{cycle === 'annual' ? `${fmt(catalog.annualPerMonthUsd(pl.price), 'USD')}/mo equivalent · 10% annual savings` : pl.tag}</div>
                   <div className="space-y-1 flex-1">
                     {pl.feat.map((f, i) => <div key={i} className="flex items-start gap-1.5 text-[11px]" style={{ color: CD.text }}><Ic n="check" s={12} c={CD.green} /><span>{f}</span></div>)}
                     {pl.excl.map((f, i) => <div key={'x' + i} className="flex items-start gap-1.5 text-[11px]" style={{ color: CD.faint }}><Ic n="x" s={12} c={CD.faint} /><span style={{ textDecoration: 'line-through' }}>{f}</span></div>)}
