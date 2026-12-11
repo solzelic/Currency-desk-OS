@@ -1,6 +1,7 @@
 /* Real HTTP/session/capability/audit integration on a fresh PGlite database.
-   Only ledger principal mirroring and posting are mocked: this suite proves
-   the refusal reaches the app audit trail without calling the money service.
+   Only ledger principal mirroring, the ledger-side sanctions screen and
+   posting are mocked: this suite proves the refusal reaches the app audit
+   trail without calling the money service.
    transfers-off.postgres.test.ts separately checks actual financial writes. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
@@ -17,6 +18,12 @@ import * as auditWriter from "../src/audit.js";
 vi.mock("../src/ledger/principal.js", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/ledger/principal.js")>(),
   ensureLedgerPrincipal: vi.fn().mockResolvedValue(undefined),
+}));
+/* Money routes screen the customer on the ledger pool before posting. The
+   refusal comes before that screen; a test shop's post passes a clear one. */
+vi.mock("../src/screening/gate.js", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../src/screening/gate.js")>(),
+  guardCustomerMoney: vi.fn(async () => ({ hold: false, outcome: "clear", hit: null, hits: [], lists: [] })),
 }));
 
 const ACTION = "transfer.refused_real_shop";
@@ -42,7 +49,7 @@ beforeAll(async () => {
   handle = await createDb();
   await seed(handle.db);
   app = await buildApp(handle.db);
-  // No connection is opened: both operations that use the ledger pool are mocked.
+  // No connection is opened: every operation that uses the ledger pool is mocked.
   registerLedgerRoutes(app, handle.db, "postgres://unused/never-connected");
   const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { staffId: "r.haddad", password: DEMO.password } });
   expect(login.statusCode, login.body).toBe(200);

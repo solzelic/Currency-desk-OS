@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { createDb, type DbHandle } from "../src/db/index.js";
-import { DEMO, seed } from "../src/seed.js";
+import { DEMO, markTestShop, seed } from "../src/seed.js";
 import { TELLER_HOLD_MESSAGE } from "../src/screening/gate.js";
 import { rescreenAll } from "../src/screening/gate.js";
 
@@ -52,6 +52,8 @@ postgres("sanctions hold and review", () => {
     pool = new pg.Pool({ connectionString: isolatedUrl });
     handle = await createDb();
     await seed(handle.db);
+    /* This desk sends and receives transfers below; a test shop keeps them (CD-111). */
+    await markTestShop(handle.db);
     app = await buildApp(handle.db);
     await desk();
   });
