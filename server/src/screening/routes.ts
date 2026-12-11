@@ -12,6 +12,7 @@ import { LPEPR_TASK, mayReviewScreening, NAME_OFFICER_MESSAGE, screenSubject, TE
 import { PEP_TIERS, TIER_NUMBER } from "../idv/tiers.js";
 import type { ScreeningProvider } from "./provider.js";
 import { SCORE_THRESHOLD_PLACEHOLDER, THRESHOLD_SIGNOFF } from "./names.js";
+import { attachPoolErrorHandler } from "../db/pool-error.js";
 
 const idCheckBody = z.object({
   clientId: z.string().trim().min(1).max(80),
@@ -38,6 +39,7 @@ export function registerScreeningRoutes(
   /* Present so a caller can pass a vendor later. This route never calls it. */
   void options?.provider;
   const pool = new pg.Pool({ connectionString: databaseUrl });
+  attachPoolErrorHandler(pool);
   app.addHook("onClose", async () => { await pool.end(); });
 
   async function namedOfficer(legalEntityId: string): Promise<string | null> {
