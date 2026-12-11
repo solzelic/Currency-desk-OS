@@ -1,3 +1,30 @@
+## Settings drawn to the new design (11 December 2026)
+
+On `feat/settings-design`, based on `staging`. Jakob asked for the new
+Settings designs to be brought into the desk, to be updated from here on.
+The Settings window now follows the Settings design file: a 262px rail with
+search first, a white My account card, and the groups Pricing, At the
+counter, Clients & compliance, Branches & team, Reports & tools, Business
+and You, each item with its app icon. Every section opens with a small
+group eyebrow, a serif title and one line on what it is for. Rows in a
+group draw as one white card split by hairlines, with bold labels and
+softer help; segmented controls are a grey track with a raised pill, and
+switches are green when on. Rates & fees is now the Rate board, grouped
+as Market rates, Pricing, Spread by currency, Margin guardrails and
+Pay-out, with its Save in a dark bar that stays in view. Locations, tills
+& people is now Branch network, Billing & plan is Billing & payment, and
+Staff roles & permissions is Role presets. Business profile, the FINTRAC
+identity and Receipts content are label-left rows, and My account follows
+the design's order with a three-way Theme control. No setting, settings
+key, control or role rule was removed, and the server is unchanged. The
+design's rows with no server behind them (rate feed interval and fallback,
+publishing rules, the Dashboard, Audit Trail and AI Assistant sections,
+locked-till take-over, desk and receipt language, an unsaved-changes bar
+across all sections) are not built. The e2e specs that found the rail by
+its old 212px width now use `.settings-nav`, the rates and deal specs use
+the Rate board name, and the dash ratchet baseline drops to the new,
+lower counts.
+
 ## The server owns the deal fee (CD-14, #457, 11 December 2026)
 
 On `fix/cd-14-deal-fee`, based on `staging`. The owner's decisions of 11
