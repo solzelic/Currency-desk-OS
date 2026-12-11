@@ -39655,7 +39655,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line
       }
     }, /*#__PURE__*/React.createElement("input", {
-      value: override ? manualRate : heldRateText || serverRateText || 'Rate unavailable',
+      value: override ? manualRate : heldRateText || serverRateText || (amtN > 0 && !quotePending ? 'Rate unavailable' : ''),
+      placeholder: quotePending ? 'Pricing…' : 'Enter an amount',
       onFocus: () => {
         if (!override && !lockLive) {
           setManualRate(serverRateText);

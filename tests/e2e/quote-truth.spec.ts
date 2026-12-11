@@ -262,6 +262,10 @@ test("Post stays disabled until the preview arrives", async ({ page }) => {
   await expect(post).toBeDisabled();
   await expect(page.locator(".cd-tx-receive")).not.toHaveText(/\d/);
   await expect(page.locator(".cd-tx-rate-line .cd-tx-rate-shown")).not.toHaveText(/\d/);
+  /* While the server prices it, the board field is empty and says so,
+     not "Rate unavailable". */
+  await expect(page.locator(".cd-tx-rate")).toHaveValue("");
+  await expect(page.locator(".cd-tx-rate")).toHaveAttribute("placeholder", "Pricing\u2026");
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS, "loading-390.png") });
   const topAt = () => post.evaluate((el) => el.getBoundingClientRect().top);
