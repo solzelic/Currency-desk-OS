@@ -965,6 +965,15 @@
       <Row title="Default commission" desc={owner ? 'Suggested flat fee pre-filled on a new deal.' : RATES_FIELD}>
         {owner ? num('defaultFee', rates.defaultFee, settings.baseCurrency || 'CAD', v => setKey('defaultFee', v)) : shown('defaultFee', rates2(rates.defaultFee) + ' ' + (settings.baseCurrency || 'CAD'))}
       </Row>
+      {/* CD-14: the server prices the fee; staff may still change it on a
+          deal. A cut past this line asks at Post: a warning the teller
+          confirms, or a supervisor's PIN. Raising the fee never asks. */}
+      <Row title="Fee discount warning" desc={owner ? 'A fee cut by more than this, against the shop fee, shows a warning before the deal posts. Every change is in the audit trail.' : RATES_FIELD}>
+        {owner ? num('feeDiscountWarnPct', rates.feeDiscountWarnPct ?? 50, '%', v => setKey('feeDiscountWarnPct', v)) : shown('feeDiscountWarnPct', rates2(rates.feeDiscountWarnPct ?? 50) + '%')}
+      </Row>
+      <Row title="Past the warning" desc={owner ? 'Warn lets the teller post after they confirm (logged). Supervisor approves asks a supervisor, a manager or the owner for their PIN at the same till.' : RATES_FIELD}>
+        {owner ? <span data-rates-field="feeDiscountApproval"><Seg value={rates.feeDiscountApproval === 'approve' ? 'approve' : 'warn'} onPick={v => setKey('feeDiscountApproval', v)} opts={[['warn', 'Warn only'], ['approve', 'Supervisor approves']]} /></span> : shown('feeDiscountApproval', rates.feeDiscountApproval === 'approve' ? 'Supervisor approves' : 'Warn only')}
+      </Row>
       <div className="mt-5 mb-1 text-sm font-medium flex items-center gap-1.5" style={{ color: CD.ink }}><Ic n="activity" s={15} c={CD.ink} /> Margin floor</div>
       <div className="text-[11px] mb-1" style={{ color: CD.mute }}>The New Transaction screen shows a live margin meter (FX spread + fee as a % of pay-in). Set the healthy target and the floor below which a teller must override.</div>
       <Row title="Target margin" desc={owner ? 'At or above this, the meter reads green.' : RATES_FIELD}>

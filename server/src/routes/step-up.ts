@@ -21,7 +21,12 @@ import { schema, type Db } from "../db/index.js";
 
 /* What a PIN may approve. A new action is added here, named for the
    route that spends it. */
-export const STEP_UP_ACTIONS = ["till.handover.approve"] as const;
+export const STEP_UP_ACTIONS = [
+  "till.handover.approve",
+  /* CD-14: a supervisor approves a fee cut over the owner's line, at the
+     same till. The target is the quote id; quotes/service.ts spends it. */
+  "deal.fee.approve",
+] as const;
 export type StepUpAction = (typeof STEP_UP_ACTIONS)[number];
 /* Long enough to type a count, short enough that a token left on a
    screen is worth little. */

@@ -17,10 +17,13 @@ import {
 } from "./cost-basis.js";
 import { AU_V2_PACK_ID, australiaIdentification } from "./australia-rules.js";
 import {
+  cashReceived,
   countryIdentification,
   isBookingErrorReason,
+  staticWindow,
   type IdentificationDeal,
 } from "./canada-rules.js";
+import { entityZone } from "./branch-zone.js";
 import {
   baselineIdentification,
   foreignCurrencyIdentification,
@@ -44,7 +47,8 @@ import {
   type JurisdictionPack,
 } from "./jurisdiction.js";
 import { idKindForDeal } from "./compliance-gate.js";
-import { canadaExchangeLines, type CanadaExchangeLines } from "./canada-threshold.js";
+import { canadaExchangeLines, OVER_EVERY_LINE, type CanadaExchangeLines } from "./canada-threshold.js";
+import { FEE_BELOW_LINE_MESSAGE } from "../rates/deal-fee.js";
 import {
   PH_BOOK_MESSAGE,
   PH_PAYOUT_BLOCK_MESSAGE,
@@ -136,6 +140,13 @@ export type FrozenQuote = {
   usdLargeNotes?: boolean | null;
   usdNoteSerials?: string[] | null;
   reportSuspicion?: boolean | null;
+  /* CD-14. What the post was told about a fee cut. The quote service
+     decides these against the owner's settings; the ledger stores them
+     on the deal. warningAccepted: the teller saw the discount warning
+     and went on. approvedBy: the staff id of the supervisor whose PIN
+     approved the cut. */
+  feeWarningAccepted?: boolean;
+  feeApprovedBy?: string | null;
 };
 export class LedgerError extends Error {
   readonly next?: string;
@@ -155,6 +166,14 @@ export class LedgerError extends Error {
   }
 }
 
+/* CD-14. A fee cut that would carry a deal under a line it reaches at the
+   pricing fee. The message is the owner's, exact. `line` says which line,
+   for the compliance log; it is not shown to the teller. */
+export class FeeBelowLineError extends LedgerError {
+  constructor(readonly line: "id" | "report" | "rolling") {
+    super("FEE_BELOW_LINE", FEE_BELOW_LINE_MESSAGE);
+  }
+}
 
 function reportLineOf(pack: JurisdictionPack): Decimal | null {
   try {
@@ -163,6 +182,78 @@ function reportLineOf(pack: JurisdictionPack): Decimal | null {
   } catch {
     return null;
   }
+}
+
+/* CD-14. On a Canadian desk the lines are measured on the total cash the
+   customer hands over, in Canadian dollars, fee included. FINTRAC's
+   guidance on large cash transactions: a large cash transaction is when
+   "you receive $10,000 or more in cash in a single transaction", with no
+   carve-out for a fee:
+   https://fintrac-canafe.canada.ca/guidance-directives/transaction-operation/lctr-doie/lctr-doie-eng
+   The fee on an exchange is always a separate cash receipt in the home
+   currency (the till takes it as its own "in" line and the journal books
+   it to revenue:fee). No exchange path nets it off the payout, so adding
+   it here counts it exactly once. The same figure is stored as
+   cash_in_home, which the 24-hour total reads back, so the rolling count
+   carries it too. The identification line takes the higher leg as
+   before, with the fee on the leg the customer hands over. Every other
+   pack is unchanged: its own rules say what its lines count. */
+export function cashWithFee(
+  canada: CanadaExchangeLines | null,
+  lineHome: Decimal,
+  fee: Decimal,
+): { cashHome: Decimal; idHome: Decimal } {
+  if (!canada) return { cashHome: lineHome, idHome: lineHome };
+  const cashHome = lineHome.add(fee);
+  if (canada.idHome.eq(OVER_EVERY_LINE)) return { cashHome, idHome: canada.idHome };
+  const incoming = canada.incoming.idHome ? canada.incoming.idHome.add(fee) : null;
+  const outgoing = canada.outgoing.idHome;
+  const idHome = incoming && outgoing
+    ? (incoming.gte(outgoing) ? incoming : outgoing)
+    : (incoming ?? outgoing ?? OVER_EVERY_LINE);
+  return { cashHome, idHome };
+}
+
+/* CD-14, the guard. A fee cut must never carry a deal from at or over a
+   line to under it, against the same deal at the pricing fee. The lines
+   are the identification line (the pack's and the desk's own), the
+   large-cash report line, and the 24-hour total of cash received against
+   the report line (the conductor, and the person acted for when one is
+   named). Returns the line crossed, or null. A raised fee can only move a
+   deal up over a line, which is allowed, so the caller asks only on a cut. */
+async function feeCutCrossesLine(
+  client: pg.PoolClient,
+  actor: LedgerActor,
+  pack: JurisdictionPack,
+  deal: {
+    atPricing: { cashHome: Decimal; idHome: Decimal };
+    atCharged: { cashHome: Decimal; idHome: Decimal };
+    customerId: string;
+    onBehalfOf: string | null | undefined;
+    at: Date;
+  },
+): Promise<"id" | "report" | "rolling" | null> {
+  const crossed = (line: Decimal | null, pricing: Decimal, charged: Decimal) =>
+    line !== null && line.gt(0) && pricing.gte(line) && charged.lt(line);
+  const packLine = await resolveIdThreshold(client, actor.legalEntityId, pack);
+  const deskLine = await deskIdLine(client, actor.legalEntityId);
+  for (const line of [packLine, deskLine])
+    if (crossed(line, deal.atPricing.idHome, deal.atCharged.idHome)) return "id";
+  const report = await resolveReportThreshold(client, actor.legalEntityId, pack);
+  if (crossed(report, deal.atPricing.cashHome, deal.atCharged.cashHome)) return "report";
+  if (report !== null && report.gt(0)) {
+    const window = staticWindow(deal.at, await entityZone(client, actor.legalEntityId));
+    const axes: Array<["conductor" | "on_behalf_of", string | null]> = [
+      ["conductor", deal.customerId.trim() || null],
+      ["on_behalf_of", String(deal.onBehalfOf ?? "").trim().toLowerCase() || null],
+    ];
+    for (const [axis, key] of axes) {
+      if (!key) continue;
+      const prior = await cashReceived(client, actor.legalEntityId, window, axis, key);
+      if (crossed(report, prior.add(deal.atPricing.cashHome), prior.add(deal.atCharged.cashHome))) return "rolling";
+    }
+  }
+  return null;
 }
 
 function usesBoardRate(value: CanadaExchangeLines["recorded"]): boolean {
@@ -904,12 +995,29 @@ export class LedgerService {
       const lineHome = canada
         ? (canada.recorded === canada.incoming && usesBoardRate(canada.recorded) ? inputHome : (canada.cashInHome ?? inputHome))
         : inputHome;
-      const idHome = canada ? canada.idHome : lineHome;
+      /* CD-14: the cash the customer hands over, fee included, on a
+         Canadian desk. See cashWithFee. */
+      const { cashHome, idHome } = cashWithFee(canada, lineHome, fee);
+      /* CD-14, the guard. The quote keeps the shop's pricing fee beside
+         the fee charged. A cut that would carry this deal under a line
+         it reaches at the pricing fee is refused. A quote saved before
+         the pricing fee was kept has none, and is judged as charged. */
+      const pricingFee = row.pricing_fee_cad == null ? null : new Decimal(String(row.pricing_fee_cad));
+      if (canada && pricingFee !== null && fee.lt(pricingFee)) {
+        const line = await feeCutCrossesLine(client, actor, pack, {
+          atPricing: cashWithFee(canada, lineHome, pricingFee),
+          atCharged: { cashHome, idHome },
+          customerId: quote.customerId,
+          onBehalfOf: quote.thirdParty ? quote.thirdPartyName : null,
+          at: Number.isNaN(dealTime.getTime()) ? new Date() : dealTime,
+        });
+        if (line) throw new FeeBelowLineError(line);
+      }
       const compliance = await this.requireIdentification(
         client,
         actor,
         pack,
-        phValue ? phValue.pesos : lineHome,
+        phValue ? phValue.pesos : cashHome,
         customer.rows[0].id_status,
         {
           kind: "exchange",
@@ -1149,6 +1257,8 @@ export class LedgerService {
         rate: fixed(rate, 12),
         marketMid: fixed(mid, 12),
         feeCad: fixed(fee),
+        /* CD-14: the shop's pricing fee, when the quote kept one. */
+        pricingFeeCad: pricingFee === null ? null : fixed(pricingFee),
         spreadCad: fixed(spread),
         rateBoardPublicationId: quote.rateBoardPublicationId,
         marketSnapshotId: quote.marketSnapshotId,
@@ -1173,7 +1283,7 @@ export class LedgerService {
         },
       };
       await client.query(
-        "INSERT INTO ledger_transactions (transaction_id,transaction_ref,tenant_id,legal_entity_id,branch_id,workspace_id,till_id,customer_id,actor_id,from_currency,to_currency,input_amount,output_amount,rate,fee_cad,spread_cad,purpose,source_of_funds,third_party,third_party_name,compliance_captured_by,compliance_captured_at,quote_id,market_mid,rate_board_publication_id,market_snapshot_id,rate_source_type,quote_override_id,posted_at,realized_pnl_home,cost_of_sale_home,deal_kind,received_instrument,disbursed_instrument,jurisdiction_pack_id,jurisdiction_pack_version,home_currency,compliance_threshold_rate,compliance_threshold_rate_at,cash_in_home,identity_number,note_serials,receipt_facts,compliance_threshold_rate_source,compliance_threshold_rate_date,compliance_threshold_rate_stale,compliance_threshold_rate_reason,compliance_threshold_boc_rate,compliance_threshold_boc_date,compliance_threshold_boc_home,compliance_threshold_board_rate,compliance_threshold_board_date,compliance_threshold_board_home,compliance_threshold_review) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54)",
+        "INSERT INTO ledger_transactions (transaction_id,transaction_ref,tenant_id,legal_entity_id,branch_id,workspace_id,till_id,customer_id,actor_id,from_currency,to_currency,input_amount,output_amount,rate,fee_cad,spread_cad,purpose,source_of_funds,third_party,third_party_name,compliance_captured_by,compliance_captured_at,quote_id,market_mid,rate_board_publication_id,market_snapshot_id,rate_source_type,quote_override_id,posted_at,realized_pnl_home,cost_of_sale_home,deal_kind,received_instrument,disbursed_instrument,jurisdiction_pack_id,jurisdiction_pack_version,home_currency,compliance_threshold_rate,compliance_threshold_rate_at,cash_in_home,identity_number,note_serials,receipt_facts,compliance_threshold_rate_source,compliance_threshold_rate_date,compliance_threshold_rate_stale,compliance_threshold_rate_reason,compliance_threshold_boc_rate,compliance_threshold_boc_date,compliance_threshold_boc_home,compliance_threshold_board_rate,compliance_threshold_board_date,compliance_threshold_board_home,compliance_threshold_review,pricing_fee_cad,fee_changed_by,fee_changed_at,fee_change_reason,fee_warning_accepted,fee_approved_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60)",
         [
           transactionId,
           transactionRef,
@@ -1216,10 +1326,12 @@ export class LedgerService {
           home,
           compliance.rate,
           compliance.rateAt,
-          /* Home value of what the customer paid, not the fee. Same
+          /* Home value of the cash the customer handed over. Same
              figure the large-cash window will read back. On a Canadian
-             desk it is the value at the Bank of Canada's rate. */
-          fixed(lineHome),
+             desk it is the value at the Bank of Canada's rate, and it
+             includes the fee (CD-14, see cashWithFee). Elsewhere it is
+             the exchange amount alone, as before. */
+          fixed(cashHome),
           serbia.identityNumber,
           serbia.noteSerials ? JSON.stringify(serbia.noteSerials) : null,
           serbia.receiptFacts ? JSON.stringify(serbia.receiptFacts) : null,
@@ -1227,6 +1339,16 @@ export class LedgerService {
           canada?.incoming.source ? canada.incoming.rateDate : null,
           canada?.incoming.source ? canada.incoming.stale : null,
           ...canadaRecord(canada),
+          /* CD-14: the shop's pricing fee beside the fee charged (fee_cad),
+             who set a different fee on the quote, when (the database's
+             clock, from the quote), why if they said, and what the post
+             was told about a cut. */
+          pricingFee === null ? null : fixed(pricingFee),
+          row.fee_changed_by ?? null,
+          row.fee_changed_at ?? null,
+          row.fee_change_reason ?? null,
+          quote.feeWarningAccepted === true,
+          quote.feeApprovedBy ?? null,
         ],
       );
       for (const [account, side, value] of journal)
@@ -1485,12 +1607,14 @@ export class LedgerService {
       const lineHome = canada
         ? (canada.recorded === canada.incoming && usesBoardRate(canada.recorded) ? inputHome : (canada.cashInHome ?? inputHome))
         : inputHome;
-      const idHome = canada ? canada.idHome : lineHome;
+      /* CD-14: the cash the customer hands over, fee included, on a
+         Canadian desk. See cashWithFee. */
+      const { cashHome, idHome } = cashWithFee(canada, lineHome, fee);
       const compliance = await this.requireIdentification(
         client,
         actor,
         pack,
-        phValue ? phValue.pesos : lineHome,
+        phValue ? phValue.pesos : cashHome,
         customer.rows[0].id_status,
         {
           kind: "exchange",
@@ -1548,7 +1672,7 @@ export class LedgerService {
           client,
           actor.legalEntityId,
           pack,
-          lineHome,
+          cashHome,
           request.purpose,
           request.sourceOfFunds,
           { kind: "exchange" },
@@ -1649,11 +1773,12 @@ export class LedgerService {
           pack.homeCurrency,
           compliance.rate,
           compliance.rateAt,
-          /* Home value of what the customer paid, not the fee. The
-             large-cash window reads this column. The fee is a separate
-             cash receipt and is not part of the exchange amount. On a
-             Canadian desk it is the value at the Bank of Canada's rate. */
-          fixed(lineHome),
+          /* Home value of the cash the customer handed over. The
+             large-cash window reads this column. On a Canadian desk it
+             is the value at the Bank of Canada's rate, and it includes
+             the fee, which is a separate cash receipt (CD-14, see
+             cashWithFee). Elsewhere it is the exchange amount alone. */
+          fixed(cashHome),
           serbia.identityNumber,
           serbia.noteSerials ? JSON.stringify(serbia.noteSerials) : null,
           serbia.receiptFacts ? JSON.stringify(serbia.receiptFacts) : null,

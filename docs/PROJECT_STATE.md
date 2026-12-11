@@ -15,6 +15,57 @@ For the status page, a busy skip counts like a fresh skip, not as a rates
 failure. Manual publishing, pricing, rate locks and provider credentials
 (item 3) are unchanged. No migration. This re-cuts #702 onto staging.
 
+## The server owns the deal fee (CD-14, #457, 11 December 2026)
+
+On `fix/cd-14-deal-fee`, based on `staging`. The owner's decisions of 11
+December 2026 replace the older #457 ruling. The server now works out the
+shop's fee for a deal from Settings (`defaultFee`, `feeTiers`), with an exact
+port of the browser's `feeFor` (`server/src/rates/deal-fee.ts`). Quote
+preview and create return it as `pricingFeeCad`. Staff can still type
+another fee, with no lock, no PIN and no required reason; a fee the browser
+sends is the fee charged. Migration `101_deal_fee_pricing` (092, 093, 094
+and 100 are claimed by open changes) adds `pricing_fee_cad`,
+`fee_changed_by`, `fee_changed_at` (database clock) and `fee_change_reason`
+to `quotes` and `ledger_transactions`, and `fee_warning_accepted` and
+`fee_approved_by` to `ledger_transactions`. The quote trigger now freezes
+the four quote columns too. These are ledger tables, so the migration does
+not run on PGlite. Every posted deal whose fee differs from the shop's
+writes `deal.fee_changed` to the audit trail. The row records the deal, who
+made it, who changed the fee, the old and new fee, the discount and the
+database time. Its Audit Trail line reads, for example, "CD-... · Deal by
+m.costa · Fee changed by m.costa · Fee 10.00 to 1.00, 90.00% off · Discount
+warning accepted".
+
+Two owner-only settings sit in Settings, Rates & fees, under Default
+commission. "Fee discount warning" (`feeDiscountWarnPct`) defaults to 50%.
+"Past the warning" (`feeDiscountApproval`) is either Warn only (the default)
+or Supervisor approves. A cut deeper than the line opens a question in the
+deal pop-up. In warn mode the teller can post anyway, and the deal records
+`fee_warning_accepted`. In approve mode, a supervisor, branch manager or
+administrator types their PIN at the same till. The PIN check mints a
+CD-140 step-up token (`deal.fee.approve`, bound to the quote), and the post
+spends it. With no token the server answers 422 `FEE_APPROVAL_REQUIRED`.
+With a token from anyone else, or one for another quote, it answers 422
+`FEE_APPROVAL_REFUSED`. Raising the fee never asks. There is no setup step
+for fees, so the settings are not in setup.
+
+On a Canadian desk, the 3,000 ID line, the 10,000 large-cash line,
+`cash_in_home` and the 24-hour total now count the cash handed over,
+including the fee, counted once (`cashWithFee` in
+`server/src/ledger/service.ts`). The fee can never take a deal from at or
+over a line to under it. The post is refused with "This fee cannot be
+changed. Ask a supervisor." (422 `FEE_BELOW_LINE`) and logged as
+`deal.fee_change_refused` for compliance review.
+
+In the deal pop-up, the fee is prefilled with the server's figure. It shows
+"Shop fee 3.00" when changed, and the quote card reads "Customer gives CAD
+203.00 (incl. fee 3.00)". "What this amount needs" and "Till after this
+deal" include the fee.
+
+Tests: `server/tests/deal-fee.test.ts` (pure) and
+`server/tests/deal-fee.postgres.test.ts`. Not run when written. The compiled
+`web/app` bundle needs a rebuild from `os-src`.
+
 ## The shop reporting zone exists on the server (11 December 2026)
 
 CD-108, re-cut of #707 onto `staging` (#707 was based on `main` and used
@@ -962,6 +1013,7 @@ Full map, routes and build commands: `docs/REPOSITORY_MAP.md`.
 
 ## Current active work
 
+- **The server owns the deal fee (in review, CD-14, #457; 11 December 2026).** On `fix/cd-14-deal-fee`, based on `staging`. The server prices the fee from `defaultFee` and `feeTiers`. Staff may still change it; both figures are kept (migration 101), and every change is audited as `deal.fee_changed`. The owner sets a discount line (`feeDiscountWarnPct`, 50) and either a warning or a supervisor's PIN (`feeDiscountApproval`, CD-140 step-up `deal.fee.approve`). Canadian lines and `cash_in_home` include the fee, and a fee cut that drops a deal under a line is refused for compliance review. Compiled `web/app` needs a rebuild. Tests were not run when written.
 - **A PIN proves one action, once (in review, CD-140, GitHub #630, PR 2 of the CTO's plan; 11 December 2026).** On `feat/step-up-tokens`, stacked on `fix/self-approval-guard` (PR 1); it re-cuts #674, which was stacked on #673 and based on `main`. Supersedes #674 once merged. `POST /api/staff/pin/verify` with an `action` (today only `till.handover.approve`) and a `target` mints a random token for the PIN's owner, stored as a hash in `staff_step_up_tokens` (migration 099; 070 in #674), bound to that action, that target and the shop, good for 120 seconds and usable once (`server/src/routes/step-up.ts`). The route that performs the action spends it with `consumeStepUp`, which refuses the wrong action, the wrong target, another shop, a spent or expired token, and the token's own owner as the person acting (the maker is not the checker); a refusal spends nothing. A default or weak PIN (the staging 0000) and a PIN somebody else issued mint no token. Without an action the route answers `{ ok }` as before, and the session's own right PIN still unlocks a locked desk first. The till handover accepts `approverToken` beside `approverPin` and would spend it after the self-approval check; the approver sheet is still off, so today it is refused like a PIN and left unspent. No screen change.
 - **Maker and checker are two people on a till takeover (in review, CD-140, GitHub #630, PR 1 of the CTO's plan; 11 December 2026).** On `fix/self-approval-guard`, based on `staging`; it re-cuts #673, which was based on `main`. Supersedes #673 once merged. The approver a takeover names is compared with who is taking over and with who holds the till, both as the database has them, before the PIN is read and before the approver sheet's own switch (`selfApproval` in `server/src/ledger/till-control.ts`), so the rule stands whether or not that sheet ships (it is still off). A match is 403 `SELF_APPROVAL`, on the record as `till.handover.self_approval_refused` with both ids in the reason, and the till stays held. Migration 098 (069 in #673; 069 to 097 are taken on staging or by open PRs) adds `CHECK (approver_id IS NULL OR approver_id <> actor_id)` to `ledger_audit_events` (NOT VALID, then VALIDATE), so the table refuses such a row whatever the server checked; a ledger table, so not run on PGlite. PR 2 (an action-scoped, single-use step-up token) is re-cut on top of this one; PR 3 (a second approver behind a shop setting, if Sol says yes) is not built.
 - **New transaction v2.8 in the desk pop-up, first pass (not reviewed, CD-316).** On `feat/new-deal-v28`, based on `staging`. Sol, 10 Dec 8:51 pm: put the v2.8 screen in and keep it rolling; the proper pass comes later. Over the desk only (the Ledger's own sheet and the phone are unchanged): the title in the serif with the kind as one chip that opens the six kinds (T); the customer as step 1; the customer gives and gets either side of the rate, on a line with the green dot that flips the deal (F), currencies as pills with their flags; "What this amount needs" at the top of the rail, from the rules in force (the ID line, the report line, where this deal sits); the strip at the foot (draft or frozen quote, which way, who, when, whose rules). Override is called "Change the rate" there. Under the deal, "On the record" says who it is for and what report this amount makes; the checklist is headed "Before you pay out". The amount they give takes commas as it is typed, keeps the plain figure, refuses anything that is not a figure, and stops at nine digits, getting smaller as it grows. Pricing, quoting, posting, the checklist and the ledger facts are the same code as before. The rail also has "Till after this deal": what this till holds now, from the ledger's own balances, plus what comes in and minus what goes out, added in whole minor units; it says when the fee is not in the figures, when another person holds the till, and when the drawer cannot pay. Not in this pass: typing the amount they get (the server quotes from what they give), the bill mix, the vault top-up, the count after posting, the two-way ID check, and a receipt number before the ledger gives one. Tests: `deal-pop.spec.ts` (+1); `phone-new-transaction.spec.ts` follows the new rate button name and checks the gets colour by whether it is quoted.
@@ -1824,6 +1876,8 @@ Public `GET /api/health` is process-up only. It returns `{ ok: true, service: "c
    for a real Canadian shop opening.
 
 ## Last reviewed
+
+**2026-12-11**, the server owns the deal fee: pricing fee and fee charged kept, fee changes audited, discount warning or supervisor PIN, Canadian lines count the fee (CD-14, #457, migration 101).
 
 **2026-12-11**, a PIN proves one action, once: step-up tokens (CD-140, PR 2; re-cuts #674 onto staging, migration 099).
 
