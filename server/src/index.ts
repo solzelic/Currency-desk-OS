@@ -28,6 +28,7 @@ import { recordServerError } from "./monitoring/errors.js";
 import { startSanctionsFetch } from "./screening/fetch.js";
 import { siteDomainRefreshIntervalMs, startSiteDomainRefresh } from "./sites.js";
 import { applyResetStaffPassword } from "./auth/break-glass.js";
+import { attachPoolErrorHandler, setPoolErrorLog } from "./db/pool-error.js";
 import { runStagingPinReset } from "./staging/pin-reset.js";
 
 
@@ -111,6 +112,7 @@ if (shouldPopulateDemoDesk()) {
   } else {
     const { default: pg } = await import("pg");
     const pool = new pg.Pool({ connectionString: ledgerUrl });
+    attachPoolErrorHandler(pool);
     try {
       const result = await populateDemoDesk(pool, handle.db);
       if (result.status === "skipped") {
@@ -135,10 +137,12 @@ if (shouldPopulateDemoDesk()) {
     const { default: pg } = await import("pg");
     // a database that does not answer within 5 s fails the reset (one log line), not boot
     const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000 });
+    attachPoolErrorHandler(pool);
     try { await runStagingPinReset(pool); } finally { await pool.end(); }
   }
 
   const app = await buildApp(handle.db);
+  setPoolErrorLog(app.log);
   // buildApp loaded the custom-domain map once. A shop save reloads it on
   // this process. This safety pass covers another instance or a direct
   // database edit. The gap is 30 minutes to 24 hours
