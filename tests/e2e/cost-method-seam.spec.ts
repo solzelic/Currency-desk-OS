@@ -44,7 +44,7 @@ async function openCostingSetting(page: import("@playwright/test").Page) {
      name of an app in the top bar, and clicking that one opens the Vault
      over the top of Settings — which looks like the setting has vanished. */
   await page
-    .locator('div[style*="width: 212px"]')
+    .locator('.settings-nav')
     .getByText(/Cash on hand · Vault/i)
     .first()
     .click();
