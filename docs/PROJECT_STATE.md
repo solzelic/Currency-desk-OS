@@ -1,3 +1,26 @@
+## A simulated shop runs ten days, and the structuring watch keeps to its seven days (CD-323, second slice, 12 December 2026)
+
+Builds on the first slice. Still sandboxed: nothing runs on staging or live,
+and nothing is added to the database's shape.
+
+- `planRun` in `server/src/simulation/generate.ts` plans ten days, oldest
+  first, each one a `planDay`, from one seed.
+- Two plants cross days. "Spread" is four deals on four days, all inside
+  the seven-day window, so the watch must name that customer with all four
+  deals and their exact total. "Edge" is three deals eight to ten days
+  back and one today: together over the line, but only one is inside the
+  window, so the watch must not name it. Each day's own plant must be
+  named while its day is inside the window and not after.
+- The test posts each day through the real quote and post routes, then
+  moves that day back in time in its own database (the deal-row trigger is
+  off for that one statement, as other ledger suites do for clean-up).
+  The books must still reconcile across all ten days.
+- Checked against a wrong window: with the watch set to ten days, the test
+  fails.
+- Still to come: business-date close and open between days, five shops,
+  five years, more plant kinds, and the filing block for a simulated shop
+  (needs a database change, held).
+
 ## A simulated shop runs a day through the real routes (CD-323, first slice, 11 December 2026)
 
 A first, sandboxed piece of the simulation harness. Nothing runs on staging

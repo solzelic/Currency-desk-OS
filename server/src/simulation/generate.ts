@@ -159,3 +159,80 @@ export function planDay(seed: number, dayIndex: number, profile: SimShopProfile 
 
   return { seed, dayIndex, customers, deals, plants };
 }
+
+/* Second slice: a run of days, oldest first, so the structuring watch's
+   seven-day window is tested from both sides. Each day is a planDay.
+   Two plants cross days on purpose:
+   - spread: four deals on four different days, all inside the window.
+     The watch must name this customer, with all four deals.
+   - edge: three deals more than seven days back and one today. All four
+     together pass the line, but only one is inside the window, so the
+     watch must not name this customer.
+   A day's own plant is caught when its day is inside the window, and
+   must not be named once its day has left it. */
+export const WATCH_WINDOW_DAYS = 7;
+
+export type SimRunDay = {
+  daysAgo: number;
+  plan: SimDayPlan;
+  /* The day's own deals plus any cross-day plant deals that land on it,
+     shuffled together. */
+  deals: SimDeal[];
+};
+
+export type SimRunPlan = {
+  seed: number;
+  days: SimRunDay[];
+  customers: SimCustomer[];
+  expectNamed: SimPlant[];
+  expectNotNamed: string[];
+};
+
+const SPREAD_DAYS = [6, 4, 2, 0];
+const EDGE_DAYS = [9, 8, 7, 0];
+
+export function planRun(seed: number, dayCount = 10, profile: SimShopProfile = CANADA_SHOP): SimRunPlan {
+  if (dayCount < 10) throw new Error("a run needs at least ten days to cover both sides of the window");
+  const rand = seededRandom(seed * 7919 + dayCount);
+  const plantDeal = (key: string, index: number): SimDeal => ({
+    customerKey: key,
+    from: profile.homeCurrency,
+    to: profile.foreign[index % profile.foreign.length]!,
+    inputAmount: amountBetween(rand, profile.reportingLine * 0.26, profile.reportingLine * 0.295),
+    direction: "customer_buy_foreign",
+    plant: "structuring",
+  });
+
+  const spread = { key: `sim-${seed}-run-spread`, name: `${SIM_PREFIX}${messyName(rand)}` };
+  const edge = { key: `sim-${seed}-run-edge`, name: `${SIM_PREFIX}${messyName(rand)}` };
+  const extra = new Map<number, SimDeal[]>();
+  const add = (daysAgo: number, deal: SimDeal) => extra.set(daysAgo, [...(extra.get(daysAgo) ?? []), deal]);
+  let spreadTotal = 0;
+  SPREAD_DAYS.forEach((daysAgo, i) => {
+    const deal = plantDeal(spread.key, i);
+    spreadTotal += Number(deal.inputAmount);
+    add(daysAgo, deal);
+  });
+  EDGE_DAYS.forEach((daysAgo, i) => add(daysAgo, plantDeal(edge.key, i)));
+
+  const days: SimRunDay[] = [];
+  const customers: SimCustomer[] = [spread, edge];
+  const expectNamed: SimPlant[] = [
+    { kind: "structuring", customerKey: spread.key, dealCount: SPREAD_DAYS.length, totalHome: spreadTotal.toFixed(2) },
+  ];
+  const expectNotNamed: string[] = [edge.key];
+  for (let dayIndex = 0; dayIndex < dayCount; dayIndex += 1) {
+    const daysAgo = dayCount - 1 - dayIndex;
+    const plan = planDay(seed, dayIndex, profile);
+    customers.push(...plan.customers);
+    if (daysAgo < WATCH_WINDOW_DAYS) expectNamed.push(...plan.plants);
+    else expectNotNamed.push(...plan.plants.map((plant) => plant.customerKey));
+    const deals = [...plan.deals, ...(extra.get(daysAgo) ?? [])];
+    for (let i = deals.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rand() * (i + 1));
+      [deals[i], deals[j]] = [deals[j]!, deals[i]!];
+    }
+    days.push({ daysAgo, plan, deals });
+  }
+  return { seed, days, customers, expectNamed, expectNotNamed };
+}

@@ -11,7 +11,7 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { createDb, type DbHandle } from "../src/db/index.js";
 import { DEMO, markTestShop, seed } from "../src/seed.js";
-import { CANADA_SHOP, SIM_PREFIX, planDay, seededRandom } from "../src/simulation/generate.js";
+import { CANADA_SHOP, SIM_PREFIX, WATCH_WINDOW_DAYS, planDay, planRun, seededRandom } from "../src/simulation/generate.js";
 import { dealsWithoutJournal, tillGaps, unbalancedDeals } from "../src/simulation/check.js";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -24,8 +24,10 @@ const simScope = {
   workspaceId: DEMO.workspaceId,
   tillId: "till-01",
 };
-const OPENING: Record<string, string> = { CAD: "200000.00", USD: "60000.00", EUR: "60000.00", GBP: "60000.00" };
+const OPENING: Record<string, string> = { CAD: "400000.00", USD: "150000.00", EUR: "150000.00", GBP: "150000.00" };
 const SEED = 323;
+/* A seed of its own, so the run's customers never share a key with the single day above. */
+const RUN_SEED = 3230;
 
 describe("simulated day plan", () => {
   it("plans the same day from the same seed", () => {
@@ -60,6 +62,25 @@ describe("simulated day plan", () => {
         expect(Number(plant.totalHome)).toBeGreaterThanOrEqual(CANADA_SHOP.reportingLine);
       }
     }
+  });
+
+  it("plans a ten-day run that tests the watch window from both sides", () => {
+    const run = planRun(SEED);
+    expect(planRun(SEED)).toEqual(run);
+    expect(run.days.map((day) => day.daysAgo)).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    const keys = new Set(run.customers.map((customer) => customer.key));
+    expect(keys.size).toBe(run.customers.length);
+    for (const customer of run.customers) expect(customer.name.startsWith(SIM_PREFIX)).toBe(true);
+    const spread = run.expectNamed.find((plant) => plant.customerKey.endsWith("-run-spread"))!;
+    const spreadDays = run.days.filter((day) => day.deals.some((deal) => deal.customerKey === spread.customerKey));
+    expect(spreadDays.every((day) => day.daysAgo < WATCH_WINDOW_DAYS)).toBe(true);
+    expect(spreadDays.length).toBe(spread.dealCount);
+    const edge = run.expectNotNamed.find((key) => key.endsWith("-run-edge"))!;
+    const edgeInside = run.days.filter((day) => day.daysAgo < WATCH_WINDOW_DAYS)
+      .flatMap((day) => day.deals).filter((deal) => deal.customerKey === edge);
+    expect(edgeInside).toHaveLength(1);
+    expect(run.expectNamed).toHaveLength(1 + WATCH_WINDOW_DAYS);
+    expect(run.expectNotNamed).toHaveLength(1 + 10 - WATCH_WINDOW_DAYS);
   });
 
   it("gives the same numbers on every run", () => {
@@ -237,4 +258,92 @@ postgres("a simulated shop's day", () => {
       expect(flagged.find((item) => item.customerId === plant.customerKey)?.count).toBe(plant.dealCount);
     }
   }, 120_000);
+
+  /* Ten days, oldest first. Each day's deals go through the real routes,
+     then that day is moved back in time, in this test's own database, so
+     the watch sees a real ten-day history. The deal rows refuse updates,
+     so the trigger is off only for that one statement, as the other
+     ledger suites do for their own clean-up. */
+  it("runs ten days and the watch keeps to its seven-day window", async () => {
+    const run = planRun(RUN_SEED);
+    for (const customer of run.customers) {
+      await pool.query(
+        `INSERT INTO ledger_customers (customer_id,tenant_id,legal_entity_id,branch_id,workspace_id,name,risk,id_status)
+         VALUES ($1,$2,$3,$4,$5,$6,'Normal','verified')`,
+        [customer.key, ...scope, customer.name],
+      );
+    }
+    const teller = await cookie("m.costa");
+    const refused: string[] = [];
+    let posted = 0;
+    for (const day of run.days) {
+      for (const [index, deal] of day.deals.entries()) {
+        const made = await app.inject({
+          method: "POST", url: "/api/quotes", cookies: teller,
+          payload: {
+            customerId: deal.customerKey, from: deal.from, to: deal.to,
+            inputAmount: deal.inputAmount, feeCad: "0.00", direction: deal.direction,
+          },
+        });
+        if (made.statusCode !== 201) {
+          refused.push(`day ${day.daysAgo} quote ${index} ${made.statusCode} ${made.body}`);
+          continue;
+        }
+        const post = await app.inject({
+          method: "POST", url: `/api/quotes/${made.json().quoteId}/post`, cookies: teller,
+          payload: {
+            idempotencyKey: `sim-${RUN_SEED}-${day.daysAgo}-${index}`,
+            purpose: "Personal travel", sourceOfFunds: "Employment income",
+          },
+        });
+        if (post.statusCode >= 300) refused.push(`day ${day.daysAgo} post ${index} ${post.statusCode} ${post.body}`);
+        else posted += 1;
+      }
+      await pool.query("ALTER TABLE ledger_transactions DISABLE TRIGGER ledger_tx_immutable");
+      try {
+        await pool.query(
+          `WITH today AS (
+             SELECT transaction_id, row_number() OVER (ORDER BY posted_at) AS n
+               FROM ledger_transactions
+              WHERE tenant_id = $1 AND customer_id LIKE $2 AND posted_at > now() - interval '1 day'
+           )
+           UPDATE ledger_transactions t
+              SET posted_at = now() - make_interval(days => $3::int, hours => 1, mins => today.n::int)
+             FROM today WHERE t.transaction_id = today.transaction_id`,
+          [DEMO.tenantId, `sim-${RUN_SEED}-%`, day.daysAgo],
+        );
+      } finally {
+        await pool.query("ALTER TABLE ledger_transactions ENABLE TRIGGER ledger_tx_immutable");
+      }
+    }
+    expect(refused).toEqual([]);
+    expect(posted).toBe(run.days.reduce((sum, day) => sum + day.deals.length, 0));
+
+    const ages = await pool.query(
+      `SELECT count(*) FILTER (WHERE posted_at >= now() - make_interval(days => $3::int))::int AS inside,
+              count(*)::int AS total
+         FROM ledger_transactions WHERE tenant_id = $1 AND customer_id LIKE $2`,
+      [DEMO.tenantId, `sim-${RUN_SEED}-%`, WATCH_WINDOW_DAYS],
+    );
+    const inside = run.days.filter((day) => day.daysAgo < WATCH_WINDOW_DAYS).reduce((sum, day) => sum + day.deals.length, 0);
+    expect(ages.rows[0]).toEqual({ inside, total: posted });
+
+    expect(await dealsWithoutJournal(pool, simScope)).toEqual([]);
+    expect(await unbalancedDeals(pool, simScope)).toEqual([]);
+    expect(await tillGaps(pool, simScope, OPENING)).toEqual([]);
+
+    const owner = await cookie("j.masri");
+    const watch = await app.inject({ method: "GET", url: "/api/ledger/structuring-watch", cookies: owner });
+    expect(watch.statusCode, watch.body).toBe(200);
+    const flagged = (watch.json().items as Array<{ customerId: string; count: number; total: string }>)
+      .filter((item) => item.customerId.startsWith(`sim-${RUN_SEED}-`));
+    expect(flagged.map((item) => item.customerId).sort())
+      .toEqual(run.expectNamed.map((plant) => plant.customerKey).sort());
+    for (const plant of run.expectNamed) {
+      const item = flagged.find((found) => found.customerId === plant.customerKey)!;
+      expect(item.count).toBe(plant.dealCount);
+      expect(item.total).toBe(plant.totalHome);
+    }
+    for (const key of run.expectNotNamed) expect(flagged.some((item) => item.customerId === key)).toBe(false);
+  }, 600_000);
 });
