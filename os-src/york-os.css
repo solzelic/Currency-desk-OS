@@ -1616,7 +1616,7 @@ html[data-cdtheme="dark"] .cdos-tour-next:hover { background: #fff; }
   /* A reference such as CD-261011-18284a was wrapping onto three
      lines inside a narrow column. One line, and the card scrolls. */
   .win-body .overflow-hidden:has(table) :is(th, td) { white-space: nowrap; }
-  /* Settings is a 212px rail beside the panel. On a phone that rail
+  /* Settings is a 262px rail beside the panel. On a phone that rail
      leaves the account form a sliver, and the theme drawing (drawn
      at a desktop offset) sticks out of the screen. Stack them. */
   .settings-shell { flex-direction: column; min-height: 0; }
@@ -1627,6 +1627,9 @@ html[data-cdtheme="dark"] .cdos-tour-next:hover { background: #fff; }
     border-bottom: 1px solid var(--line);
   }
   .settings-shell > .flex-1 { max-width: none !important; min-width: 0; }
+  /* The panel keeps the design's wide gutter on a desk; a phone has
+     no room for it, so the cards run nearly edge to edge. */
+  .settings-panel-in { padding: 18px 14px 110px !important; }
   .fld-bar {
     min-width: 0;
     max-width: 100%;
@@ -4403,3 +4406,67 @@ html[data-cdtheme="dark"] .cd-fly { background: rgba(38,37,33,0.97); border-colo
 .desk-pop .cd-v28-record .rr b.amber { color: var(--cd-amber); }
 .desk-pop .cd-v28-record .rr b.red { color: var(--cd-flag); }
 .desk-pop .cd-v28-record .rn { margin-top: 6px; font-size: 12.5px; color: var(--cd-mute); }
+
+/* Settings, drawn to the Settings design file (Settings.dc.html).
+   A run of .cd-srow rows is one white card: the first row carries the
+   card's top edge and corners, the last its bottom edge and corners,
+   and the rows between are split by a hairline. A group label sits
+   over each card. Rows inside a .cd-sflat box (a card that already has
+   its own edge) lose the card and keep the hairlines. */
+.settings-panel { background: var(--cd-paper-soft); }
+.settings-panel .cd-srow {
+  background: var(--cd-panel);
+  padding: 14px 16px;
+  border: 1px solid var(--cd-line);
+  border-top-color: var(--cd-line-soft);
+  border-bottom-width: 0;
+}
+.settings-panel .cd-srow:not(.cd-srow + .cd-srow) {
+  border-top-color: var(--cd-line);
+  border-top-left-radius: 14px;
+  border-top-right-radius: 14px;
+}
+.settings-panel .cd-srow:not(:has(+ .cd-srow)) {
+  border-bottom-width: 1px;
+  border-bottom-left-radius: 14px;
+  border-bottom-right-radius: 14px;
+}
+.settings-panel .cd-sflat .cd-srow,
+.settings-panel .cd-sflat .cd-srow:not(.cd-srow + .cd-srow),
+.settings-panel .cd-sflat .cd-srow:not(:has(+ .cd-srow)) {
+  background: transparent;
+  border-left: 0;
+  border-right: 0;
+  border-bottom-width: 0;
+  border-radius: 0;
+  border-top-color: var(--cd-line-soft);
+  padding-left: 0;
+  padding-right: 0;
+}
+.settings-panel .cd-sglabel {
+  margin: 22px 0 0;
+  padding: 0 4px 8px;
+  font-family: "Space Mono", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cd-faint);
+}
+.settings-panel .cd-shead + .cd-sglabel,
+.settings-panel .cd-sglabel:first-child { margin-top: 0; }
+.settings-panel .cd-sgnote {
+  font-family: "Archivo", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: right;
+}
+.settings-panel .cd-srow + :not(.cd-srow):not(.cd-sglabel) { margin-top: 10px; }
+.settings-nav .cd-snav-item:not(.is-active):hover { background: var(--cd-hover-soft); }
+/* The brand icons draw their outline in the ink and an accent in green.
+   In the rail the outline takes the item's colour, so it reads in dark
+   mode, and the accent turns white on the selected item. */
+.settings-nav svg [stroke="#17140F"] { stroke: currentColor; }
+.settings-nav .cd-snav-item.is-active svg [stroke="#1D6B45"] { stroke: currentColor; }

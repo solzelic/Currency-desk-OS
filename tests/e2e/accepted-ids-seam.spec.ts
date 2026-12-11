@@ -41,7 +41,7 @@ const putList = (page: Page, accepted: string[] | null) =>
    do it: a top-bar app can share a name with a rail item. */
 async function openAcceptedIds(page: Page) {
   await openSettings(page);
-  await page.locator('div[style*="width: 212px"]').getByText(/Accepted IDs/).first().click();
+  await page.locator('.settings-nav').getByText(/Accepted IDs/).first().click();
   await rendered(page, /The ID types your staff can record/i);
   await page.getByTestId("accepted-ids").waitFor({ state: "visible", timeout: 30_000 });
 }

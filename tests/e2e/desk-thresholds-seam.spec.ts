@@ -318,7 +318,7 @@ async function openComplianceSettings(page: Page) {
      app in the top bar, and clicking that one opens the Compliance desk
      over the top of Settings — which looks like the setting has vanished. */
   await page
-    .locator('div[style*="width: 212px"]')
+    .locator('.settings-nav')
     .getByText(/Compliance & jurisdiction/i)
     .first()
     .click();

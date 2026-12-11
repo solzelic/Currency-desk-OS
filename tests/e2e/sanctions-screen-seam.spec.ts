@@ -90,7 +90,7 @@ test("a Canada desk says sanctions screening is not connected and shows no count
 
   await openSettings(page);
   await page
-    .locator('div[style*="width: 212px"]')
+    .locator('.settings-nav')
     .getByText(/Compliance & jurisdiction/i)
     .first()
     .click();
