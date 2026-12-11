@@ -92,15 +92,17 @@ jobs:
         # mismatch across retries). Playwright does not use that repo — the
         # browser comes from cdn.playwright.dev and the libs from Ubuntu —
         # so drop the unused source, then keep the supported install path.
+        # The same goes for Microsoft's repo (packages.microsoft.com), which
+        # answered 403 on 11 Dec 2026 and failed the install three times.
         run: |
           for f in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
             [ -e "$f" ] || continue
-            if grep -qiE 'dl\.google\.com' "$f"; then
+            if grep -qiE 'dl\.google\.com|packages\.microsoft\.com' "$f"; then
               echo "Removing unused apt source $f"
               sudo rm -f "$f"
             fi
           done
-          sudo rm -f /var/lib/apt/lists/*google* /var/lib/apt/lists/*chrome* || true
+          sudo rm -f /var/lib/apt/lists/*google* /var/lib/apt/lists/*chrome* /var/lib/apt/lists/*microsoft* || true
           for attempt in 1 2 3; do
             if npx playwright install --with-deps chromium webkit; then
               exit 0
