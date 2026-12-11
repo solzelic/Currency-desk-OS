@@ -12,6 +12,18 @@ later takeover from being an old answer if a key were ever reused.
 - `server/tests/till-takeover-key.test.ts` runs the real backend file and
   checks all three cases, and that the source and the built desk use it.
 
+## Browser tests no longer share one signup allowance (11 December 2026)
+
+CD-155. All browser tests run against one seam server, so earlier tests
+could use up its signup allowance and a late UAE or UK onboarding journey
+got 429. Before each test the shared fixture now clears the signup
+history on that server through `POST /api/test/reset-signup`, which exists
+only under the same local-only gate as the desk reset and is not in the
+production bundle. Each test still runs under the real limit of eight
+signups an hour from one address (`SIGNUP_IP_MAX=8` in the Playwright
+server), and the CI browser job no longer raises it to 16. Production
+signup is unchanged. This re-cuts #688 onto staging.
+
 ## The board rate field no longer says "Rate unavailable" before an amount (11 December 2026)
 
 On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.
