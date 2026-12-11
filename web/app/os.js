@@ -3732,6 +3732,23 @@
     }));
   }
 
+  /* Why the desk could not price a deal (#810). The preview used to
+     swallow the server's refusal, so the form sat on Pending and Rate
+     unavailable with no reason. A board too old to price from is the
+     usual one: the server refuses every deal until rates are published
+     again. Nothing is said for a preview that was simply superseded. */
+  var QUOTE_REFUSALS = {
+    RATE_PUBLICATION_STALE: "The published rates are too old to price a deal. A manager publishes new rates, then try again.",
+    RATE_NOT_AVAILABLE: "This currency has no published rate on this desk, so it can't be priced.",
+  };
+  function quoteRefusalLine(err) {
+    if (!err) return "";
+    if (err.name === "AbortError") return "";
+    var code = err.code || "";
+    if (QUOTE_REFUSALS[code]) return QUOTE_REFUSALS[code];
+    return err.message || "The desk could not price this deal. Try again.";
+  }
+
   window.CDOS = Object.assign(window.CDOS || {}, {
     Backend: {
       request: request,
@@ -3764,6 +3781,7 @@
       previewQuote: function (payload) {
         return request("/api/quotes/preview", { method: "POST", body: JSON.stringify(payload) });
       },
+      quoteRefusalLine: quoteRefusalLine,
       createQuote: function (payload) {
         return request("/api/quotes", { method: "POST", body: JSON.stringify(payload) });
       },
@@ -37986,6 +38004,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     const [tqOpen, setTqOpen] = useState(false);
     const [serverQuote, setServerQuote] = useState(null);
     const [preview, setPreview] = useState(null);
+    const [previewError, setPreviewError] = useState('');
     const [serverBusy, setServerBusy] = useState(false);
     const [serverError, setServerError] = useState('');
     const [serverHeld, setServerHeld] = useState(false);
@@ -38189,10 +38208,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     useEffect(() => {
       if (!isExchange || !(parseFloat(inAmt) > 0) || !window.CDOS.Backend || !window.CDOS.Backend.previewQuote) {
         setPreview(null);
+        setPreviewError('');
         return undefined;
       }
       let dead = false;
       setPreview(null);
+      setPreviewError('');
       const timer = setTimeout(() => {
         window.CDOS.Backend.previewQuote({
           from: inCcy,
@@ -38206,8 +38227,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
           direction: inCcy === home ? 'customer_buy_foreign' : outCcy === home ? 'customer_sell_foreign' : 'customer_cross'
         }).then(q => {
           if (!dead) setPreview(q);
-        }).catch(() => {
-          if (!dead) setPreview(null);
+        }).catch(err => {
+          if (dead) return;
+          setPreview(null);
+          /* Say why, and stop showing Pending (#810). */
+          const line = window.CDOS.Backend.quoteRefusalLine ? window.CDOS.Backend.quoteRefusalLine(err) : '';
+          setPreviewError(line);
         });
       }, 80);
       return () => {
@@ -38262,7 +38287,10 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       rounded: false
     };
     const exchangeRateLine = liveFace.text ? '1 ' + inCcy + ' = ' + liveFace.text + ' ' + outCcy : heldRateText ? '1 ' + inCcy + ' = ' + heldRateText + ' ' + outCcy : '';
-    const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText);
+    const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText && !previewError);
+    /* The server refused to price this deal. The go button would only ask
+       again and be refused the same way, so it waits for a change. */
+    const rateRefused = !!(isExchange && previewError && !serverQuote);
 
     // Home value of the cash the customer hands over (threshold basis).
     const toHome = (amount, ccy) => {
@@ -40748,7 +40776,16 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         borderRadius: 9,
         color: CD.flag
       }
-    }, /*#__PURE__*/React.createElement("b", null, "Nothing was posted."), " ", serverError), serverBacked && isExchange ? /*#__PURE__*/React.createElement(React.Fragment, null, serverQuote && /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("b", null, "Nothing was posted."), " ", serverError), rateRefused && /*#__PURE__*/React.createElement("div", {
+      "data-testid": "deal-rate-refused",
+      role: "alert",
+      className: "px-3 py-2 text-[11px]",
+      style: {
+        background: CD.flagSoft,
+        borderRadius: 9,
+        color: CD.flag
+      }
+    }, previewError), serverBacked && isExchange ? /*#__PURE__*/React.createElement(React.Fragment, null, serverQuote && /*#__PURE__*/React.createElement("div", {
       className: "px-3 py-2 text-[11px]",
       style: {
         background: CD.greenSoft,
@@ -40783,12 +40820,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       c: "currentColor"
     }), " ", stepsLabel) : /*#__PURE__*/React.createElement("button", {
       onClick: serverQuote ? requestPost : getServerQuote,
-      disabled: !canSave || serverBusy || quotePending,
+      disabled: !canSave || serverBusy || quotePending || rateRefused,
       className: "cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold",
       style: {
         borderRadius: 9,
-        background: !canSave || serverBusy || quotePending ? CD.line : CD.ink,
-        color: !canSave || serverBusy || quotePending ? CD.faint : 'var(--cd-on-ink)'
+        background: !canSave || serverBusy || quotePending || rateRefused ? CD.line : CD.ink,
+        color: !canSave || serverBusy || quotePending || rateRefused ? CD.faint : 'var(--cd-on-ink)'
       }
     }, /*#__PURE__*/React.createElement(Ic, {
       n: serverQuote ? 'check' : 'lock',

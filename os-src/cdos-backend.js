@@ -254,6 +254,23 @@
     }));
   }
 
+  /* Why the desk could not price a deal (#810). The preview used to
+     swallow the server's refusal, so the form sat on Pending and Rate
+     unavailable with no reason. A board too old to price from is the
+     usual one: the server refuses every deal until rates are published
+     again. Nothing is said for a preview that was simply superseded. */
+  var QUOTE_REFUSALS = {
+    RATE_PUBLICATION_STALE: "The published rates are too old to price a deal. A manager publishes new rates, then try again.",
+    RATE_NOT_AVAILABLE: "This currency has no published rate on this desk, so it can't be priced.",
+  };
+  function quoteRefusalLine(err) {
+    if (!err) return "";
+    if (err.name === "AbortError") return "";
+    var code = err.code || "";
+    if (QUOTE_REFUSALS[code]) return QUOTE_REFUSALS[code];
+    return err.message || "The desk could not price this deal. Try again.";
+  }
+
   window.CDOS = Object.assign(window.CDOS || {}, {
     Backend: {
       request: request,
@@ -286,6 +303,7 @@
       previewQuote: function (payload) {
         return request("/api/quotes/preview", { method: "POST", body: JSON.stringify(payload) });
       },
+      quoteRefusalLine: quoteRefusalLine,
       createQuote: function (payload) {
         return request("/api/quotes", { method: "POST", body: JSON.stringify(payload) });
       },

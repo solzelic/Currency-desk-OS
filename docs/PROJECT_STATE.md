@@ -1,3 +1,26 @@
+## The exchange form says why a deal can't be priced (#810, 12 December 2026)
+
+Before, when the server refused to price a deal (most often because the
+rate board was too old), the preview swallowed the refusal. The form sat
+on Pending and Rate unavailable with no reason, and the button stayed
+grey.
+
+- `quoteRefusalLine` in `os-src/cdos-backend.js` turns the refusal into a
+  sentence. A stale board reads "The published rates are too old to price
+  a deal. A manager publishes new rates, then try again." A currency with
+  no published rate has its own line. Anything else shows the server's
+  own sentence.
+- `os-src/cdos-txmodal.jsx` keeps that sentence, shows it in an alert line
+  above the button, and stops showing Pending. The button stays off while
+  the refusal stands, since pressing it would only be refused the same
+  way. A new amount or currency asks again and clears the line.
+- The wording is new desk copy; it should go past Design before live.
+- Tests: `server/tests/stale-rate-reason.test.ts` (the sentences, and the
+  form keeping the refusal), and a browser test in
+  `tests/e2e/quote-truth.spec.ts` with the preview answering 422.
+- Staging still needs a fresh board, or market sync on, for demos to
+  price (part 3 of #810, not code).
+
 ## The board rate field no longer says "Rate unavailable" before an amount (11 December 2026)
 
 On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.

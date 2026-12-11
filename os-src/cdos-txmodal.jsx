@@ -554,6 +554,7 @@
     const [tqOpen, setTqOpen] = useState(false);
     const [serverQuote, setServerQuote] = useState(null);
     const [preview, setPreview] = useState(null);
+    const [previewError, setPreviewError] = useState('');
     const [serverBusy, setServerBusy] = useState(false);
     const [serverError, setServerError] = useState('');
     const [serverHeld, setServerHeld] = useState(false);
@@ -700,10 +701,12 @@
     useEffect(() => {
       if (!isExchange || !(parseFloat(inAmt) > 0) || !window.CDOS.Backend || !window.CDOS.Backend.previewQuote) {
         setPreview(null);
+        setPreviewError('');
         return undefined;
       }
       let dead = false;
       setPreview(null);
+      setPreviewError('');
       const timer = setTimeout(() => {
         window.CDOS.Backend.previewQuote({
           from: inCcy,
@@ -713,7 +716,13 @@
              is sent; left out, the answer carries the shop's fee. */
           ...(sentFee !== null ? { feeCad: window.CDOS.Backend.asMoney(parseFloat(sentFee) || 0) } : {}),
           direction: inCcy === home ? 'customer_buy_foreign' : outCcy === home ? 'customer_sell_foreign' : 'customer_cross',
-        }).then((q) => { if (!dead) setPreview(q); }).catch(() => { if (!dead) setPreview(null); });
+        }).then((q) => { if (!dead) setPreview(q); }).catch((err) => {
+          if (dead) return;
+          setPreview(null);
+          /* Say why, and stop showing Pending (#810). */
+          const line = window.CDOS.Backend.quoteRefusalLine ? window.CDOS.Backend.quoteRefusalLine(err) : '';
+          setPreviewError(line);
+        });
       }, 80);
       return () => { dead = true; clearTimeout(timer); };
     }, [isExchange, inCcy, outCcy, inAmt, sentFee, home]);
@@ -746,7 +755,10 @@
     const serverRateText = liveQuote && liveQuote.customerRate != null ? String(liveQuote.customerRate) : '';
     const liveFace = typedRate ? { text: typedRate, rounded: false } : (liveQuote && window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(liveQuote.customerRate, liveQuote.inputAmount, liveQuote.outputAmount) : { text: '', rounded: false });
     const exchangeRateLine = liveFace.text ? ('1 ' + inCcy + ' = ' + liveFace.text + ' ' + outCcy) : (heldRateText ? ('1 ' + inCcy + ' = ' + heldRateText + ' ' + outCcy) : '');
-    const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText);
+    const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText && !previewError);
+    /* The server refused to price this deal. The go button would only ask
+       again and be refused the same way, so it waits for a change. */
+    const rateRefused = !!(isExchange && previewError && !serverQuote);
 
     // Home value of the cash the customer hands over (threshold basis).
     const toHome = (amount, ccy) => {
@@ -1745,6 +1757,7 @@
                 {serverHeld && <div data-testid="deal-needs-review" role="status" className="px-3 py-2 text-[13px]" style={{ background: CD.panel, border: `1px solid ${CD.line}`, borderRadius: 9, color: CD.ink }}>This needs review. Your compliance officer will review this.</div>}
                 {serverNotScreened && <div data-testid="deal-not-screened" role="status" className="px-3 py-2 text-[13px]" style={{ color: CD.ink }}>Not screened</div>}
                 {serverError && !isExchange && <div role="alert" className="px-3 py-2 text-[11px]" style={{ background: CD.flagSoft, borderRadius: 9, color: CD.flag }}><b>Nothing was posted.</b> {serverError}</div>}
+                {rateRefused && <div data-testid="deal-rate-refused" role="alert" className="px-3 py-2 text-[11px]" style={{ background: CD.flagSoft, borderRadius: 9, color: CD.flag }}>{previewError}</div>}
                 {serverBacked && isExchange ? <>
                   {serverQuote && <div className="px-3 py-2 text-[11px]" style={{ background: CD.greenSoft, borderRadius: 9, color: CD.green }}>
                     Frozen quote · {unitText(serverQuote.inputAmount, serverQuote.from)} {serverQuote.from} → {unitText(serverQuote.outputAmount, serverQuote.to)} {serverQuote.to} · expires {new Date(serverQuote.expiresAt).toLocaleTimeString('en-CA', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
@@ -1752,7 +1765,7 @@
                   {serverError && <div role="alert" className="px-3 py-2 text-[11px]" style={{ background: CD.flagSoft, borderRadius: 9, color: CD.flag }}>{serverError}</div>}
                   {phoneSheet && !allGreen
                     ? <button type="button" onClick={showMissing} disabled={quotePending} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: quotePending ? CD.line : CD.ink, color: quotePending ? CD.faint : 'var(--cd-on-ink)' }}><Ic n="lock" s={15} c="currentColor" /> {stepsLabel}</button>
-                    : <button onClick={serverQuote ? requestPost : getServerQuote} disabled={!canSave || serverBusy || quotePending} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: (!canSave || serverBusy || quotePending) ? CD.line : CD.ink, color: (!canSave || serverBusy || quotePending) ? CD.faint : 'var(--cd-on-ink)' }}>
+                    : <button onClick={serverQuote ? requestPost : getServerQuote} disabled={!canSave || serverBusy || quotePending || rateRefused} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: (!canSave || serverBusy || quotePending || rateRefused) ? CD.line : CD.ink, color: (!canSave || serverBusy || quotePending || rateRefused) ? CD.faint : 'var(--cd-on-ink)' }}>
                         <Ic n={serverQuote ? 'check' : 'lock'} s={15} c="currentColor" /> {serverBusy ? 'Working…' : serverQuote ? 'Post frozen quote' : allGreen ? 'Get server quote' : `${remaining} to complete`}
                       </button>}
                 </> : phoneSheet && !allGreen
