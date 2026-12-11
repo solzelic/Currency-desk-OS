@@ -2,6 +2,10 @@
 
 On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.
 
+## The CurrencyDesk mark opens Settings (11 December 2026)
+
+Pressing the CurrencyDesk mark at the top left still opens the desk menu. Its first row is now **Settings** (gear, "shop & desk"), which opens the Settings window, in place of **Home**. Jakob asked for this on 11 December. The row shows only to someone who may open Settings (`canSettings`: the owner, or a teller when Settings → Permissions allows it). Anyone else still sees Home there, which clears the desk as before. The mark's name follows the row: "CurrencyDesk OS: settings and layout" or "CurrencyDesk OS: home and layout". The App Store, Dock, Rate ticker, Text size and More room rows are unchanged. Home stays reachable from the bell's Show cards. Browser only; no server change, no migration. `tests/e2e/desk-menu.spec.ts` covers the new row.
+
 ## A pricing change is on the audit trail (11 December 2026)
 
 CD-82 (GitHub #567). A manager or the owner could change spreads, pinned

@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
    are. The desk menu under the CurrencyDesk mark and Settings write one
    place, so they always agree. */
 
-const brand = (page: Page) => page.getByRole("button", { name: "CurrencyDesk OS: home and layout" });
+const brand = (page: Page) => page.getByRole("button", { name: /^CurrencyDesk OS: (settings|home) and layout$/ });
 
 async function choose(page: Page, row: string, option: string): Promise<void> {
   const menu = page.locator("[data-desk-menu]");
