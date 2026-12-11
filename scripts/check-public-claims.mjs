@@ -44,8 +44,8 @@
    it is a filing deadline. A singular "calendar day" fails. "each
    day" fails when reset, aggregation, added, or total sits within
    80 characters. "12:00 am", "12:00am", "12 am", "12am", and
-   "12:00 a.m." fail. The cash total is the rolling 24 hours before
-   each deal.
+   "12:00 a.m." fail. The cash total on the desk screen is the
+   rolling 24 hours before each deal.
 
    The same window claims are read from the in-app help: every
    file in os-src and web/app/os.js. Comments are removed first,

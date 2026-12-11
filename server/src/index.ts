@@ -20,7 +20,10 @@ import { seedOwner } from "./platform/team.js";
 import { buildApp } from "./app.js";
 import { ratesSyncIntervalMs, warnRatesSyncMinutes } from "./rates/sync-interval.js";
 import { startRatesSync } from "./rates/sync-schedule.js";
-import { noteRatesOff } from "./monitoring/signals.js";
+import { BOC_SYNC_MS, bocSyncEnabled, fetchBocDailyRates, startBocSync } from "./rates/boc.js";
+import { ledgerPoolFor } from "./ledger/routes.js";
+import { noteBoc, noteRatesOff } from "./monitoring/signals.js";
+import { notifyBocFeed } from "./monitoring/boc-alert.js";
 import { recordServerError } from "./monitoring/errors.js";
 import { startSanctionsFetch } from "./screening/fetch.js";
 import { siteDomainRefreshIntervalMs, startSiteDomainRefresh } from "./sites.js";
@@ -167,6 +170,20 @@ export async function listenServer(app: FastifyInstance, db: Db, pool: import("p
     startRatesSync(db, DEMO.branchId, ratesSyncIntervalMs(process.env.RATES_SYNC_MINUTES));
   } else {
     noteRatesOff();
+  }
+  /* The Bank of Canada's daily rate (CD-146). Off on live unless
+     BOC_SYNC is exactly "on". Staging (STAGING exactly "1") runs it.
+     Boot, every six hours, and once a day at 17:00 Toronto. */
+  if (bocSyncEnabled()) {
+    const ledger = ledgerPoolFor(app);
+    if (ledger) {
+      startBocSync(ledger, BOC_SYNC_MS, fetchBocDailyRates, {
+        onPull: (result) => {
+          noteBoc(result.ok && !result.dateGap);
+          if (result.alert) void notifyBocFeed(db, result.ok ? "date_gap" : "failed");
+        },
+      });
+    }
   }
   /* A failure outside any request: a timer, a background pull, a promise
      nobody awaited. The monitor is told and changes nothing: the process

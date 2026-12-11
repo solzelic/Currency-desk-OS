@@ -67,13 +67,13 @@ Cheque cashing uses the foreign-exchange line. A cashed cheque is not
 cash received.
 
 Large cash, s.30 and s.126, filed within 15 calendar days, s.132(3).
-Cash the desk received. The 24-hour total includes every amount in
-the rolling 24 hours before the deal, including one already at
-CAD 10,000. A single receipt at the line stays its own report. Two
-or more that reach the line are one report, and a receipt inside
-that report is not also filed alone. The window is measured back
-from that deal. It does not reset at midnight. The axes are
-conducted by, on behalf of, and for the benefit of. They are not
+Cash the desk received. The 24-hour total is one static day on the
+legal entity's clock, from local midnight to the next local midnight,
+including on a daylight-saving day. Every branch of the entity uses
+that one clock. It does not cover the CAD 3,000 identification line,
+which is this deal alone, and identification uses the higher leg. A
+receipt from the previous calendar day is a different window. The axes
+are conducted by, on behalf of, and for the benefit of. They are not
 added together. The same set of transactions on two axes is one
 report. A partial overlap is two reports.
 
@@ -147,13 +147,14 @@ These are not implemented. The pack does not pretend they are.
   FINTRAC also drops statutory holidays. There is no holiday
   calendar in the pack.
 - A stored start time (`settings.aggWindowStart`) is not applied
-  and is not rewritten. The desk and the identity gate share
-  `shared/rolling-24h.js`. Both look back the rolling 24 hours
-  from the deal, in elapsed time. The desk reads a civil date and
-  a time on the branch clock (`branches.timezone`, America/Toronto
-  when the branch has none). The gate reads the deal instant.
-  A receipt exactly 24 hours earlier counts. One millisecond
-  earlier does not.
+  and is not rewritten. The identity gate uses one static day for
+  the legal entity (`staticWindow` in `server/src/ledger/canada-rules.ts`):
+  local midnight to the next local midnight, so a daylight-saving
+  day is 23 or 25 hours. The clock is the timezone of the branch
+  created first (`created_at`, then `id`), not the branch that is
+  posting. A receipt from the previous
+  calendar day does not count. The 3,000 line does not use that
+  window.
 - Other fields s.36 asks for on a ticket (telephone, the rate, an
   account number) are not stored. The four fields the survey named
   are the ones this pack requires.

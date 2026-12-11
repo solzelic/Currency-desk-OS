@@ -139,6 +139,17 @@ export const migrations: readonly Migration[] = [
      still applies. */
   ["100_legal_entity_timezone", "src/db/migrations/100_legal_entity_timezone.sql"],
 
+  /* 095 keeps the Bank of Canada's daily rate by date. 096 freezes it on a deal:
+     the bank's date, the stale flag, and the sources a Canadian line can name.
+     The bank's rate is the compliance rate, not the price. 097 records both
+     rates on a Canadian deal, and whether a Bank of Canada series is dropped.
+     The rate used and its own date stay in the columns 096 added. These were
+     090, 091 and 093 before staging took 090 to 092; 093 and 094 are claimed
+     by open PRs (#892, #870). The runner sorts the full id. */
+  ["095_boc_daily_rates", "src/db/migrations/095_boc_daily_rates.sql"],
+  ["096_canada_threshold_rate", "src/db/migrations/096_canada_threshold_rate.sql"],
+  ["097_boc_threshold_record", "src/db/migrations/097_boc_threshold_record.sql"],
+
   /* 098 is the maker-checker rule on a takeover's approver (CD-140). A
      ledger table, so not run on PGlite, which has no ledger. */
   ["098_maker_checker_guard", "src/db/migrations/098_maker_checker_guard.sql"],

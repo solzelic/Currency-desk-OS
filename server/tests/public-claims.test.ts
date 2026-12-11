@@ -46,6 +46,7 @@ describe("public marketing claims", () => {
     expect(probe("Open the desk each day.").ok).toBe(true);
     expect(probe("Cash received is added over the rolling 24 hours before each deal. The total does not reset at midnight.").ok).toBe(true);
     expect(probe("The total never resets at midnight.").ok).toBe(true);
+    expect(probe("Counts the business day, ending at midnight shop time.").ok).toBe(false);
     expect(probe("LCTR within 15 calendar days.", "web/compliance.html").ok).toBe(true);
     expect(probe("24-hour rule").ok).toBe(true);
     expect(probe("SMR within 24 hours for terrorism financing", "web/compliance.html").ok).toBe(true);

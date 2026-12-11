@@ -900,7 +900,7 @@ postgres("Canada pack version 2 on PostgreSQL", () => {
     });
   }
 
-  it("requires identity for CAD 8,000 at 23:30 and CAD 2,500 at 00:30", async () => {
+  it("does not carry yesterday's cash into today's static window", async () => {
     const customer = "ca2-night-pair";
     await expect(
       cashAt(
@@ -911,13 +911,13 @@ postgres("Canada pack version 2 on PostgreSQL", () => {
         toronto("2026-06-16", "00:30"),
         "2500.00",
       ),
-    ).rejects.toMatchObject({ code: "COMPLIANCE_BLOCKED" });
+    ).resolves.toBeTruthy();
   });
 
-  it("requires identity for a receipt exactly 24 hours earlier", async () => {
+  it("requires identity for an earlier receipt on the same calendar day", async () => {
     const customer = "ca2-exact-24h";
     const dealAt = toronto("2026-06-16", "12:00:00.000");
-    const prior = new Date(dealAt.getTime() - 24 * 60 * 60 * 1000);
+    const prior = toronto("2026-06-16", "09:00:00.000");
     await expect(
       cashAt("ca2-exact-8000", "8000.00", customer, prior, dealAt, "2500.00"),
     ).rejects.toMatchObject({ code: "COMPLIANCE_BLOCKED" });
@@ -926,7 +926,7 @@ postgres("Canada pack version 2 on PostgreSQL", () => {
   it("requires identity when the two receipts are exactly 10000.00", async () => {
     const customer = "ca2-exact-line";
     const dealAt = toronto("2026-06-16", "11:00:00.000");
-    const prior = new Date(dealAt.getTime() - 24 * 60 * 60 * 1000);
+    const prior = toronto("2026-06-16", "09:00:00.000");
     await expect(
       cashAt("ca2-line-7500", "7500.00", customer, prior, dealAt, "2500.00"),
     ).rejects.toMatchObject({ code: "COMPLIANCE_BLOCKED" });
@@ -935,16 +935,16 @@ postgres("Canada pack version 2 on PostgreSQL", () => {
   it("does not require identity when the two receipts are 9999.99", async () => {
     const customer = "ca2-under-line";
     const dealAt = toronto("2026-06-16", "11:00:00.000");
-    const prior = new Date(dealAt.getTime() - 24 * 60 * 60 * 1000);
+    const prior = toronto("2026-06-16", "09:00:00.000");
     await expect(
       cashAt("ca2-under-7499", "7499.99", customer, prior, dealAt, "2500.00"),
     ).resolves.toBeTruthy();
   });
 
-  it("does not require identity for a receipt one millisecond outside 24 hours", async () => {
+  it("does not require identity for a receipt from the previous calendar day", async () => {
     const customer = "ca2-outside-24h";
     const dealAt = toronto("2026-06-16", "12:00:00.000");
-    const prior = new Date(dealAt.getTime() - 24 * 60 * 60 * 1000 - 1);
+    const prior = toronto("2026-06-15", "23:59:00.000");
     await expect(
       cashAt("ca2-outside-8000", "8000.00", customer, prior, dealAt, "2500.00"),
     ).resolves.toBeTruthy();
