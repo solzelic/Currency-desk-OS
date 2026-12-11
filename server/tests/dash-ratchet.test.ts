@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 /* Visible copy: decoded strings, template text, and JSX text. Comments
    are skipped. The baseline must equal the count. The old slash scan
-   treated accept="image/*" (cdos-settings.jsx, the logo input, ~line 1955)
+   treated accept="image/*" (cdos-settings.jsx, the logo input, ~line 2160)
    as a block comment and dropped the Desk name copy through the compliance
    fallback, 18 dashes. Those sentences are not reworded here. A regex is
    not copy, and a slash-star inside one is not a comment. web/app/os.js
@@ -55,7 +55,7 @@ const BASELINE: Record<string, number> = {
   "os-src/cdos-pricing.jsx": 5,
   "os-src/cdos-reports.jsx": 58,
   "os-src/cdos-search.jsx": 4,
-  "os-src/cdos-settings.jsx": 79,
+  "os-src/cdos-settings.jsx": 66,
   "os-src/cdos-signin.jsx": 7,
   "os-src/cdos-telegraph.jsx": 111,
   "os-src/cdos-till.jsx": 44,
@@ -97,7 +97,7 @@ const BASELINE: Record<string, number> = {
   "server/src/routes/tenantState.ts": 2,
   "server/src/state/contract.ts": 1,
   "server/src/state/shape.ts": 10,
-  "web/app/os.js": 704,
+  "web/app/os.js": 691,
 };
 const FIXED: Array<[string, string]> = [
   ["os-src/cdos-branches.jsx", "Drag someone onto a branch to assign them, or onto a till to post them to that drawer"],

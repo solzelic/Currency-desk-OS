@@ -64,7 +64,7 @@
   const DEF_APPS = ['rates', 'ledger', 'clients', 'till'];
   const EMP_ROLES = ['Owner', 'Manager', 'Senior teller', 'Cashier', 'Trainee'];
 
-  const inSty = { border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', borderRadius: 8 };
+  const inSty = { border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', borderRadius: 10 };
 
   /* FINTRAC is Canada's regulator. A baseline desk, and any desk whose
      pack names somebody else, does not get those labels. The York desk
@@ -84,8 +84,14 @@
      <input> on every keystroke — which stole focus after a single character.
      Value-bearing controls read { settings, set, base } from SettingsCtx so
      the call sites (<Inp k="bizName" />, etc.) stay unchanged. */
-  const SettingsCtx = React.createContext({ settings: {}, set: () => {}, base: 'CAD' });
-  const Sw = ({ on, click }) => (<button type="button" onClick={click} className="w-11 h-6 relative flex-none" style={{ background: on ? CD.ink : 'var(--cd-disabled)', borderRadius: 999, transition: 'background .15s', cursor: 'pointer' }}><span className="absolute top-0.5 w-5 h-5" style={{ left: on ? 22 : 2, background: 'var(--cd-panel)', borderRadius: 999, transition: 'left .15s' }} /></button>);
+  const SettingsCtx = React.createContext({ settings: {}, set: () => {}, base: 'CAD', group: '' });
+  /* The controls below follow the Settings design file (Settings.dc.html):
+     a 44 by 26 switch that is green when on, a segmented control drawn as a
+     grey track with a raised white pill, and rows of label, one-line help
+     and a control on the right. Consecutive rows draw as one white card
+     (the .cd-srow rules in york-os.css), so a group is a label and the
+     rows under it. */
+  const Sw = ({ on, click }) => (<button type="button" role="switch" aria-checked={!!on} onClick={click} className="w-11 relative flex-none" style={{ width: 44, height: 26, background: on ? CD.green : 'var(--cd-disabled)', borderRadius: 999, border: 0, padding: 0, transition: 'background .25s cubic-bezier(.22,1,.36,1)', cursor: 'pointer' }}><span className="absolute" style={{ top: 3, left: 3, width: 20, height: 20, background: '#ffffff', borderRadius: 999, boxShadow: '0 1px 3px rgba(0,0,0,0.25)', transform: on ? 'translateX(18px)' : 'none', transition: 'transform .25s cubic-bezier(.22,1,.36,1)' }} /></button>);
   /* The hit area is 44px. The track sits inside it. Ink on the panel clears 4.5:1. */
   const PinSw = ({ on, click, label }) => (
     <button type="button" aria-label={label} onClick={click} className="relative flex-none" style={{ width: 48, height: 48, minWidth: 48, minHeight: 48, background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}>
@@ -95,25 +101,60 @@
     </button>
   );
   const Seg = ({ value, onPick, opts }) => (
-    <div className="inline-flex" style={{ border: `1px solid ${CD.line}`, borderRadius: 8, overflow: 'hidden' }}>
-      {opts.map(([v, label], i) => { const on = value === v; return (<button key={v} type="button" onClick={() => onPick(v)} onMouseEnter={e => { if (!on) e.currentTarget.style.background = CD.lineSoft; }} onMouseLeave={e => { if (!on) e.currentTarget.style.background = 'transparent'; }} className="text-xs px-3 py-1.5" style={{ background: on ? CD.ink : 'transparent', color: on ? 'var(--cd-on-ink)' : CD.mute, borderLeft: i ? `1px solid ${CD.line}` : 'none', fontFamily: 'Space Mono, monospace', letterSpacing: '0.02em', cursor: 'pointer', transition: 'background .12s' }}>{label}</button>); })}
+    <div className="cd-seg inline-flex flex-wrap" style={{ gap: 3, padding: 3, borderRadius: 10, background: CD.hover }}>
+      {opts.map(([v, label]) => { const on = value === v; return (<button key={v} type="button" aria-pressed={on} onClick={() => onPick(v)} className="text-[12.5px] font-semibold" style={{ padding: '6px 11px', borderRadius: 8, border: 0, background: on ? CD.panel : 'transparent', color: on ? CD.ink : CD.mute, boxShadow: on ? '0 1px 3px rgba(23,20,15,0.14)' : 'none', cursor: 'pointer', transition: 'background .2s ease, color .2s ease, box-shadow .2s ease' }}>{label}</button>); })}
     </div>
   );
   /* One sentence for the 24-hour rule at every width. The phone window
      and the desktop window both read this. There is no second copy. */
   const ROLLING_24H_RULE_DESC = "Cash received in the rolling 24 hours before each deal is added together for the same person, on behalf of the same person, or for the same beneficiary, on this branch's clock. The total does not reset at midnight.";
   const Row = ({ title, desc, children, stack }) => (
-    <div className={stack ? "py-3" : "flex items-center justify-between gap-4 py-3"} style={{ borderTop: `1px solid ${CD.lineSoft}` }}>
-      <div className="min-w-0"><div className="text-sm" style={{ color: CD.ink }}>{title}</div>{desc && <div className="text-[11px] mt-0.5" style={{ color: CD.mute }}>{desc}</div>}</div>
-      <div className={stack ? "mt-2 min-w-0 max-w-full" : "flex-none"}>{children}</div>
+    <div className={'cd-srow ' + (stack ? '' : 'flex items-center justify-between flex-wrap')} style={stack ? undefined : { gap: 16 }}>
+      <div className="min-w-0" style={stack ? undefined : { flex: '1 1 230px' }}><div className="text-[14px] font-bold" style={{ color: CD.ink }}>{title}</div>{desc && <div className="text-[12.5px] mt-[3px]" style={{ color: CD.mute, lineHeight: 1.5 }}>{desc}</div>}</div>
+      <div className={stack ? "mt-2 min-w-0 max-w-full" : "flex-none max-w-full"}>{children}</div>
     </div>
   );
-  const Field = ({ label, desc, children }) => (<label className="block"><div className="text-[11px] mb-1 flex items-center justify-between" style={{ color: CD.mute }}><span>{label}</span></div>{children}{desc && <div className="text-[10.5px] mt-1" style={{ color: CD.faint }}>{desc}</div>}</label>);
-  const SectionTitle = ({ icon, title, sub }) => (
-    <div className="flex items-start gap-3 mb-5 pb-4" style={{ borderBottom: `1px solid ${CD.line}` }}>
-      {icon && <span className="grid place-items-center flex-none" style={{ width: 38, height: 38, background: CD.ink, borderRadius: 11 }}><Ic n={icon} s={18} c="var(--cd-on-ink)" /></span>}
-      <div className="min-w-0"><div className="text-[17px] font-bold leading-tight" style={{ color: CD.ink, letterSpacing: '-0.01em' }}>{title}</div>{sub && <div className="text-[11.5px] mt-1" style={{ color: CD.mute, maxWidth: 520 }}>{sub}</div>}</div>
+  /* A field is a label over its input. With `row` it is a settings row
+     instead: the label and help on the left, the input on the right, the
+     way the design draws text fields. It stays a <label>, so the input is
+     still found by its name. */
+  const Field = ({ label, desc, children, row }) => row
+    ? (<label className="cd-srow flex items-center justify-between flex-wrap" style={{ gap: 16 }}>
+        <span className="min-w-0 block" style={{ flex: '1 1 200px' }}><span className="block text-[14px] font-bold" style={{ color: CD.ink }}>{label}</span>{desc && <span className="block text-[12.5px] mt-[3px]" style={{ color: CD.mute, lineHeight: 1.5 }}>{desc}</span>}</span>
+        <span className="block min-w-0" style={{ flex: '1 1 240px', maxWidth: 360 }}>{children}</span>
+      </label>)
+    : (<label className="block"><div className="text-[12px] font-semibold mb-1 flex items-center justify-between" style={{ color: CD.ink }}><span>{label}</span></div>{children}{desc && <div className="text-[11.5px] mt-1" style={{ color: CD.mute }}>{desc}</div>}</label>);
+  /* The page header: the rail group as a small eyebrow, the section name
+     in the serif, and one line on what the section is for. The icon is
+     kept as a prop so the call sites do not change; the design draws none. */
+  const SectionTitle = ({ title, sub, eyebrow }) => {
+    const { group } = React.useContext(SettingsCtx);
+    const top = eyebrow || group;
+    return (
+      <div className="cd-shead mb-6">
+        {top && <div className="text-[9.5px] uppercase font-bold" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace', letterSpacing: '0.16em' }}>{top}</div>}
+        <h1 style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontWeight: 400, fontSize: 'clamp(28px, 3.2vw, 38px)', lineHeight: 1.04, letterSpacing: '-0.012em', margin: '6px 0 0', color: CD.ink }}>{title}</h1>
+        {sub && <p className="text-[14px]" style={{ color: CD.mute, lineHeight: 1.6, margin: '8px 0 0', maxWidth: 620 }}>{sub}</p>}
+      </div>);
+  };
+  /* The small mono label over a group of rows. */
+  const GroupLabel = ({ children, note, className }) => (
+    <div className={'cd-sglabel flex items-baseline justify-between ' + (className || '')} style={{ gap: 12 }}>
+      <span>{children}</span>{note && <span className="cd-sgnote">{note}</span>}
     </div>);
+  /* Rail icons. Most are the brand app icons in the shared set; the
+     three the set does not have yet are drawn here from the design file
+     (a person with a switch, a rate strip, a desk window). Outlines take
+     the item colour through currentColor (see .settings-nav in
+     york-os.css). */
+  const NAV_LOCAL_ICONS = {
+    rolepresets: '<g transform="translate(-1.8 -1.8) scale(1.15)" stroke-width="1.74"><circle cx="8.5" cy="7.6" r="3" stroke="#17140F"/><path d="M3.5 19 C3.5 15.3 5.7 13.2 8.5 13.2 C9.8 13.2 10.9 13.6 11.8 14.3" stroke="#17140F"/><path d="M14.5 6.4 H20 M14.5 9.6 H18.2" stroke="#17140F"/><rect x="13.5" y="14" width="7" height="4.6" rx="2.3" stroke="#1D6B45"/><circle cx="18.2" cy="16.3" r="0.9" stroke="#1D6B45"/></g>',
+    tickertape: '<g transform="translate(-1.8 -1.8) scale(1.15)" stroke-width="1.74"><rect x="3" y="7.5" width="18" height="9" rx="1.5" stroke="#17140F"/><path d="M5.8 13.2 L7.4 10.8 L9 13.2" stroke="#1D6B45"/><path d="M10.8 12 H12.6" stroke="#17140F"/><path d="M14.4 10.8 L16 13.2 L17.6 10.8" stroke="#17140F"/><path d="M3 19.5 H6 M9 19.5 H15 M18 19.5 H21" stroke="#17140F"/></g>',
+    desklayout: '<g transform="translate(-1.8 -1.8) scale(1.15)" stroke-width="1.74"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke="#17140F"/><path d="M3.5 8.5 H20.5" stroke="#17140F"/><path d="M7 6.5 H7.02" stroke="#17140F"/><path d="M7.2 15.5 H8.8 M11.2 15.5 H12.8 M15.2 15.5 H16.8" stroke="#1D6B45"/></g>',
+  };
+  const NavIc = ({ n }) => NAV_LOCAL_ICONS[n]
+    ? React.createElement('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round', style: { flexShrink: 0 }, dangerouslySetInnerHTML: { __html: NAV_LOCAL_ICONS[n] } })
+    : <Ic n={n} s={16} c="currentColor" />;
   const Txt = ({ k, placeholder, w = 220 }) => { const { settings, set } = React.useContext(SettingsCtx); return <input value={settings[k] || ''} onChange={e => set(k, e.target.value)} placeholder={placeholder} className="text-sm px-2.5 py-2 outline-none text-right" style={{ ...inSty, width: w }} />; };
   const Money = ({ k }) => { const { settings, set, base } = React.useContext(SettingsCtx); return (<div className="flex items-center" style={inSty}><span className="px-2 text-[11px]" style={{ color: CD.mute, fontFamily: 'Space Mono, monospace' }}>{base}</span><input type="number" value={settings[k] ?? ''} onChange={e => set(k, +e.target.value)} className="text-sm px-2 py-2 outline-none text-right bg-transparent" style={{ width: 110, fontVariantNumeric: 'tabular-nums', borderLeft: `1px solid ${CD.line}` }} /></div>); };
   const Inp = ({ k, placeholder, type }) => { const { settings, set } = React.useContext(SettingsCtx); return <input type={type || 'text'} value={settings[k] || ''} onChange={e => set(k, e.target.value)} placeholder={placeholder} className="w-full text-sm px-2.5 py-2 outline-none" style={inSty} />; };
@@ -669,9 +710,9 @@
      (`canChange`); anyone else sees the list read-only. */
   function IdSwitch({ on, label, disabled, onFlip }) {
     return (<button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onFlip}
-      className="w-11 h-6 relative flex-none"
-      style={{ background: on ? CD.ink : 'var(--cd-disabled)', borderRadius: 999, transition: 'background .15s', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.55 : 1 }}>
-      <span className="absolute top-0.5 w-5 h-5" style={{ left: on ? 22 : 2, background: 'var(--cd-panel)', borderRadius: 999, transition: 'left .15s' }} />
+      className="w-11 relative flex-none"
+      style={{ width: 44, height: 26, background: on ? CD.green : 'var(--cd-disabled)', borderRadius: 999, transition: 'background .15s', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.55 : 1 }}>
+      <span className="absolute w-5 h-5" style={{ top: 3, left: on ? 21 : 3, background: '#ffffff', borderRadius: 999, boxShadow: '0 1px 2px rgba(23,20,15,0.25)', transition: 'left .15s' }} />
     </button>);
   }
 
@@ -723,9 +764,9 @@
 
     const group = (kind, title) => (
       <div className="mb-4">
-        <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>{title}</div>
+        <GroupLabel>{title}</GroupLabel>
         {shop.types.filter(t => t.kind === kind).map(t => (
-          <div key={t.code} data-testid={`accepted-id-${t.code}`} className="flex items-center justify-between gap-4 py-3" style={{ borderTop: `1px solid ${CD.lineSoft}` }}>
+          <div key={t.code} data-testid={`accepted-id-${t.code}`} className="cd-srow flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-sm flex items-center gap-1.5" style={{ color: t.locked ? CD.mute : CD.ink }}>
                 {t.locked && <Ic n="lock" s={12} c={CD.mute} />}{t.label}
@@ -949,19 +990,16 @@
     const canSave = owner || spreadOn;
     const line = owner ? '' : (spreadOn ? RATES_MANAGER_LINE : RATES_TELLER_LINE);
     return (<div data-rates-panel>
-      <SectionTitle icon="coins" title="Rates & fees" sub="Two-sided pricing. The desk buys under mid and sells over mid. The gap is your margin." />
+      <SectionTitle icon="coins" title="Rate board" sub="Two-sided pricing. The desk buys under mid and sells over mid. The gap is your margin." />
       {!owner && <div data-rates-owner-line className="text-[12.5px] mb-4" style={{ color: CD.ink }}>{line}</div>}
-      <Row title="Rate feed provider" desc={owner ? "Where the desk's live spot prices stream from. Shown on the Rate Board; your spreads and margins are applied on top." : RATES_FIELD}>
+      <GroupLabel note="The base your spread sits on">Market rates</GroupLabel>
+      <Row title="Rate feed" desc={owner ? "Where the desk's live spot prices stream from. Shown on the Rate Board; your spreads and margins are applied on top." : RATES_FIELD}>
         {owner ? pick('rateProvider', rates.rateProvider || providers[0], (v) => { setKey('rateProvider', v); try { localStorage.setItem('yorkfx_rate_provider', v); } catch (e) { throw e; } }, providers.map(p => [p, p]), 230) : shown('rateProvider', rates.rateProvider || providers[0])}
       </Row>
+      <GroupLabel>Pricing</GroupLabel>
       <Row title="Default spread" desc={RATES_SPREAD}>
         {spreadOn ? num('defaultSpread', rates.defaultSpread, '%', v => setKey('defaultSpread', v)) : shown('defaultSpread', rates2(rates.defaultSpread) + '%')}
       </Row>
-      {note === 'refused' && line && <div data-rates-refusal role="status" className="mt-3 p-3 text-[12.5px]" style={{ background: 'var(--cd-chip)', color: CD.ink, border: `1px solid ${CD.line}`, borderRadius: 9 }}>{line}</div>}
-      {canSave && <div className="mt-3 flex items-center justify-end gap-3">
-        {note === 'saved' && <span data-rates-saved className="text-[12px]" style={{ color: CD.mute }}>Saved</span>}
-        <button type="button" data-rates-save onClick={save} className="text-[12px] px-3.5 py-2 font-semibold" style={{ background: CD.ink, color: 'var(--cd-on-ink)', borderRadius: 8 }}>Save</button>
-      </div>}
       <Row title="Default commission" desc={owner ? 'Suggested flat fee pre-filled on a new deal.' : RATES_FIELD}>
         {owner ? num('defaultFee', rates.defaultFee, settings.baseCurrency || 'CAD', v => setKey('defaultFee', v)) : shown('defaultFee', rates2(rates.defaultFee) + ' ' + (settings.baseCurrency || 'CAD'))}
       </Row>
@@ -974,9 +1012,34 @@
       <Row title="Past the warning" desc={owner ? 'Warn lets the teller post after they confirm (logged). Supervisor approves asks a supervisor, a manager or the owner for their PIN at the same till.' : RATES_FIELD}>
         {owner ? <span data-rates-field="feeDiscountApproval"><Seg value={rates.feeDiscountApproval === 'approve' ? 'approve' : 'warn'} onPick={v => setKey('feeDiscountApproval', v)} opts={[['warn', 'Warn only'], ['approve', 'Supervisor approves']]} /></span> : shown('feeDiscountApproval', rates.feeDiscountApproval === 'approve' ? 'Supervisor approves' : 'Warn only')}
       </Row>
-      <div className="mt-5 mb-1 text-sm font-medium flex items-center gap-1.5" style={{ color: CD.ink }}><Ic n="activity" s={15} c={CD.ink} /> Margin floor</div>
-      <div className="text-[11px] mb-1" style={{ color: CD.mute }}>The New Transaction screen shows a live margin meter (FX spread + fee as a % of pay-in). Set the healthy target and the floor below which a teller must override.</div>
-      <Row title="Target margin" desc={owner ? 'At or above this, the meter reads green.' : RATES_FIELD}>
+      <GroupLabel note="Blank uses the default">Spread by currency</GroupLabel>
+      <div className="text-[12.5px] mb-2" style={{ color: owner ? CD.mute : CD.ink, padding: '0 4px' }}>{owner ? 'Tight on liquid pairs, wider on exotics. We buy and sell are previewed live.' : RATES_FIELD}</div>
+      <div className="overflow-hidden" style={{ border: `1px solid ${CD.line}`, borderRadius: 14, background: CD.panel }}>
+        <table className="w-full text-sm border-collapse">
+          <thead><tr style={{ background: CD.hover, color: CD.mute, fontFamily: 'Space Mono, monospace', letterSpacing: '0.12em' }} className="text-[9.5px] uppercase text-left">
+            <th className="px-4 py-2.5 font-normal">Currency</th><th className="px-3 py-2.5 text-right font-normal">Spot · {quoteHome}</th><th className="px-3 py-2.5 text-right font-normal">Spread</th><th className="px-3 py-2.5 text-right font-normal">We buy</th><th className="px-4 py-2.5 text-right font-normal">We sell</th>
+          </tr></thead>
+          <tbody>{(CCY || []).filter(c => c !== quoteHome).map(c => {
+            const spreads = rates.spreads || {};
+            const mid = quoteHome === 'CAD' ? crossRate(c, 'CAD') : ((window.CDOS.homePerUnit && window.CDOS.homePerUnit(c)) || 0);
+            const custom = spreads[c] != null && spreads[c] !== '';
+            return (<tr key={c} style={{ borderTop: `1px solid ${CD.lineSoft}` }}>
+              <td className="px-4 py-2 font-bold" style={{ color: CD.ink, fontFamily: 'Space Mono, monospace', fontSize: 13 }}>{c}</td>
+              <td className="px-3 py-2 text-right" style={{ fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', fontSize: 12.5, color: CD.mute }}>{mid.toFixed(4)}</td>
+              <td className="px-3 py-2 text-right">
+                {owner ? <span data-rates-field={'spread-' + c} className="inline-flex items-center" style={{ border: `1px solid ${custom ? CD.ink : CD.line}`, borderRadius: 8, overflow: 'hidden', background: CD.panel }}>
+                  <input type="number" step="0.1" value={spreads[c] ?? ''} onChange={e => { const v = e.target.value; setDraft({ ...rates, spreads: { ...(rates.spreads || {}), [c]: v === '' ? '' : +v } }); setNote(''); }} placeholder={String(+rates.defaultSpread || 1.5)} className="px-1.5 py-1.5 outline-none text-right bg-transparent" style={{ width: 56, fontFamily: 'Space Mono, monospace', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }} />
+                  <span className="pr-2 text-[10.5px]" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>%</span>
+                </span> : shown('spread-' + c, rates2(custom ? spreads[c] : (+rates.defaultSpread || 1.5)) + '%')}
+              </td>
+              <td className="px-3 py-2 text-right" style={{ fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', fontSize: 13, color: CD.flag }}>{buyUnitCad(c, rates).toFixed(4)}</td>
+              <td className="px-4 py-2 text-right font-bold" style={{ fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', fontSize: 13, color: CD.green }}>{sellUnitCad(c, rates).toFixed(4)}</td>
+            </tr>); })}</tbody>
+        </table>
+      </div>
+      <GroupLabel note="Checked on every new deal">Margin guardrails</GroupLabel>
+      <div className="text-[12.5px] mb-2" style={{ color: CD.mute, padding: '0 4px' }}>The New Transaction screen shows a live margin meter (FX spread + fee as a % of pay-in). Set the healthy target and the floor below which a teller must override.</div>
+      <Row title="Healthy target" desc={owner ? 'At or above this, the meter reads green.' : RATES_FIELD}>
         {owner ? num('marginTargetPct', rates.marginTargetPct ?? 1, '%', v => setKey('marginTargetPct', v)) : shown('marginTargetPct', rates2(rates.marginTargetPct ?? 1) + '%')}
       </Row>
       <Row title="Minimum floor" desc={owner ? 'Below this, the deal is flagged red.' : RATES_FIELD}>
@@ -985,36 +1048,9 @@
       <Row title="Below the floor" desc={owner ? 'Warn lets the teller post anyway (logged). Require override blocks the post until they confirm with a reason.' : RATES_FIELD}>
         {owner ? <span data-rates-field="marginEnforce"><Seg value={rates.marginEnforce || 'block'} onPick={v => setKey('marginEnforce', v)} opts={[['warn', 'Warn only'], ['block', 'Require override']]} /></span> : shown('marginEnforce', (rates.marginEnforce || 'block') === 'warn' ? 'Warn only' : 'Require override')}
       </Row>
-      <div className="mt-5">
-        <div className="text-sm font-medium" style={{ color: CD.ink }}>Spread by currency</div>
-        <div className="text-[11px] mt-0.5 mb-2" style={{ color: owner ? CD.mute : CD.ink }}>{owner ? 'Tight on liquid pairs, wider on exotics. Blank uses the default. We buy and sell are previewed live.' : RATES_FIELD}</div>
-        <div className="overflow-hidden" style={{ border: `1px solid ${CD.line}`, borderRadius: 10 }}>
-          <table className="w-full text-sm border-collapse">
-            <thead><tr style={{ background: 'var(--cd-chip)', color: CD.mute }} className="text-[10.5px] uppercase tracking-wide text-left">
-              <th className="px-3 py-2">Currency</th><th className="px-3 py-2 text-right">Spot · {quoteHome}</th><th className="px-3 py-2 text-right">Spread %</th><th className="px-3 py-2 text-right">We buy</th><th className="px-3 py-2 text-right">We sell</th>
-            </tr></thead>
-            <tbody>{(CCY || []).filter(c => c !== quoteHome).map(c => {
-              const spreads = rates.spreads || {};
-              const mid = quoteHome === 'CAD' ? crossRate(c, 'CAD') : ((window.CDOS.homePerUnit && window.CDOS.homePerUnit(c)) || 0);
-              const custom = spreads[c] != null && spreads[c] !== '';
-              return (<tr key={c} style={{ borderTop: `1px solid ${CD.lineSoft}` }}>
-                <td className="px-3 py-2 font-medium" style={{ color: CD.ink }}>{c}</td>
-                <td className="px-3 py-2 text-right" style={{ fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', color: CD.mute }}>{mid.toFixed(4)}</td>
-                <td className="px-3 py-2 text-right">
-                  {owner ? <span data-rates-field={'spread-' + c} className="inline-flex items-center" style={{ border: `1px solid ${custom ? CD.ink : CD.line}`, borderRadius: 7, overflow: 'hidden' }}>
-                    <input type="number" step="0.1" value={spreads[c] ?? ''} onChange={e => { const v = e.target.value; setDraft({ ...rates, spreads: { ...(rates.spreads || {}), [c]: v === '' ? '' : +v } }); setNote(''); }} placeholder={String(+rates.defaultSpread || 1.5)} className="text-sm px-2 py-1.5 outline-none text-right bg-transparent" style={{ width: 64, fontVariantNumeric: 'tabular-nums' }} />
-                    <span className="px-1.5 text-[11px]" style={{ color: CD.faint }}>%</span>
-                  </span> : shown('spread-' + c, rates2(custom ? spreads[c] : (+rates.defaultSpread || 1.5)) + '%')}
-                </td>
-                <td className="px-3 py-2 text-right" style={{ fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', color: CD.flag }}>{buyUnitCad(c, rates).toFixed(4)}</td>
-                <td className="px-3 py-2 text-right" style={{ fontFamily: 'Space Mono, monospace', fontVariantNumeric: 'tabular-nums', color: CD.green }}>{sellUnitCad(c, rates).toFixed(4)}</td>
-              </tr>); })}</tbody>
-          </table>
-        </div>
-      </div>
-      <div className="mt-5 mb-2 text-sm font-medium" style={{ color: CD.ink }}>Pay-out rounding</div>
+      <GroupLabel>Pay-out</GroupLabel>
       <Row title="Round the customer pay-out" desc={owner ? 'Cash desks rarely hand out odd cents. Applied to the amount the customer receives.' : RATES_FIELD}>
-        {owner ? <span data-rates-field="payoutRound" className="flex items-center gap-2">
+        {owner ? <span data-rates-field="payoutRound" className="flex items-center gap-2 flex-wrap">
           <Seg value={rates.payoutRoundMode || 'nearest'} onPick={v => setKey('payoutRoundMode', v)} opts={[['down', 'Down'], ['nearest', 'Nearest'], ['up', 'Up']]} />
           {pick('payoutRoundTo', rates.payoutRoundTo ?? 0.01, v => setKey('payoutRoundTo', +v), roundTo, 116)}
         </span> : shown('payoutRound', (rates.payoutRoundMode || 'nearest') + ' ' + rates2(rates.payoutRoundTo ?? 0.01))}
@@ -1022,7 +1058,17 @@
       <Row title="Rate-lock duration" desc={owner ? 'How long a customer quote holds the quoted rate before it must be re-priced.' : RATES_FIELD}>
         {owner ? pick('rateLockMins', rates.rateLockMins || 15, v => setKey('rateLockMins', +v), [5, 10, 15, 30, 60].map(m => [m, m + ' minutes']), 130) : shown('rateLockMins', (rates.rateLockMins || 15) + ' minutes')}
       </Row>
-      <div className="mt-4 p-3 text-[11px] leading-relaxed flex items-start gap-2" style={{ background: CD.lineSoft, color: CD.mute, borderRadius: 9 }}><Ic n="coins" s={13} c={CD.mute} /><span>These prices drive every new deal in the Ledger. The spread booked at the counter is the spread that lands in <b style={{ color: CD.ink }}>Revenue &amp; Earnings</b>. Mid rates come from the <b style={{ color: CD.ink }}>Rate Board</b>.</span></div>
+      <div className="mt-4 p-3 text-[12px] leading-relaxed flex items-start gap-2" style={{ background: CD.panel, border: `1px solid ${CD.line}`, color: CD.mute, borderRadius: 12 }}><Ic n="coins" s={13} c={CD.mute} /><span>These prices drive every new deal in the Ledger. The spread booked at the counter is the spread that lands in <b style={{ color: CD.ink }}>Revenue &amp; Earnings</b>. Mid rates come from the <b style={{ color: CD.ink }}>Rate Board</b>.</span></div>
+      {/* Save sits in a bar that stays in view at the foot of the panel,
+          the way the design keeps its save bar. Every field above waits
+          for it. A refused save shows its sentence above the button. */}
+      {canSave && <div className="cd-rates-savebar" style={{ position: 'sticky', bottom: 16, zIndex: 5, marginTop: 18 }}>
+        {note === 'refused' && line && <div data-rates-refusal role="status" className="mb-2 p-3 text-[12.5px]" style={{ background: 'var(--cd-chip)', color: CD.ink, border: `1px solid ${CD.line}`, borderRadius: 10 }}>{line}</div>}
+        <div className="flex items-center justify-between" style={{ gap: 12, padding: '9px 9px 9px 16px', borderRadius: 13, background: CD.ink, color: 'var(--cd-on-ink)', boxShadow: '0 22px 50px -18px rgba(23,20,15,0.6)' }}>
+          {note === 'saved' ? <span data-rates-saved className="text-[13px]">Saved</span> : <span className="text-[13px]" style={{ opacity: 0.75 }}>Changes on this page wait for Save.</span>}
+          <button type="button" data-rates-save onClick={save} className="uppercase font-bold" style={{ background: '#1D6B45', color: '#ffffff', borderRadius: 9, border: 0, padding: '9px 15px', fontFamily: 'Space Mono, monospace', fontSize: 10.5, letterSpacing: '0.12em', cursor: 'pointer' }}>Save</button>
+        </div>
+      </div>}
     </div>);
   }
 
@@ -1283,7 +1329,7 @@
       setPwForm({ cur: '', a: '', b: '', msg: 'Password changed.', busy: false });
       setTimeout(() => setPwForm(null), 1600);
     };
-    const NAV_KEYWORDS = { business: 'logo msb fintrac reporting entity name address', locations: 'branch till teller station', localization: 'currency timezone date time format region', compliance: 'kyc verification threshold lctr aggregation structuring sanctions retention nudge quick check reverify escalate jurisdiction fintrac fincen partner code', 'accepted-ids': 'kyc identification documents passport driver licence photo id national card health card business number', billing: 'plan subscription invoice provider kyc partner code seats', payment: 'card visa mastercard billing email', ledger: 'import csv excel duplicate', till: 'cash drawer count denomination variance tolerance reconcile blind handoff close day float', transfers: 'remittance corridor beneficiary eft eftr threshold cross-border reporting settlement purpose', cheques: 'cheque check clearing hold fee schedule nsf risk minimum days', clients: 'kyc risk id expiry email phone contact', rates: 'spread margin fee floor rounding rate lock provider commission', vault: 'cash floor reserve stock low valuation cost', receipts: 'print header footer disclaimer logo', tagged: 'auto tag follow-up review', ticker: 'tape scroll speed flags', employees: 'staff team seats accounts apps roles', permissions: 'roles presets teller handoff drawer count' };
+    const NAV_KEYWORDS = { account: 'profile password pin two-step notifications theme appearance dark light', desk: 'dock ticker length text size more room logo', deals: 'hold held rate lock keep', 'signin-methods': 'passkey sign-in login', business: 'logo msb fintrac reporting entity name address', locations: 'locations tills branch till teller station', localization: 'currency timezone date time format region', compliance: 'kyc verification threshold lctr aggregation structuring sanctions retention nudge quick check reverify escalate jurisdiction fintrac fincen partner code', 'accepted-ids': 'kyc identification documents passport driver licence photo id national card health card business number', billing: 'billing plan subscription invoice provider kyc partner code seats stripe', payment: 'card visa mastercard billing email', ledger: 'import csv excel duplicate', till: 'cash drawer count denomination variance tolerance reconcile blind handoff close day float', transfers: 'remittance corridor beneficiary eft eftr threshold cross-border reporting settlement purpose', cheques: 'cheque check clearing hold fee schedule nsf risk minimum days', clients: 'kyc risk id expiry email phone contact', rates: 'rates fees spread margin fee floor rounding rate lock provider commission', vault: 'cash floor reserve stock low valuation cost', receipts: 'print header footer disclaimer logo', tagged: 'auto tag follow-up review', ticker: 'tape scroll speed flags', employees: 'staff team seats accounts apps roles', permissions: 'roles presets permissions staff teller handoff drawer count' };
     const navMatch = (id, label) => { const q = navQ.trim().toLowerCase(); if (!q) return true; return (label + ' ' + (NAV_KEYWORDS[id] || '')).toLowerCase().includes(q); };
     /* "Reset demo data" IS GONE, and it is worth saying why rather than
        leaving a gap somebody fills back in.
@@ -1403,7 +1449,6 @@
     /* `setSettings` and `log` ride along for DeskThresholdRows, which
        writes the LEDGER and only mirrors the result here — see its
        header. Everything else in the context is unchanged. */
-    const ctxVal = { settings, set, base, setSettings, log };
 
     const CAPS = [['canDelete', 'Void transactions', 'Reverse a posted record (with a reason).'], ['canExport', 'Export & generate reports', 'CSV export and printable reports.'], ['canViewReports', 'View Dashboard, Reports & Vault', 'Access aggregated figures.'], ['canCloseDay', 'Close out the day', 'Reconcile the drawers and lock / open the trading day.'], ['canEditKYC', 'Edit clients & KYC', 'Create contacts and edit ID details.'], ['canSettings', 'Open Settings', 'Change this configuration.']];
     const quoteHome = (() => { const p = window.CDOS.deskPack && window.CDOS.deskPack(); return (p && p.homeCurrency) || 'CAD'; })();
@@ -1418,168 +1463,167 @@
     const ownerDesk = me.role === 'Owner';
     const ownerOnlyTab = { business: 1, localization: 1, compliance: 1, billing: 1, payment: 1, permissions: 1, 'signin-methods': 1 };
     const signInOn = !!(window.CDOS.signInAdapter && window.CDOS.signInAdapter.anyOn(window.CDOS.signInAdapter.flagsFromWindow(window)));
+    /* The rail follows the Settings design file: most-used first, Rate
+       board at the top, your own account and desk at the bottom. Accepted
+       IDs, Payment methods and Sign-in methods are not in the design's
+       rail; they stay, each beside the section it belongs with. */
     const NAV_GROUPS = canSys ? [
-      ['Business', [
-        ['business', 'Business profile', 'building'],
-        ['locations', 'Locations & tills', 'wallet'],
-        ['employees', 'Employees', 'users'],
-        ['localization', 'Localization', 'globe'],
-        ['compliance', 'Compliance & jurisdiction', 'shield'],
+      ['Pricing', [
+        ['rates', 'Rate board', 'rateboard'],
+        ['ticker', 'Ticker tape', 'tickertape'],
+      ]],
+      ['At the counter', [
+        ['deals', 'Deals', 'coins'],
+        ['till', 'Cash drawer', 'tilldrawer'],
+        ['vault', 'Cash on hand · Vault', 'vaultsafe'],
+        ['receipts', 'Receipts', 'receipt'],
+        ['transfers', 'Transfers', 'transferarrows'],
+        ['cheques', 'Cheques', 'cheque'],
+      ]],
+      ['Clients & compliance', [
+        ['clients', 'Clients · KYC', 'clientskyc'],
+        ['compliance', 'Compliance & jurisdiction', 'complianceshield'],
         /* Not owner-only: a manager sees the list read-only, because
            the pickers they use follow it. Only the owner can switch. */
         ['accepted-ids', 'Accepted IDs', 'id'],
-        ['billing', 'Billing & plan', 'coins'],
-        ['payment', 'Payment methods', 'card'],
+        ['tagged', 'Tagged', 'taggedbookmark'],
       ]],
-      ['App settings', [
-        ['deals', 'Deals', 'swap'],
-        ['texts', 'Texts · SMS', 'smartphone'],
-        ['ledger', 'Ledger', 'scroll'],
-        ['clients', 'Clients · KYC', 'users'],
-        ['till', 'Cash drawer', 'wallet'],
-        ['vault', 'Cash on hand · Vault', 'building'],
-        ['transfers', 'Transfers', 'globe'],
-        ['cheques', 'Cheques', 'receipt'],
-        ['rates', 'Rates & fees', 'percent'],
-        ['receipts', 'Receipts', 'receipt'],
-        ['tagged', 'Tagged', 'bookmark'],
-        ['ticker', 'Ticker tape', 'bars'],
+      ['Branches & team', [
+        ['locations', 'Branch network', 'branchnet'],
+        ['employees', 'Employees', 'users'],
+        ['permissions', 'Role presets', 'rolepresets'],
+        ...(signInOn ? [['signin-methods', 'Sign-in methods', 'lock']] : []),
       ]],
-      ['Access', [
-        ['permissions', 'Role presets', 'id'],
-        ...(signInOn ? [['signin-methods', 'Sign-in methods', 'id']] : []),
+      ['Reports & tools', [
+        ['ledger', 'Ledger', 'ledgerbook'],
+        ['texts', 'Texts · SMS', 'telegraphbubble'],
+      ]],
+      ['Business', [
+        ['business', 'Business profile', 'storefront'],
+        ['localization', 'Localization', 'globe'],
+        ['billing', 'Billing & payment', 'card'],
+        ['payment', 'Payment methods', 'wallet'],
+      ]],
+      ['You', [
+        ['desk', 'Desk layout', 'desklayout'],
+        ['account', 'My account', 'id'],
       ]],
     ] : [
       /* A cashier does not get the rest of this rail. They can open
-         Rates & fees and read the locked prices. */
-      ['App settings', [
-        ['rates', 'Rates & fees', 'percent'],
+         Rate board and read the locked prices. */
+      ['Pricing', [
+        ['rates', 'Rate board', 'rateboard'],
+      ]],
+      ['You', [
+        ['desk', 'Desk layout', 'desklayout'],
+        ['account', 'My account', 'id'],
       ]],
     ];
     const visibleNav = NAV_GROUPS
       .map(([group, items]) => [group, items.filter(([id]) => ownerDesk || !ownerOnlyTab[id])])
       .filter(([, items]) => items.length);
     useEffect(() => { if (!ownerDesk && ownerOnlyTab[tab]) setTab('account'); }, [tab, ownerDesk]);
+    /* The page header's eyebrow is the rail group of the open section. */
+    const tabGroup = ((NAV_GROUPS.find(([, items]) => items.some(([id]) => id === tab)) || [])[0]) || '';
+    const ctxVal = { settings, set, base, setSettings, log, group: tabGroup };
+    /* My account opens from the card at the top of the rail, so in the
+       list it shows only when a search finds it. */
+    const inList = (id, label) => navMatch(id, label) && (id !== 'account' || !!navQ.trim());
+    const anyHit = visibleNav.some(([, items]) => items.some(([id, label]) => inList(id, label)));
 
     return (<SettingsCtx.Provider value={ctxVal}><div className="flex settings-shell" style={{ height: '100%' }}>
       {/* nav rail */}
-      <div className="flex-none p-3 overflow-auto settings-nav" style={{ width: 212, borderRight: `1px solid ${CD.line}`, background: 'var(--cd-paper-soft)' }}>
-        <button onClick={() => setTab('account')} className="w-full flex items-center gap-2.5 p-2 mb-3" style={{ borderRadius: 11, background: tab === 'account' ? CD.ink : CD.panel, border: `1px solid ${tab === 'account' ? CD.ink : CD.line}`, textAlign: 'left' }}>
-          <span className="grid place-items-center flex-none" style={{ width: 34, height: 34, borderRadius: '50%', background: tab === 'account' ? 'var(--cd-panel)' : CD.ink, color: tab === 'account' ? CD.ink : 'var(--cd-on-ink)', fontSize: 12, fontWeight: 700, fontFamily: 'Space Mono, monospace' }}>{inits(me.name)}</span>
-          <span className="min-w-0">
-            <span className="block text-[13px] font-semibold truncate" style={{ color: tab === 'account' ? 'var(--cd-on-ink)' : CD.ink }}>{me.name}</span>
-            <span className="block text-[10.5px] truncate" style={{ color: tab === 'account' ? 'var(--cd-on-ink-soft)' : CD.faint }}>{me.role} · My account</span>
+      <div className="flex-none overflow-auto settings-nav" style={{ width: 262, padding: '14px 12px 20px', borderRight: `1px solid ${CD.line}`, background: 'var(--cd-paper)' }}>
+        <div className="relative">
+          <span className="absolute grid place-items-center pointer-events-none" style={{ left: 11, top: 0, bottom: 0 }}><Ic n="search" s={15} c={CD.faint} /></span>
+          <input value={navQ} onChange={e => setNavQ(e.target.value)} placeholder="Search settings…" aria-label="Search settings" className="w-full outline-none text-[13.5px]" style={{ padding: '10px 32px 10px 33px', borderRadius: 11, border: `1px solid ${CD.line}`, background: CD.panel, color: CD.ink }} />
+          {navQ && <button onClick={() => setNavQ('')} aria-label="Clear search" className="absolute grid place-items-center" style={{ right: 8, top: 0, bottom: 0, color: CD.faint }}><Ic n="x" s={13} c={CD.faint} /></button>}
+        </div>
+        <button onClick={() => setTab('account')} className="w-full flex items-center text-left" style={{ gap: 10, marginTop: 10, padding: '10px 11px', borderRadius: 12, background: CD.panel, border: `1px solid ${tab === 'account' ? CD.green : CD.line}`, boxShadow: tab === 'account' ? '0 0 0 3px var(--cd-green-soft)' : 'none', transition: 'border-color .18s ease, box-shadow .18s ease' }}>
+          <span className="grid place-items-center flex-none" style={{ width: 34, height: 34, borderRadius: '50%', background: CD.ink, color: 'var(--cd-on-ink)', fontSize: 11, fontWeight: 700, fontFamily: 'Space Mono, monospace' }}>{inits(me.name)}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13.5px] font-bold truncate" style={{ color: CD.ink }}>{me.name}</span>
+            <span className="block text-[11.5px] truncate" style={{ color: CD.mute, marginTop: 1 }}>{me.role} · My account</span>
           </span>
+          <Ic n="chev" s={14} c={CD.faint} />
         </button>
-        <button onClick={() => setTab('desk')} data-settings-desk className="w-full flex items-center gap-2.5 px-2.5 py-2 mb-3 text-left text-sm" style={{ borderRadius: 8, background: tab === 'desk' ? CD.ink : 'transparent', color: tab === 'desk' ? 'var(--cd-on-ink)' : CD.text }}>
-          <Ic n="grid4" s={15} c={tab === 'desk' ? 'var(--cd-on-ink)' : CD.mute} /> Desk layout
-        </button>
-        {canSys && <div className="flex items-center gap-2 px-2.5 py-2 mb-2" style={{ background: CD.panel, border: `1px solid ${CD.line}`, borderRadius: 9 }}>
-          <Ic n="search" s={14} c={CD.faint} />
-          <input value={navQ} onChange={e => setNavQ(e.target.value)} placeholder="Search settings…" className="outline-none text-[12.5px] bg-transparent w-full" />
-          {navQ && <button onClick={() => setNavQ('')} className="grid place-items-center flex-none" style={{ color: CD.faint }}><Ic n="x" s={13} c={CD.faint} /></button>}
-        </div>}
-        {visibleNav.map(([group, items]) => {
-          const shownItems = items.filter(([id, label]) => navMatch(id, label));
+        <div className="flex flex-col" style={{ gap: 1, marginTop: 12 }}>
+        {visibleNav.map(([group, items], gi) => {
+          const shownItems = items.filter(([id, label]) => inList(id, label));
           if (!shownItems.length) return null;
           return (
-          <div key={group} className="mb-1.5">
-            <div className="text-[9px] uppercase tracking-widest px-2 mb-1 mt-2" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace', opacity: 0.7 }}>{group}</div>
-            {shownItems.map(([id, label, icon]) => (
-              <button key={id} onClick={() => setTab(id)} className="w-full flex items-center gap-2.5 px-2.5 py-2 mb-0.5 text-left text-sm" style={{ borderRadius: 8, background: tab === id ? CD.ink : 'transparent', color: tab === id ? 'var(--cd-on-ink)' : CD.text }}>
-                <Ic n={icon} s={15} c={tab === id ? 'var(--cd-on-ink)' : CD.mute} /> {label}
-              </button>
-            ))}
+          <div key={group}>
+            <div className="uppercase font-bold" style={{ fontFamily: 'Space Mono, monospace', fontSize: 9, letterSpacing: '0.16em', color: CD.faint, padding: gi ? '14px 10px 6px' : '2px 10px 6px' }}>{group}</div>
+            {shownItems.map(([id, label, icon]) => { const on = tab === id; return (
+              <button key={id} onClick={() => setTab(id)} {...(id === 'desk' ? { 'data-settings-desk': true } : {})} className={'cd-snav-item w-full flex items-center text-left' + (on ? ' is-active' : '')} style={{ gap: 10, padding: '8px 10px', marginBottom: 1, border: 0, borderRadius: 10, fontSize: 13.5, fontWeight: on ? 700 : 500, lineHeight: 1.25, background: on ? CD.ink : 'transparent', color: on ? 'var(--cd-on-ink)' : CD.ink, transition: 'background .18s ease, color .18s ease' }}>
+                <span className="grid place-items-center flex-none" style={{ width: 20 }}><NavIc n={icon} /></span>
+                <span className="flex-1 min-w-0">{label}</span>
+              </button>); })}
           </div>
         ); })}
-        {canSys && navQ.trim() && !visibleNav.some(([, items]) => items.some(([id, label]) => navMatch(id, label))) && <div className="text-[11px] px-2 py-3 text-center" style={{ color: CD.faint }}>Nothing matches “{navQ.trim()}”.</div>}
+        {navQ.trim() && !anyHit && <div className="text-[13px]" style={{ padding: '16px 10px', color: CD.faint }}>Nothing matches “{navQ.trim()}”.</div>}
+        </div>
       </div>
 
       {/* panels */}
-      <div className="flex-1 overflow-auto p-5" style={{ maxWidth: 700 }}>
+      <div className="flex-1 overflow-auto settings-panel" style={{ minWidth: 0 }}>
+        <div className="settings-panel-in" style={{ maxWidth: 820, padding: '26px 32px 110px' }}>
 
         {tab === 'deals' && <DealsPanel settings={settings} owner={pinOwner} onRates={() => setTab('rates')} />}
         {tab === 'desk' && <DeskLayoutPanel settings={settings} setSettings={setSettings} me={me} moreRoom={!!moreRoom} setMoreRoom={setMoreRoom} onTicker={canSys ? () => setTab('ticker') : null} />}
 
         {tab === 'account' && (<div>
-          <SectionTitle icon="id" title="My account" sub="Your personal details and preferences. Every staff member manages their own here — no system access needed." />
-          <div className="flex items-center gap-4 mb-5 p-4" style={{ border: `1px solid ${CD.line}`, borderRadius: 14, background: CD.panel }}>
-            <span className="grid place-items-center flex-none" style={{ width: 58, height: 58, borderRadius: '50%', background: CD.ink, color: 'var(--cd-on-ink)', fontSize: 19, fontWeight: 700, fontFamily: 'Space Mono, monospace' }}>{inits(me.name)}</span>
-            <div className="min-w-0"><div className="text-lg font-bold" style={{ color: CD.ink }}>{me.name}</div><div className="text-[12px] mt-0.5" style={{ color: CD.mute }}>{me.role} · {settings.operatingName || 'CurrencyDesk'}</div></div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Full name" desc="Your sign-in identity — set by the owner."><input value={me.name} disabled className="w-full text-sm px-2.5 py-2 outline-none" style={{ ...inSty, background: CD.lineSoft, color: CD.mute }} /></Field>
-            <Field label="Role" desc="Set by the owner."><input value={me.role} disabled className="w-full text-sm px-2.5 py-2 outline-none" style={{ ...inSty, background: CD.lineSoft, color: CD.mute }} /></Field>
-            <Field label="Work email"><input value={myProf.email || ''} onChange={e => setProf('email', e.target.value)} placeholder="you@business.com" className="w-full text-sm px-2.5 py-2 outline-none" style={inSty} /></Field>
-            <Field label="Mobile phone"><input value={myProf.phone || ''} onChange={e => setProf('phone', e.target.value)} placeholder="(416) 555-0000" className="w-full text-sm px-2.5 py-2 outline-none" style={inSty} /></Field>
-          </div>
-          {hereText && <div data-signed-in-at className="mt-5 pt-3 flex items-center justify-between gap-3" style={{ borderTop: `1px solid ${CD.line}` }}>
-            <div className="min-w-0">
-              <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Signed in at</div>
-              <div className="text-sm truncate" style={{ color: CD.ink }}>{hereText}</div>
-              {!canChangeLocation && <div className="text-[11px] mt-0.5" style={{ color: CD.mute }}>{me.role === 'Owner' ? 'This business has one location.' : 'This is the one location you are assigned to.'}</div>}
+          <SectionTitle icon="id" title="My account" sub="Just you. Your sign-in, your PIN and what you get told about. Everyone on the desk has their own copy of this page." />
+          <GroupLabel>Profile</GroupLabel>
+          <Field row label="Full name" desc="Your sign-in identity, set by the owner."><input value={me.name} disabled className="w-full text-[13.5px] px-3 py-2 outline-none" style={{ ...inSty, background: CD.lineSoft, color: CD.mute }} /></Field>
+          <Field row label="Role" desc="Set by the owner."><input value={me.role} disabled className="w-full text-[13.5px] px-3 py-2 outline-none" style={{ ...inSty, background: CD.lineSoft, color: CD.mute }} /></Field>
+          <Field row label="Work email"><input value={myProf.email || ''} onChange={e => setProf('email', e.target.value)} placeholder="you@business.com" className="w-full text-[13.5px] px-3 py-2 outline-none" style={inSty} /></Field>
+          <Field row label="Mobile phone"><input value={myProf.phone || ''} onChange={e => setProf('phone', e.target.value)} placeholder="(416) 555-0000" className="w-full text-[13.5px] px-3 py-2 outline-none" style={inSty} /></Field>
+          {hereText && <div data-signed-in-at className="cd-srow flex items-center justify-between flex-wrap" style={{ gap: 16 }}>
+            <div className="min-w-0" style={{ flex: '1 1 230px' }}>
+              <div className="text-[14px] font-bold" style={{ color: CD.ink }}>Signed in at</div>
+              <div className="text-[12.5px] mt-[3px]" style={{ color: CD.mute, lineHeight: 1.5 }}>{canChangeLocation ? 'One location per sign-in. To work from another, you sign out and choose it when you sign back in.' : (me.role === 'Owner' ? 'This business has one location.' : 'This is the one location you are assigned to.')}</div>
             </div>
-            {canChangeLocation && onSignOut && <button type="button" onClick={() => setLocAsk(true)} className="text-[12.5px] font-semibold flex-none" style={{ minHeight: 36, padding: '0 14px', borderRadius: 10, border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', color: CD.ink, cursor: 'pointer' }}>Change location…</button>}
+            <div className="flex items-center flex-wrap justify-end" style={{ gap: 12 }}>
+              <span className="text-[13.5px]" style={{ color: CD.mute }}>{hereText}</span>
+              {canChangeLocation && onSignOut && <button type="button" onClick={() => setLocAsk(true)} className="text-[12.5px] font-semibold flex-none" style={{ minHeight: 36, padding: '0 13px', borderRadius: 9, border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', color: CD.mute, cursor: 'pointer' }}>Change location…</button>}
+            </div>
           </div>}
           {locAsk && <ChangeLocationAsk here={hereText} onCancel={() => setLocAsk(false)} onSignOut={() => { setLocAsk(false); onSignOut(); }} />}
-          <div className="mt-5 pt-3" style={{ borderTop: `1px solid ${CD.line}` }}>
-            <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Appearance</div>
-            <div className="text-sm" style={{ color: CD.ink }}>Theme</div>
-            <div className="text-[11px] mt-0.5 mb-3" style={{ color: CD.mute }}>How CurrencyDesk looks on this workstation. Applies to the whole desk, including the lock screen — receipts and filed reports always print on paper white. Auto follows your system setting.</div>
-            <div className="flex gap-2.5">
-              {[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']].map(([v, label]) => {
-                const on = appearance === v;
-                const deskBg = v === 'dark' ? '#131210' : '#e6e4de';
-                return (
-                  <button key={v} onClick={() => pickAppearance(v)} className="flex-1 p-1.5 text-left" style={{ border: `1.5px solid ${on ? CD.ink : CD.line}`, borderRadius: 12, background: on ? CD.panel : 'transparent', cursor: 'pointer', maxWidth: 150, boxShadow: on ? `0 0 0 3px ${CD.hover}` : 'none', transition: 'border-color .13s, box-shadow .13s' }}>
-                    <span className="block overflow-hidden relative" style={{ borderRadius: 7, border: `1px solid ${CD.line}`, height: 54, background: deskBg }}>
-                      {v === 'auto' && <span className="absolute inset-0" style={{ background: 'linear-gradient(115deg, #e6e4de 0 50%, #131210 50% 100%)' }}></span>}
-                      <span className="absolute" style={{ top: 0, left: 0, right: 0, height: 9, background: v === 'dark' ? 'rgba(32,31,27,0.92)' : 'rgba(255,255,255,0.88)', borderBottom: '1px solid rgba(127,127,127,0.28)' }}></span>
-                      <span className="absolute" style={{ left: 9, top: 16, width: 38, height: 28, borderRadius: 3.5, background: v === 'dark' ? '#1e1d1a' : '#ffffff', border: '1px solid rgba(127,127,127,0.32)', boxShadow: '0 3px 8px rgba(0,0,0,0.2)' }}></span>
-                      <span className="absolute" style={{ left: 54, top: 23, width: 28, height: 21, borderRadius: 3.5, background: v === 'dark' ? '#262521' : '#f4f3f0', border: '1px solid rgba(127,127,127,0.26)' }}></span>
-                    </span>
-                    <span className="flex items-center justify-between mt-1.5 px-0.5">
-                      <span className="text-[11.5px] font-semibold" style={{ color: CD.ink }}>{label}</span>
-                      {on && <Ic n="checkcircle" s={14} c={CD.green} />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="mt-5 pt-3" style={{ borderTop: `1px solid ${CD.line}` }}>
-            <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Security</div>
-            <div className="pin-issue-row py-3" style={{ borderTop: `1px solid ${CD.lineSoft}` }}>
-              <div className="pin-issue-copy"><div className="text-sm" style={{ color: CD.ink }}>Transaction PIN</div><div className="text-[12px] mt-0.5" style={{ color: CD.ink, lineHeight: 1.45 }}>A 4-digit PIN to take a till, switch accounts, and void a deal. It is separate from your sign-in password. A manager issues your first one. You change it the first time you use it.</div></div>
-              <div className="pin-issue-actions">{myEmp ? <PinSetter onSave={setMyPin} /> :<span className="text-[12px]" style={{ color: CD.ink }}>Available once your account is set up</span>}</div>
-            </div>
-            <div className="flex items-start justify-between gap-4 py-3" style={{ borderTop: `1px solid ${CD.lineSoft}` }}>
-              <div className="min-w-0 flex-none" style={{ maxWidth: 230 }}><div className="text-sm" style={{ color: CD.ink }}>Sign-in password</div><div className="text-[11px] mt-0.5" style={{ color: CD.mute }}>Only you know it. Changing it signs out your other devices.</div></div>
-              <div className="flex-1 flex justify-end">
-                {!pwForm ? (
-                  <button onClick={() => setPwForm({ cur: '', a: '', b: '', msg: '', busy: false })} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.ink }}>Change password…</button>
-                ) : (
-                  <div className="w-full" style={{ maxWidth: 300 }}>
-                    <input type="password" autoComplete="current-password" value={pwForm.cur} onChange={ev => setPwForm(f => ({ ...f, cur: ev.target.value }))} placeholder="Current password" className="w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5" style={inSty} />
-                    <input type="password" autoComplete="new-password" value={pwForm.a} onChange={ev => setPwForm(f => ({ ...f, a: ev.target.value }))} placeholder="New password · min 8 chars" className="w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5" style={inSty} />
-                    <input type="password" autoComplete="new-password" value={pwForm.b} onChange={ev => setPwForm(f => ({ ...f, b: ev.target.value }))} placeholder="Repeat new password" className="w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5" style={inSty} />
-                    {pwForm.msg && <div className="text-[11px] mb-1.5" style={{ color: pwForm.msg === 'Password changed.' ? CD.green : CD.flag }}>{pwForm.msg}</div>}
-                    <div className="flex gap-2 justify-end">
-                      <button onClick={() => setPwForm(null)} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.mute }}>Cancel</button>
-                      <button disabled={pwForm.busy} onClick={changeMyPassword} className="text-xs px-2.5 py-1.5 font-semibold" style={{ background: CD.ink, color: 'var(--cd-on-ink)', borderRadius: 7, opacity: pwForm.busy ? 0.5 : 1 }}>Save</button>
-                    </div>
+
+          <GroupLabel>Security</GroupLabel>
+          <div className="cd-srow flex items-start justify-between flex-wrap" style={{ gap: 16 }}>
+            <div className="min-w-0" style={{ flex: '1 1 230px' }}><div className="text-[14px] font-bold" style={{ color: CD.ink }}>Sign-in password</div><div className="text-[12.5px] mt-[3px]" style={{ color: CD.mute, lineHeight: 1.5 }}>Only you know it. Changing it signs out your other devices.</div></div>
+            <div className="flex justify-end" style={{ flex: pwForm ? '1 1 240px' : 'none' }}>
+              {!pwForm ? (
+                <button onClick={() => setPwForm({ cur: '', a: '', b: '', msg: '', busy: false })} className="text-[12.5px] font-semibold" style={{ minHeight: 36, padding: '0 13px', borderRadius: 9, border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', color: CD.mute, cursor: 'pointer' }}>Change password…</button>
+              ) : (
+                <div className="w-full" style={{ maxWidth: 300 }}>
+                  <input type="password" autoComplete="current-password" value={pwForm.cur} onChange={ev => setPwForm(f => ({ ...f, cur: ev.target.value }))} placeholder="Current password" className="w-full text-[12.5px] px-3 py-2 outline-none mb-1.5" style={inSty} />
+                  <input type="password" autoComplete="new-password" value={pwForm.a} onChange={ev => setPwForm(f => ({ ...f, a: ev.target.value }))} placeholder="New password · min 8 chars" className="w-full text-[12.5px] px-3 py-2 outline-none mb-1.5" style={inSty} />
+                  <input type="password" autoComplete="new-password" value={pwForm.b} onChange={ev => setPwForm(f => ({ ...f, b: ev.target.value }))} placeholder="Repeat new password" className="w-full text-[12.5px] px-3 py-2 outline-none mb-1.5" style={inSty} />
+                  {pwForm.msg && <div className="text-[11.5px] mb-1.5" style={{ color: pwForm.msg === 'Password changed.' ? CD.green : CD.flag }}>{pwForm.msg}</div>}
+                  <div className="flex gap-2 justify-end">
+                    <button onClick={() => setPwForm(null)} className="text-[12.5px] font-semibold" style={{ minHeight: 36, padding: '0 13px', borderRadius: 9, border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', color: CD.mute, cursor: 'pointer' }}>Cancel</button>
+                    <button disabled={pwForm.busy} onClick={changeMyPassword} className="text-[12.5px] font-semibold" style={{ minHeight: 36, padding: '0 13px', borderRadius: 9, background: CD.ink, color: 'var(--cd-on-ink)', opacity: pwForm.busy ? 0.5 : 1 }}>Save</button>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
-            <Row title="Two-step verification" desc="Require an SMS code when you sign in."><Sw on={myProf.twoFA !== false} click={() => setProf('twoFA', !(myProf.twoFA !== false))} /></Row>
-            <Row title="Ask for my PIN before a void" desc="Extra confirmation before reversing a record."><Sw on={!!myProf.pinOnVoid} click={() => setProf('pinOnVoid', !myProf.pinOnVoid)} /></Row>
           </div>
-          <div className="mt-5 pt-3" style={{ borderTop: `1px solid ${CD.line}` }}>
-            <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Notifications</div>
-            <Row title="Compliance alerts" desc="Flagged deals, screening hits and filings."><Sw on={myProf.notifyCompliance !== false} click={() => setProf('notifyCompliance', !(myProf.notifyCompliance !== false))} /></Row>
-            <Row title="Daily summary" desc="End-of-day volume & earnings recap."><Sw on={!!myProf.notifyDaily} click={() => setProf('notifyDaily', !myProf.notifyDaily)} /></Row>
+          <Row title="Two-step verification" desc="Require an SMS code when you sign in."><Sw on={myProf.twoFA !== false} click={() => setProf('twoFA', !(myProf.twoFA !== false))} /></Row>
+          <div className="cd-srow pin-issue-row">
+            <div className="pin-issue-copy"><div className="text-[14px] font-bold" style={{ color: CD.ink }}>Transaction PIN</div><div className="text-[12.5px] mt-[3px]" style={{ color: CD.mute, lineHeight: 1.5 }}>A 4-digit PIN to take a till, switch accounts, and void a deal. It is separate from your sign-in password. A manager issues your first one. You change it the first time you use it.</div></div>
+            <div className="pin-issue-actions">{myEmp ? <PinSetter onSave={setMyPin} /> :<span className="text-[12.5px]" style={{ color: CD.mute }}>Available once your account is set up</span>}</div>
           </div>
+          <Row title="Ask for my PIN before a void" desc="Extra confirmation before reversing a record."><Sw on={!!myProf.pinOnVoid} click={() => setProf('pinOnVoid', !myProf.pinOnVoid)} /></Row>
+
+          <GroupLabel>Notifications</GroupLabel>
+          <Row title="Compliance alerts" desc="Flagged deals, screening hits and filings."><Sw on={myProf.notifyCompliance !== false} click={() => setProf('notifyCompliance', !(myProf.notifyCompliance !== false))} /></Row>
+          <Row title="Daily summary" desc="End-of-day volume and earnings recap."><Sw on={!!myProf.notifyDaily} click={() => setProf('notifyDaily', !myProf.notifyDaily)} /></Row>
+
+          <GroupLabel>Appearance</GroupLabel>
+          <Row title="Theme" desc="How CurrencyDesk looks on this workstation, the lock screen included. Receipts and filed reports always print on paper white. Match system follows your computer's setting."><Seg value={appearance} onPick={pickAppearance} opts={[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match system']]} /></Row>
           <p className="mt-4 text-[11px]" style={{ color: CD.faint }}>To sign in as a different staff member, use the avatar menu in the top bar.{!canSys && ' System & app settings are managed by an owner.'}</p>
         </div>)}
 
@@ -1629,7 +1673,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
             w.document.close(); log && log('Invoice downloaded', ref);
           };
           return (<div>
-            <SectionTitle icon="coins" title="Billing & plan" sub="Your CurrencyDesk OS subscription, usage and payment method." />
+            <SectionTitle icon="coins" title="Billing & payment" sub="Your CurrencyDesk OS subscription, usage and how it is paid. Card details live in Stripe, never on the desk." />
             <details style={{ margin: '4px 0 8px' }}>
             <summary style={{ cursor: 'pointer', fontSize: 12.5, color: CD.mute, listStyle: 'none', userSelect: 'none' }}>Have a partner authorization code?</summary>
             <div className="flex items-center gap-2 mt-2 p-3" style={{ border: `1px solid ${CD.line}`, borderRadius: 10, background: 'var(--cd-panel)' }}>
@@ -1658,11 +1702,11 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
                 </button>); })}
             </div>
             {planMsg && <div className="text-[11.5px] mb-3 px-3 py-2" style={{ color: CD.flag, background: CD.flagSoft, borderRadius: 8 }}>{planMsg}</div>}
-            <div className="text-[10px] uppercase tracking-widest mb-2" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Usage this period</div>
+            <GroupLabel>Usage this period</GroupLabel>
             <div className="grid grid-cols-3 gap-2 mb-4">
               {[['Locations', locs], ['Tills', tills], ['Staff seats', seats]].map(([l, v], i) => (<div key={i} className="p-3" style={{ border: `1px solid ${CD.line}`, borderRadius: 10, background: CD.panel }}><div className="text-[10px] uppercase tracking-wide" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>{l}</div><div className="text-xl font-bold mt-0.5" style={{ color: CD.ink, fontVariantNumeric: 'tabular-nums' }}>{v}</div></div>))}
             </div>
-            <div className="text-[10px] uppercase tracking-widest mb-2" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Verification & add-ons · pay-as-you-go</div>
+            <GroupLabel>Verification & add-ons · pay-as-you-go</GroupLabel>
             {(() => {
               const PROVIDERS = ['Persona', 'Onfido', 'Sumsub', 'Trulioo', 'Veriff'];
               const cur = settings.kycProvider || (window.CDOS.KYC && window.CDOS.KYC.getProvider ? window.CDOS.KYC.getProvider() : 'Persona');
@@ -1688,7 +1732,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
                 <div className="text-right"><div className="text-[13px] font-semibold" style={{ color: CD.mute }}>Not connected</div></div>
               </div>); })()}
 
-            <div className="text-[10px] uppercase tracking-widest mb-2" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Payment</div>
+            <GroupLabel>Payment</GroupLabel>
             <button onClick={openBillingPortal} className="w-full flex items-center gap-3 p-3 mb-4 text-left" style={{ border: `1px solid ${CD.line}`, borderRadius: 12, background: CD.panel }}>
               <span className="grid place-items-center flex-none" style={{ width: 40, height: 27, borderRadius: 5, background: CD.ink }}><Ic n="lock" s={14} c="var(--cd-on-ink)" /></span>
               <div className="flex-1 min-w-0"><div className="text-[13px] font-semibold flex items-center gap-1.5" style={{ color: CD.ink }}>Secure billing <span className="text-[9px] px-1.5 py-0.5" style={{ background: CD.lineSoft, color: CD.mute, borderRadius: 999, fontFamily: 'Space Mono, monospace' }}>STRIPE</span></div><div className="text-[11px]" style={{ color: CD.mute }}>Payment methods and invoices are managed in Stripe</div></div>
@@ -1717,12 +1761,12 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         })()}
 
         {tab === 'texts' && (<div>
-          <SectionTitle icon="smartphone" title="Texts · SMS" sub="Your dedicated number, connected websites and messaging defaults — the Texts app runs on these." />
+          <SectionTitle icon="smartphone" title="Texts · SMS" sub="Your dedicated number, connected websites and messaging defaults. The Texts app runs on these." />
           {window.CDOS.TextsSettings ? React.createElement(window.CDOS.TextsSettings) : <div className="text-[12px]" style={{ color: CD.mute }}>The Texts app is not loaded.</div>}
         </div>)}
 
         {tab === 'ledger' && (<div>
-          <SectionTitle icon="scroll" title="Ledger" sub="Defaults for the deal ledger, and bulk-import historical or external transactions from a spreadsheet." />
+          <SectionTitle icon="scroll" title="Ledger" sub="How transactions come into the ledger from a file, and how they go out again as an export." />
 
           {/* bulk import launcher */}
           <div className="flex items-center gap-3 p-4 mb-5" style={{ border: `1px solid ${CD.line}`, borderRadius: 14, background: CD.panel }}>
@@ -1735,7 +1779,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           </div>
 
           {/* import defaults — these drive the importer's column reading + posting */}
-          <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Import defaults</div>
+          <GroupLabel>Import defaults</GroupLabel>
           <Row title="Date format in your files" desc="How dates are written in the file you upload. Auto handles most exports."><Seg value={icfg.dateFormat || 'auto'} onPick={v => setIc({ dateFormat: v }, `import date ${v}`)} opts={[['auto', 'Auto'], ['YYYY-MM-DD', 'Y-M-D'], ['DD/MM/YYYY', 'D/M/Y'], ['MM/DD/YYYY', 'M/D/Y']]} /></Row>
           <Row title="Default pay-in currency" desc="Used when a row doesn't name a currency."><select value={icfg.defaultInCcy || quoteHome} onChange={e => setIc({ defaultInCcy: e.target.value }, `import ccy ${e.target.value}`)} className="text-sm px-2.5 py-2 outline-none" style={{ ...inSty, width: 120 }}>{CCY.map(c => <option key={c}>{c}</option>)}</select></Row>
           <Row title="Default transaction type" desc="Used when a row's type is blank or unrecognised."><select value={icfg.defaultType || 'Currency Exchange'} onChange={e => setIc({ defaultType: e.target.value }, `import type ${e.target.value}`)} className="text-sm px-2.5 py-2 outline-none" style={{ ...inSty, width: 200 }}>{(window.CDOS.TYPES || []).map(t => <option key={t}>{t}</option>)}</select></Row>
@@ -1745,13 +1789,13 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           <div className="mt-4 p-3 text-[11px] leading-relaxed flex items-start gap-2" style={{ background: CD.lineSoft, color: CD.mute, borderRadius: 9 }}><Ic n="scroll" s={13} c={CD.mute} /><span>Imported deals are permanent ledger records — they run through the same compliance flags (reportable, structuring, KYC) as anything booked at the counter. Missing rate or pay-out is computed at the live mid.</span></div>
 
           {/* export the whole book — lives here now, not in the Ledger toolbar */}
-          <div className="text-[10px] uppercase tracking-widest mb-1 mt-6" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Export</div>
-          <div className="p-4" style={{ border: `1px solid ${CD.line}`, borderRadius: 14, background: CD.panel }}>
+          <GroupLabel>Export</GroupLabel>
+          <div className="p-4 cd-sflat" style={{ border: `1px solid ${CD.line}`, borderRadius: 14, background: CD.panel }}>
             <div className="flex items-center gap-3 mb-3">
               <span className="grid place-items-center flex-none" style={{ width: 44, height: 44, borderRadius: 12, background: CD.lineSoft }}><Ic n="download" s={22} c={CD.ink} /></span>
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-semibold" style={{ color: CD.ink }}>Export the ledger</div>
-                <div className="text-[11.5px] mt-0.5" style={{ color: CD.mute }}>Download your transactions as a CSV — opens in Excel, Google Sheets or Numbers.</div>
+                <div className="text-[11.5px] mt-0.5" style={{ color: CD.mute }}>Download your transactions as a CSV. It opens in Excel, Google Sheets or Numbers.</div>
               </div>
             </div>
             <Row title="Date range" desc="Which transactions to include in the file."><Seg value={expOpts.range} onPick={v => setExpOpts(o => ({ ...o, range: v }))} opts={[['all', 'All time'], ['month', 'This month'], ['year', 'This year']]} /></Row>
@@ -1767,10 +1811,10 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         {tab === 'clients' && (<div>
           <SectionTitle icon="users" title="Clients · KYC" sub="Defaults and identity checks for the Clients app. These drive the KYC status badges on every contact." />
           {window.CDOS.IdCheck ? <window.CDOS.IdCheck.Settings /> : null}
-          <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>New contacts</div>
+          <GroupLabel>New contacts</GroupLabel>
           <Row title="Default risk for new contacts" desc="Pre-set on contacts created at the desk or through a KYC flow."><select value={(window.CDOS.normalizeRisk ? window.CDOS.normalizeRisk(settings.defaultClientRisk) : (settings.defaultClientRisk || 'Normal'))} onChange={e => set('defaultClientRisk', e.target.value, `default risk ${e.target.value}`)} className="text-sm px-2.5 py-2 outline-none" style={{ ...inSty, width: 150 }}>{(window.CDOS.RISK_TIERS || ['Normal', 'Low', 'Medium', 'High']).map(r => <option key={r}>{r}</option>)}</select></Row>
           <Row title="Warn when ID expires within" desc="Contacts get an amber 'ID expiring' badge inside this window."><select value={settings.idExpiryWarnDays ?? 30} onChange={e => set('idExpiryWarnDays', +e.target.value, `id expiry warn ${e.target.value}d`)} className="text-sm px-2.5 py-2 outline-none" style={{ ...inSty, width: 150 }}>{[[0, 'Off'], [30, '30 days'], [60, '60 days'], [90, '90 days']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Row>
-          <div className="text-[10px] uppercase tracking-widest mb-1 mt-5" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Risk tiers</div>
+          <GroupLabel>Risk tiers</GroupLabel>
           <div className="text-[11px] mb-2" style={{ color: CD.mute, maxWidth: 620 }}>Your own client risk ratings. Staff set a tier on each contact's profile, so you can show regulators you run your own risk model. Add a short note describing what each tier means at your desk. High-risk automatically deepens the recommended ID check.</div>
           <div className="space-y-2">
             {(window.CDOS.RISK_TIERS || ['Normal', 'Low', 'Medium', 'High']).map(r => { const tn = window.CDOS.riskTone(r); const notes = settings.riskTierNotes || {}; const esc = r === 'High' || (r === 'Medium' && !!settings.escalateMediumRisk); return (
@@ -1782,7 +1826,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           </div>
           <div className="mt-2"><Row title="Also escalate Medium-risk to a full check" desc="Off by default. Medium stays a lighter, recommended check. High always escalates."><Sw on={!!settings.escalateMediumRisk} click={() => toggleSet('escalateMediumRisk', 'Escalate medium-risk')} /></Row></div>
 
-          <div className="text-[10px] uppercase tracking-widest mb-1 mt-5" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>File completeness</div>
+          <GroupLabel>File completeness</GroupLabel>
           <Row title="Require ID scan on file" desc="Moved to Compliance & jurisdiction, alongside the rest of the verification policy."><button onClick={() => setTab('compliance')} className="flex items-center gap-1 text-[12.5px] font-semibold" style={{ color: CD.ink }}>Open <Ic n="chev" s={13} c={CD.mute} /></button></Row>
           <Row title="Accepted IDs" desc="Which ID types your staff can record."><button onClick={() => setTab('accepted-ids')} className="flex items-center gap-1 text-[12.5px] font-semibold" style={{ color: CD.ink }}>Open <Ic n="chev" s={13} c={CD.mute} /></button></Row>
           <Row title="Require email on file" desc="Contacts missing an email get an amber 'email required' chip on their profile."><Sw on={!!settings.requireClientEmail} click={() => toggleSet('requireClientEmail', 'Require client email')} /></Row>
@@ -1812,21 +1856,21 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
 
         {tab === 'till' && (<div>
           <SectionTitle icon="wallet" title="Cash drawer" sub="How tellers count, reconcile and hand off the drawer. Every control here changes the Till app directly." />
-          <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Counting</div>
+          <GroupLabel>Counting</GroupLabel>
           <Row title="Default count method" desc="How a drawer opens for counting — by denomination, or one quick total. Tellers can still switch per currency.">
             <Seg value={settings.tillCountMode || 'denom'} onPick={v => set('tillCountMode', v, `count method · ${v}`)} opts={[['denom', 'Denominations'], ['total', 'Quick total']]} />
           </Row>
           <Row title="Blind count" desc="Hide the expected float until the teller reveals it, so a count isn't anchored to what the drawer 'should' hold.">
             <Sw on={settings.tillBlindCount !== false} click={() => toggleSet('tillBlindCount', 'Blind count')} />
           </Row>
-          <div className="text-[10px] uppercase tracking-widest mb-1 mt-6" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Reconcile & close</div>
+          <GroupLabel>Reconcile & close</GroupLabel>
           <Row title="Variance tolerance" desc="A drawer counted within this of expected reads as balanced; beyond it, it's flagged off on the reconcile and at close.">
             <div className="flex items-center" style={inSty}><span className="px-2 text-[11px]" style={{ color: CD.mute, fontFamily: 'Space Mono, monospace' }}>{base}</span><input type="number" min="0" step="1" value={settings.tillVarianceTol ?? 0} onChange={e => set('tillVarianceTol', Math.max(0, +e.target.value), `variance tolerance ${e.target.value}`)} className="text-sm px-2 py-2 outline-none text-right bg-transparent" style={{ width: 90, fontVariantNumeric: 'tabular-nums', borderLeft: `1px solid ${CD.line}` }} /></div>
           </Row>
           <Row title="Require a count before closing the day" desc="Every currency drawer must be counted before the trading day can be locked.">
             <Sw on={!!settings.requireCountOnClose} click={() => toggleSet('requireCountOnClose', 'Require count on close')} />
           </Row>
-          {ownerDesk && <div className="text-[10px] uppercase tracking-widest mb-1 mt-6" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Handoffs</div>}
+          {ownerDesk && <GroupLabel>Handoffs</GroupLabel>}
           {ownerDesk && <Row title="Require a count when the drawer changes hands" desc="When one teller hands the drawer to another, count it first and record any variance against the outgoing operator. The owner sets this.">
             <Sw on={!!settings.requireCountOnHandoff} click={() => toggleSet('requireCountOnHandoff', 'Require count on handoff')} />
           </Row>}
@@ -1834,17 +1878,17 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         </div>)}
 
         {tab === 'transfers' && (<div>
-          <SectionTitle icon="globe" title="Transfers" sub="Cross-border money movement — the reporting line and desk defaults for the Transfers app." />
+          <SectionTitle icon="globe" title="Transfers" sub="Cross-border money movement. The reporting line and desk defaults for the Transfers app." />
           {/* Transfers are off for a real shop (CD-111); the server refuses them. */}
           {transfersOn === false && <div role="status" className="flex items-start gap-2 mb-3 px-3 py-2.5" style={{ background: 'var(--cd-chip)', borderRadius: 10, fontSize: 12.5, color: CD.ink }}>
             <Ic n="globe" s={14} c={CD.mute} /><span>{window.CDOS.TRANSFERS_OFF_NOTE} The settings below stay for when they are.</span>
           </div>}
-          <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Regulatory reporting</div>
+          <GroupLabel>Regulatory reporting</GroupLabel>
           <Row title="Cross-border reporting threshold" desc={`International transfers at or above this are flagged in the pipeline and listed in the EFT report. Follows your jurisdiction (${(window.CDOS.getRegime ? window.CDOS.getRegime(settings).authority : '') || 'your regulator'}).`}><Money k="threshold" /></Row>
           <div className="flex items-start gap-2 mt-3 px-3 py-2.5" style={{ background: 'var(--cd-chip)', borderRadius: 10 }}>
             <Ic n="shield" s={14} c={CD.mute} /><span className="text-[11px]" style={{ color: CD.mute }}>One threshold drives both the pipeline flag and the qualifying list in Settlement → EFT report. Change the jurisdiction it follows under <b>Compliance & jurisdiction</b>.</span>
           </div>
-          <div className="text-[10px] uppercase tracking-widest mb-1 mt-6" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Desk defaults</div>
+          <GroupLabel>Desk defaults</GroupLabel>
           <Row title="Require a purpose on every transfer" desc="Ask the teller to record why funds are moving — the backbone of a defensible audit trail on high-risk corridors.">
             <Sw on={settings.transferRequirePurpose !== false} click={() => toggleSet('transferRequirePurpose', 'Require transfer purpose')} />
           </Row>
@@ -1852,8 +1896,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         </div>)}
 
         {tab === 'cheques' && (<div>
-          <SectionTitle icon="receipt" title="Cheques" sub="Risk controls for cheque cashing — these govern how long fronted cash stays at risk in the Cheques app." />
-          <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Holds</div>
+          <SectionTitle icon="receipt" title="Cheques" sub="Risk controls for cheque cashing. These govern how long fronted cash stays at risk in the Cheques app." />
+          <GroupLabel>Holds</GroupLabel>
           <Row title="Minimum hold on every cheque" desc="A floor applied on top of each cheque type's own hold — raise it in stricter jurisdictions or after a loss.">
             <div className="flex items-center" style={inSty}><input type="number" min="0" step="1" value={settings.chequeMinHoldDays ?? 0} onChange={e => set('chequeMinHoldDays', Math.max(0, +e.target.value), `min cheque hold ${e.target.value}d`)} className="text-sm px-2.5 py-2 outline-none text-right bg-transparent" style={{ width: 70, fontVariantNumeric: 'tabular-nums' }} /><span className="px-2 text-[11px]" style={{ color: CD.mute, fontFamily: 'Space Mono, monospace', borderLeft: `1px solid ${CD.line}` }}>days</span></div>
           </Row>
@@ -1864,7 +1908,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         </div>)}
 
         {tab === 'tagged' && (<div>
-          <SectionTitle icon="bookmark" title="Tagged" sub="Rules that auto-tag transactions for a second look — they show up in the Tagged app and as a badge in the Ledger." />
+          <SectionTitle icon="bookmark" title="Tagged" sub="Which deals land in the Tagged list for a second look. They show up in the Tagged app and as a badge in the Ledger." />
           <Row title="Auto-tag deals at or over" desc="Large single deals are tagged for owner review."><Money k="autoTagOver" /></Row>
           <Row title="Auto-tag Medium / High-risk clients" desc="Any deal by a client rated Medium or High risk."><Sw on={!!settings.autoTagRisk} click={() => toggleSet('autoTagRisk', 'Auto-tag risk clients')} /></Row>
           <Row title="Auto-tag a new client's first deal" desc="The first transaction for a brand-new contact."><Sw on={!!settings.autoTagNew} click={() => toggleSet('autoTagNew', 'Auto-tag new client')} /></Row>
@@ -2116,39 +2160,37 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         })()}
 
         {tab === 'business' && (<div>
-          <SectionTitle icon="building" title="Business profile" sub="Identity for receipts, reports and the desk header." />
-          <div className="flex items-center gap-4 mb-4 p-3" style={{ border: `1px solid ${CD.line}`, borderRadius: 12, background: CD.panel }}>
-            <div className="grid place-items-center flex-none" style={{ width: 60, height: 60, borderRadius: 12, background: settings.logo ? 'transparent' : CD.lineSoft, overflow: 'hidden' }}>
-              {settings.logo ? <img src={settings.logo} alt="logo" style={{ width: 60, height: 60, objectFit: 'contain' }} /> : <Ic n="building" s={24} c={CD.faint} />}
+          <SectionTitle icon="building" title="Business profile" sub={showsFintracIdentity(settings) ? "Identity for receipts, reports and the desk header. The FINTRAC fields must match your enrolment exactly." : "Identity for receipts, reports and the desk header."} />
+          <GroupLabel>Identity</GroupLabel>
+          <div className="cd-srow flex items-center justify-between flex-wrap" style={{ gap: 16 }}>
+            <div className="min-w-0" style={{ flex: '1 1 200px' }}>
+              <div className="text-[14px] font-bold" style={{ color: CD.ink }}>Business logo</div>
+              <div className="text-[12.5px] mt-[3px]" style={{ color: CD.mute, lineHeight: 1.5 }}>Shown in the desk header and on receipts.</div>
             </div>
-            <div className="flex-1">
-              <div className="text-sm font-medium" style={{ color: CD.ink }}>Business logo</div>
-              <div className="text-[11px] mb-2" style={{ color: CD.mute }}>Shown in the desk header and on receipts.</div>
-              <div className="flex gap-2">
-                <label className="text-xs px-2.5 py-1.5 cursor-pointer flex items-center gap-1.5" style={{ background: CD.ink, color: 'var(--cd-on-ink)', borderRadius: 7 }}><Ic n="upload" s={12} c="var(--cd-on-ink)" /> Upload<input type="file" accept="image/*" className="hidden" onChange={e => e.target.files[0] && uploadLogo(e.target.files[0])} /></label>{logoErr && <span className="text-[11px]" style={{ color: CD.flag }}>{logoErr}</span>}
-                {settings.logo && <button onClick={() => set('logo', null, 'logo removed')} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.mute }}>Remove</button>}
+            <div className="flex items-center gap-3 flex-none">
+              <div className="grid place-items-center flex-none" style={{ width: 44, height: 44, borderRadius: 10, background: settings.logo ? 'transparent' : CD.lineSoft, overflow: 'hidden' }}>
+                {settings.logo ? <img src={settings.logo} alt="logo" style={{ width: 44, height: 44, objectFit: 'contain' }} /> : <Ic n="building" s={20} c={CD.faint} />}
               </div>
+              <label className="text-xs px-2.5 py-1.5 cursor-pointer flex items-center gap-1.5" style={{ background: CD.ink, color: 'var(--cd-on-ink)', borderRadius: 7 }}><Ic n="upload" s={12} c="var(--cd-on-ink)" /> Upload<input type="file" accept="image/*" className="hidden" onChange={e => e.target.files[0] && uploadLogo(e.target.files[0])} /></label>{logoErr && <span className="text-[11px]" style={{ color: CD.flag }}>{logoErr}</span>}
+              {settings.logo && <button onClick={() => set('logo', null, 'logo removed')} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.mute }}>Remove</button>}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Legal business name"><Inp k="bizName" placeholder="York Foreign Exchange Inc." /></Field>
-            <Field label="Operating / trade name"><Inp k="operatingName" placeholder="York Currency Exchange" /></Field>
-            <Field label={showsFintracIdentity(settings) ? "FINTRAC MSB registration #" : "MSB registration #"} desc="Your money-services-business registration number."><Inp k="msbNumber" placeholder="M21-0000000" /></Field>
-            <Field label="Registration expires" desc="When the registration runs out. Home reminds you sixty days before."><Inp k="msbExpiry" type="date" /></Field>
-            <Field label="Desk name" desc="The desk shown under your branch in the header — e.g. Desk 1."><Inp k="deskName" placeholder="Desk 1" /></Field>
-            <Field label="Phone"><Inp k="bizPhone" placeholder="(416) 555-0100" /></Field>
-            <Field label="Email"><Inp k="bizEmail" placeholder="desk@business.com" /></Field>
-            <Field label="Street address"><Inp k="bizAddress" placeholder="120 Adelaide St W" /></Field>
-            <Field label="City"><Inp k="bizCity" placeholder="Toronto" /></Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Region"><Inp k="bizRegion" placeholder="ON" /></Field>
-              <Field label="Postal / ZIP"><Inp k="bizPostal" placeholder="M5H 1T1" /></Field>
-            </div>
-            <Field label="Country"><select value={settings.bizCountry || ''} onChange={e => set('bizCountry', e.target.value)} className="w-full text-sm px-2.5 py-2 outline-none" style={inSty}><option value="">Select a country…</option>{COUNTRIES.map(c => <option key={c}>{c}</option>)}</select></Field>
-          </div>
+          <Field row label="Legal business name"><Inp k="bizName" placeholder="York Foreign Exchange Inc." /></Field>
+          <Field row label="Operating / trade name"><Inp k="operatingName" placeholder="York Currency Exchange" /></Field>
+          <Field row label={showsFintracIdentity(settings) ? "FINTRAC MSB registration #" : "MSB registration #"} desc="Your money-services-business registration number."><Inp k="msbNumber" placeholder="M21-0000000" /></Field>
+          <Field row label="Registration expires" desc="When the registration runs out. Home reminds you sixty days before."><Inp k="msbExpiry" type="date" /></Field>
+          <Field row label="Desk name" desc="The desk shown under your branch in the header, for example Desk 1."><Inp k="deskName" placeholder="Desk 1" /></Field>
+          <GroupLabel>Contact</GroupLabel>
+          <Field row label="Phone"><Inp k="bizPhone" placeholder="(416) 555-0100" /></Field>
+          <Field row label="Email"><Inp k="bizEmail" placeholder="desk@business.com" /></Field>
+          <Field row label="Street address"><Inp k="bizAddress" placeholder="120 Adelaide St W" /></Field>
+          <Field row label="City"><Inp k="bizCity" placeholder="Toronto" /></Field>
+          <Field row label="Region"><Inp k="bizRegion" placeholder="ON" /></Field>
+          <Field row label="Postal / ZIP"><Inp k="bizPostal" placeholder="M5H 1T1" /></Field>
+          <Field row label="Country"><select value={settings.bizCountry || ''} onChange={e => set('bizCountry', e.target.value)} className="w-full text-sm px-2.5 py-2 outline-none" style={inSty}><option value="">Select a country…</option>{COUNTRIES.map(c => <option key={c}>{c}</option>)}</select></Field>
 
-          <div className="mt-5 pt-4" style={{ borderTop: `1px solid ${CD.line}` }}>
-            <div className="text-[11px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Business hours</div>
+          <div>
+            <GroupLabel>Business hours</GroupLabel>
             <div className="text-[11px] mb-3" style={{ color: CD.mute, maxWidth: 560 }}>When you're open, day by day. Shown on your public site's Visit page and your rate page, which says open or closed from it. The same hours as Rates → Website &amp; window.</div>
             {serverNewer && <div role="status" className="flex items-center gap-2 flex-wrap p-2.5 mb-3 text-[11.5px]" style={{ border: `1px solid ${CD.line}`, borderRadius: 10, background: 'var(--cd-paper-soft)', color: CD.ink }}>
               <span className="flex-1" style={{ minWidth: 220 }}>Your rate page has newer contact details or hours than these (changed in Rates → Website &amp; window).</span>
@@ -2176,8 +2218,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           {siteInfo && siteInfo.siteSlug && (() => {
             const siteUrl = window.location.origin + '/sites/' + siteInfo.siteSlug + '/';
             return (
-              <div className="mt-5 pt-4" style={{ borderTop: `1px solid ${CD.line}` }}>
-                <div className="text-[11px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Your public site</div>
+              <div>
+                <GroupLabel>Your public site</GroupLabel>
                 <div className="text-[11px] mb-3" style={{ color: CD.mute, maxWidth: 560 }}>CurrencyDesk hosts your customer-facing website — rate board, converter and all — and it always shows whatever you publish from the desk.</div>
                 <div className="flex items-center gap-2 mb-3 p-2.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 10, background: CD.panel }}>
                   <span className="text-[11px] flex-none" style={{ color: CD.faint }}>Hosted at</span>
@@ -2207,20 +2249,18 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
               </div>
             );
           })()}
-          {showsFintracIdentity(settings) ? (<div className="mt-5 pt-4" style={{ borderTop: `1px solid ${CD.line}` }}>
-            <div className="text-[11px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>FINTRAC reporting identity</div>
-            <div className="text-[11px] mb-3" style={{ color: CD.mute }}>Set once per business when you enrol in the FINTRAC Web Reporting System (FWR). These pre-fill Section 1 of every LCTR / EFTR — the desk never asks for them again.</div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Reporting entity number" desc="7-digit ID FINTRAC assigns on enrolment."><Inp k="reportingEntityNumber" placeholder="1234567" /></Field>
-              <Field label="Reporting entity location #" desc="Branch / location ID from FWR."><Inp k="locationNumber" placeholder="00001" /></Field>
-              <Field label="Activity sector"><select value={settings.activitySector || 'Money services business'} onChange={e => set('activitySector', e.target.value)} className="w-full text-sm px-2.5 py-2 outline-none" style={inSty}>{['Money services business', 'Foreign exchange dealer', 'Remittance / funds transfer', 'Dealer in precious metals'].map(c => <option key={c}>{c}</option>)}</select></Field>
-              <Field label="FINTRAC contact name" desc="Compliance contact; must match FWR."><Inp k="fintracContactName" placeholder="Compliance officer name" /></Field>
-            </div>
+          {showsFintracIdentity(settings) ? (<div>
+            <GroupLabel>FINTRAC reporting identity</GroupLabel>
+            <div className="text-[11px] mb-3" style={{ color: CD.mute }}>Set once per business when you enrol in the FINTRAC Web Reporting System (FWR). These pre-fill Section 1 of every LCTR / EFTR, so the desk never asks for them again.</div>
+            <Field row label="Reporting entity number" desc="7-digit ID FINTRAC assigns on enrolment."><Inp k="reportingEntityNumber" placeholder="1234567" /></Field>
+            <Field row label="Reporting entity location #" desc="Branch / location ID from FWR."><Inp k="locationNumber" placeholder="00001" /></Field>
+            <Field row label="Activity sector"><select value={settings.activitySector || 'Money services business'} onChange={e => set('activitySector', e.target.value)} className="w-full text-sm px-2.5 py-2 outline-none" style={inSty}>{['Money services business', 'Foreign exchange dealer', 'Remittance / funds transfer', 'Dealer in precious metals'].map(c => <option key={c}>{c}</option>)}</select></Field>
+            <Field row label="FINTRAC contact name" desc="Compliance contact; must match FWR."><Inp k="fintracContactName" placeholder="Compliance officer name" /></Field>
           </div>) : null}
         </div>)}
 
         {tab === 'locations' && (<div>
-          <SectionTitle icon="wallet" title="Locations, tills & people" sub="Set up each branch, add its tills, then assign a staff member to each till. The header station switcher, the Till and the Branch Network all read this one list." />
+          <SectionTitle icon="wallet" title="Branch network" sub="Set up each branch, add its tills, then assign a staff member to each till. The header station switcher, the Till and the Branch Network all read this one list." />
           <div className="flex justify-end mb-2">
             <button onClick={() => setAddingLoc(true)} className="text-xs px-2.5 py-1.5 flex items-center gap-1.5" style={{ background: CD.ink, color: 'var(--cd-on-ink)', borderRadius: 7 }} title="Enterprise · $699/mo per location"><Ic n="plus" s={12} c="var(--cd-on-ink)" /> Add location</button>
           </div>
@@ -2278,14 +2318,14 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         </div>)}
 
         {tab === 'localization' && (<div>
-          <SectionTitle icon="globe" title="Localization" sub="Make the desk work for your region — not just Canada." />
-          <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Region</div>
+          <SectionTitle icon="globe" title="Localization" sub="Region, formats and the currency your books are kept in." />
+          <GroupLabel>Region</GroupLabel>
           <Row title="Base currency" desc="Thresholds, drawer totals and reports are expressed in this currency. Changing it converts your thresholds at the live rate."><select value={base} onChange={e => { const nb = e.target.value; const ob = base; if (nb === ob) return; const conv = (v) => { const n = +v || 0; if (!n) return v; const cad = ob === 'CAD' ? n : n / (crossRate('CAD', ob) || 1); const out = nb === 'CAD' ? cad : cad * (crossRate('CAD', nb) || 1); return Math.round(out); }; setSettings(s => ({ ...s, baseCurrency: nb, threshold: conv(s.threshold), idRequiredOver: conv(s.idRequiredOver) })); log('Base currency changed', `${ob} → ${nb} · thresholds converted`); }} className="text-sm px-2.5 py-2 outline-none" style={{ ...inSty, width: 120 }}>{[...new Set(['CAD', 'USD', 'EUR', 'GBP', 'AUD', ...CURX])].map(c => <option key={c}>{c}</option>)}</select></Row>
           <Row title="Operating country / jurisdiction" desc="Where this desk operates — pick the country, then the state or province when one applies."><select value={settings.bizCountry || ''} onChange={e => setSettings(s => ({ ...s, bizCountry: e.target.value, bizRegion: '' }))} className="text-sm px-2.5 py-2 outline-none" style={{ ...inSty, width: 200 }}><option value="">Select a country…</option>{COUNTRIES.map(c => <option key={c}>{c}</option>)}</select></Row>
           {JURIS_REGIONS[settings.bizCountry || ''] && (() => { const jr = JURIS_REGIONS[settings.bizCountry || '']; return (
             <Row title={jr.label} desc={`The ${jr.label.toLowerCase()} your licence is held in — shown on reports and used for jurisdiction rules.`}><select value={settings.bizRegion || ''} onChange={e => set('bizRegion', e.target.value, `${jr.label} ${e.target.value}`)} className="text-sm px-2.5 py-2 outline-none" style={{ ...inSty, width: 240 }}><option value="">Select {jr.label.toLowerCase()}…</option>{jr.opts.map(o => <option key={o}>{o}</option>)}</select></Row>); })()}
           <Row title="Timezone"><select value={settings.timezone || 'America/Toronto'} onChange={e => set('timezone', e.target.value)} className="text-sm px-2.5 py-2 outline-none" style={{ ...inSty, width: 220 }}>{TIMEZONES.map(t => <option key={t}>{t}</option>)}</select></Row>
-          <div className="text-[10px] uppercase tracking-widest mb-1 mt-5" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Formats</div>
+          <GroupLabel>Formats</GroupLabel>
           <Row title="Date format"><Seg value={settings.dateFormat || 'YYYY-MM-DD'} onPick={v => set('dateFormat', v, `date ${v}`)} opts={[['YYYY-MM-DD', 'YYYY-MM-DD'], ['DD/MM/YYYY', 'DD/MM/YYYY'], ['MM/DD/YYYY', 'MM/DD/YYYY']]} /></Row>
           <Row title="Time format" desc="How times read across the desk — e.g. the Audit Trail."><Seg value={settings.timeFormat || '12h'} onPick={v => set('timeFormat', v, `time ${v}`)} opts={[['12h', '12-hour'], ['24h', '24-hour']]} /></Row>
           <div className="mt-4 p-3 text-[11px] leading-relaxed flex items-start gap-2" style={{ background: CD.brassSoft, color: 'var(--cd-brass-text)', borderRadius: 9 }}><Ic n="alert" s={13} c="var(--cd-brass-text)" /><span>The live rate engine settles cash in CAD. Switching the base currency converts and relabels your thresholds and reported totals at the current mid-rate; live drawer counts stay in the currency held.</span></div>
@@ -2334,13 +2374,13 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           const activeRid = settings.regime || '';
           const applyRegime = (id) => { const r = REGIMES[id]; if (!r) return; setSettings(s => ({ ...s, regime: id, threshold: r.threshold, baseCurrency: r.currency, idRequiredOver: r.idAt, aggHours: r.aggHours })); log('Jurisdiction pack applied', `${r.authority} · ${r.country}`); };
           return (<div data-testid="compliance-jurisdiction" data-facts={deskFacts}>
-          <SectionTitle icon="shield" title="Compliance & jurisdiction" sub={baseline ? "These are the international rules. Check they match your country's laws." : "Set your regulator once — the whole rulebook auto-fills. Changing the pack is owner-only; the Compliance desk only reads it."} />
+          <SectionTitle icon="shield" title="Compliance & jurisdiction" sub={baseline ? "These are the international rules. Check they match your country's laws." : "Set your regulator once and the whole rulebook fills in. Changing the pack is owner-only; the Compliance desk only reads it."} />
           {isOwner && <NameSelfOfficer />}
 
           {/* one-click jurisdiction packs. Hidden when this country has no pack,
               so the desk is not offered Canada's rules to apply instead. */}
           {rulesNotice ? <div role="status" data-rules-notice className="mb-4 px-3 py-2 text-[13px]" style={{ background: 'var(--cd-brass-soft, #f4efe4)', color: CD.ink, borderRadius: 9 }}>{rulesNotice}</div> : null}
-          {!paused && <div className="text-[10px] uppercase tracking-widest mb-2" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Your jurisdiction</div>}
+          {!paused && <GroupLabel>Your jurisdiction</GroupLabel>}
           {!paused && baseline && (
             <div data-testid="baseline-pack" className="text-left p-3 mb-2" style={{ background: 'var(--cd-chip)', border: `1.5px solid ${CD.ink}`, borderRadius: 12 }}>
               <div className="flex items-center justify-between mb-1.5">
@@ -2472,7 +2512,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           {/* ---- reporting & thresholds ----
               Hidden only when even the baseline pack is missing. A
               baseline desk keeps these editors: it is operating. */}
-          {paused ? null : <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Reporting & thresholds</div>}
+          {paused ? null : <GroupLabel>Reporting & thresholds</GroupLabel>}
           {paused ? null : <DeskThresholdRows key={`${(pack && pack.packId) || 'pack'}-${packRev}`} />}
           {/* Which currencies this desk may hold at all — the setting the
               refusal messages point at. See DeskCurrencyRows above. */}
@@ -2521,14 +2561,12 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         {tab === 'rates' && <RatesFees me={me} serverRole={serverRole} settings={settings} setSettings={setSettings} />}
 
         {tab === 'receipts' && (<div>
-          <SectionTitle icon="receipt" title="Receipts" sub="What prints on the customer's exchange receipt." />
-          <div className="text-[10px] uppercase tracking-widest mb-2" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Content</div>
-          <div className="grid grid-cols-1 gap-3 mb-4">
-            <Field label="Receipt header"><Inp k="receiptHeader" placeholder="York Currency Exchange" /></Field>
-            <Field label="Footer line"><Inp k="receiptFooter" placeholder="Thank you — keep for your records" /></Field>
-            <Field label="Disclaimer" desc="Small print at the bottom of every receipt."><textarea value={settings.receiptDisclaimer || ''} onChange={e => set('receiptDisclaimer', e.target.value)} rows={2} className="w-full text-sm px-2.5 py-2 outline-none" style={{ ...inSty, resize: 'vertical' }} placeholder="All sales final. Rates as quoted at time of transaction." /></Field>
-          </div>
-          <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Print</div>
+          <SectionTitle icon="receipt" title="Receipts" sub="What every receipt says and what it shows." />
+          <GroupLabel>Content</GroupLabel>
+          <Field row label="Receipt header"><Inp k="receiptHeader" placeholder="York Currency Exchange" /></Field>
+          <Field row label="Footer line"><Inp k="receiptFooter" placeholder="Thank you — keep for your records" /></Field>
+          <Field row label="Disclaimer" desc="Small print at the bottom of every receipt."><textarea value={settings.receiptDisclaimer || ''} onChange={e => set('receiptDisclaimer', e.target.value)} rows={2} className="w-full text-sm px-2.5 py-2 outline-none" style={{ ...inSty, resize: 'vertical' }} placeholder="All sales final. Rates as quoted at time of transaction." /></Field>
+          <GroupLabel>Print</GroupLabel>
           <Row title="Show logo on receipt"><Sw on={settings.showLogoOnReceipt} click={() => toggleSet('showLogoOnReceipt', 'Receipt logo')} /></Row>
           <Row title="Show MSB registration #"><Sw on={settings.showMsbOnReceipt} click={() => toggleSet('showMsbOnReceipt', 'Receipt MSB #')} /></Row>
         </div>)}
@@ -2545,8 +2583,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           const applyPreset = (p) => { setPerms(prev => ({ ...prev, Teller: { ...PRESETS[p] } })); log('Permission preset', `Teller · ${p}`); };
           const PMETA = [['cashier', 'Cashier', 'Process deals & KYC. No voids, reports or settings.'], ['full', 'Senior teller', 'Everything except settings.'], ['manager', 'Manager', 'Full access including settings.'], ['trainee', 'Trainee', 'Process deals only — locked down.']];
           return (<div>
-          <SectionTitle icon="shield" title="Staff roles & permissions" sub="These apply to everyone who isn’t the Owner. Pick a role preset or fine-tune a capability — a change here applies to all tellers at once. Owner always has everything." />
-          <div className="text-[10px] uppercase tracking-widest mb-2" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Quick presets</div>
+          <SectionTitle icon="shield" title="Role presets" sub="These apply to everyone who isn’t the Owner. Pick a role preset or fine-tune a capability. A change here applies to all tellers at once. Owner always has everything." />
+          <GroupLabel>Quick presets</GroupLabel>
           <div className="grid grid-cols-2 gap-2 mb-4">
             {PMETA.map(([id, label, desc]) => { const on = activePreset === id; return (
               <button key={id} onClick={() => applyPreset(id)} className="text-left p-3" style={{ background: on ? 'var(--cd-chip)' : CD.panel, border: `1.5px solid ${on ? CD.ink : CD.line}`, borderRadius: 11 }}>
@@ -2588,6 +2626,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           </div>
         </div>)}
 
+        </div>
       </div>
 
       {importing && window.CDOS.LedgerImport && (
@@ -2612,7 +2651,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
      own profile in the shop's settings (settings.staff[name].desk), so
      the layout follows them to any till. More room is the one that is
      not kept; it lasts until the desk is left. */
-  const DeskGroup = ({ title, children }) => (<div className="mb-5"><div className="text-[11px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>{title}</div>{children}</div>);
+  const DeskGroup = ({ title, children }) => (<div className="mb-5"><GroupLabel>{title}</GroupLabel>{children}</div>);
   function DeskLayoutPanel({ settings, setSettings, me, moreRoom, setMoreRoom, onTicker }) {
     const lay = window.CDOS.deskLayoutOf(settings, me.name);
     const setLay = (k, v) => setSettings(s0 => { const st = s0.staff || {}; const mine = st[me.name] || {}; return { ...s0, staff: { ...st, [me.name]: { ...mine, desk: { ...(mine.desk || {}), [k]: v } } } }; });
@@ -2644,8 +2683,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
      held deal is kept, and the rate lock a deal is priced under. The keep
      time is the server's (PUT /api/held-deals/settings, the owner only,
      audited), and the server ends a hold when it passes. The rate lock
-     time is a pricing setting the server guards with the others in Rates
-     & fees, so it is shown here and set there. */
+     time is a pricing setting the server guards with the others on the Rate
+     board, so it is shown here and set there. */
   function DealsPanel({ settings, owner, onRates }) {
     const [keep, setKeep] = useState(null);
     const [note, setNote] = useState('');
@@ -2670,8 +2709,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
             : <span className="text-sm" data-deals-keep-read style={{ color: CD.ink }}>{label(keep)}</span>}
         </Row>
         {note && <div className="text-[11.5px] pb-2" role="status" style={{ color: note === 'Saved.' ? CD.green : CD.flag }}>{note}</div>}
-        <Row title="Rate stays locked for" desc="A quote holds its rate this long, then the deal re-prices at the current board. Set with the other prices in Rates & fees.">
-          <button type="button" onClick={onRates} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.ink }}>{(settings.rateLockMins || 15) + ' minutes \u00b7 Rates & fees'}</button>
+        <Row title="Rate stays locked for" desc="A quote holds its rate this long, then the deal re-prices at the current board. Set with the other prices on the Rate board.">
+          <button type="button" onClick={onRates} className="text-xs px-2.5 py-1.5" style={{ border: `1px solid ${CD.line}`, borderRadius: 7, color: CD.ink }}>{(settings.rateLockMins || 15) + ' minutes \u00b7 Rate board'}</button>
         </Row>
       </DeskGroup>
       <DeskGroup title="Always on">

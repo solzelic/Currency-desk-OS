@@ -29,6 +29,33 @@ Staging's sanctions hold (`screening-hold.postgres.test.ts`) posts
 transfers on the demo shop, so that harness now marks it a test shop, as
 #671 did for the other harnesses.
 
+## Settings drawn to the new design (11 December 2026)
+
+On `feat/settings-design`, based on `staging`. Jakob asked for the new
+Settings designs to be brought into the desk, to be updated from here on.
+The Settings window now follows the Settings design file: a 262px rail with
+search first, a white My account card, and the groups Pricing, At the
+counter, Clients & compliance, Branches & team, Reports & tools, Business
+and You, each item with its app icon. Every section opens with a small
+group eyebrow, a serif title and one line on what it is for. Rows in a
+group draw as one white card split by hairlines, with bold labels and
+softer help; segmented controls are a grey track with a raised pill, and
+switches are green when on. Rates & fees is now the Rate board, grouped
+as Market rates, Pricing, Spread by currency, Margin guardrails and
+Pay-out, with its Save in a dark bar that stays in view. Locations, tills
+& people is now Branch network, Billing & plan is Billing & payment, and
+Staff roles & permissions is Role presets. Business profile, the FINTRAC
+identity and Receipts content are label-left rows, and My account follows
+the design's order with a three-way Theme control. No setting, settings
+key, control or role rule was removed, and the server is unchanged. The
+design's rows with no server behind them (rate feed interval and fallback,
+publishing rules, the Dashboard, Audit Trail and AI Assistant sections,
+locked-till take-over, desk and receipt language, an unsaved-changes bar
+across all sections) are not built. The e2e specs that found the rail by
+its old 212px width now use `.settings-nav`, the rates and deal specs use
+the Rate board name, and the dash ratchet baseline drops to the new,
+lower counts.
+
 ## The CurrencyDesk mark opens Settings (11 December 2026)
 
 Pressing the CurrencyDesk mark at the top left still opens the desk menu. Its first row is now **Settings** (gear, "shop & desk"), which opens the Settings window, in place of **Home**. Jakob asked for this on 11 December. The row shows only to someone who may open Settings (`canSettings`: the owner, or a teller when Settings → Permissions allows it). Anyone else still sees Home there, which clears the desk as before. The mark's name follows the row: "CurrencyDesk OS: settings and layout" or "CurrencyDesk OS: home and layout". The App Store, Dock, Rate ticker, Text size and More room rows are unchanged. Home stays reachable from the bell's Show cards. Browser only; no server change, no migration. `tests/e2e/desk-menu.spec.ts` covers the new row.

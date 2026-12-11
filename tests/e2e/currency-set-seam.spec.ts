@@ -43,7 +43,7 @@ const book = (page: Page) => ({
 async function openSettings(page: Page) {
   await openSettingsFromDesk(page);
   await page
-    .locator('div[style*="width: 212px"]')
+    .locator('.settings-nav')
     .getByText(/Compliance & jurisdiction/i)
     .first()
     .click();

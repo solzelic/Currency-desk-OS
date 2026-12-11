@@ -48,7 +48,7 @@ test.afterAll(async () => {
 async function openComplianceSettings(page: Page) {
   await openSettings(page);
   await page
-    .locator('div[style*="width: 212px"]')
+    .locator('.settings-nav')
     .getByText(/Compliance & jurisdiction/i)
     .first()
     .click();

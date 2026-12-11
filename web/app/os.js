@@ -6810,6 +6810,7 @@ if (typeof module !== "undefined" && module.exports) {
 
 
 /* ---- os-src/cdos-settings.jsx ---- */
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
 /* ============================================================
    CurrencyDesk OS — Settings
    The full configuration surface for an exchange house: business
@@ -6935,7 +6936,7 @@ if (typeof module !== "undefined" && module.exports) {
   const inSty = {
     border: `1px solid ${CD.line}`,
     background: 'var(--cd-panel)',
-    borderRadius: 8
+    borderRadius: 10
   };
 
   /* FINTRAC is Canada's regulator. A baseline desk, and any desk whose
@@ -6959,28 +6960,46 @@ if (typeof module !== "undefined" && module.exports) {
   const SettingsCtx = React.createContext({
     settings: {},
     set: () => {},
-    base: 'CAD'
+    base: 'CAD',
+    group: ''
   });
+  /* The controls below follow the Settings design file (Settings.dc.html):
+     a 44 by 26 switch that is green when on, a segmented control drawn as a
+     grey track with a raised white pill, and rows of label, one-line help
+     and a control on the right. Consecutive rows draw as one white card
+     (the .cd-srow rules in york-os.css), so a group is a label and the
+     rows under it. */
   const Sw = ({
     on,
     click
   }) => /*#__PURE__*/React.createElement("button", {
     type: "button",
+    role: "switch",
+    "aria-checked": !!on,
     onClick: click,
-    className: "w-11 h-6 relative flex-none",
+    className: "w-11 relative flex-none",
     style: {
-      background: on ? CD.ink : 'var(--cd-disabled)',
+      width: 44,
+      height: 26,
+      background: on ? CD.green : 'var(--cd-disabled)',
       borderRadius: 999,
-      transition: 'background .15s',
+      border: 0,
+      padding: 0,
+      transition: 'background .25s cubic-bezier(.22,1,.36,1)',
       cursor: 'pointer'
     }
   }, /*#__PURE__*/React.createElement("span", {
-    className: "absolute top-0.5 w-5 h-5",
+    className: "absolute",
     style: {
-      left: on ? 22 : 2,
-      background: 'var(--cd-panel)',
+      top: 3,
+      left: 3,
+      width: 20,
+      height: 20,
+      background: '#ffffff',
       borderRadius: 999,
-      transition: 'left .15s'
+      boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
+      transform: on ? 'translateX(18px)' : 'none',
+      transition: 'transform .25s cubic-bezier(.22,1,.36,1)'
     }
   }));
   /* The hit area is 44px. The track sits inside it. Ink on the panel clears 4.5:1. */
@@ -7029,33 +7048,30 @@ if (typeof module !== "undefined" && module.exports) {
     onPick,
     opts
   }) => /*#__PURE__*/React.createElement("div", {
-    className: "inline-flex",
+    className: "cd-seg inline-flex flex-wrap",
     style: {
-      border: `1px solid ${CD.line}`,
-      borderRadius: 8,
-      overflow: 'hidden'
+      gap: 3,
+      padding: 3,
+      borderRadius: 10,
+      background: CD.hover
     }
-  }, opts.map(([v, label], i) => {
+  }, opts.map(([v, label]) => {
     const on = value === v;
     return /*#__PURE__*/React.createElement("button", {
       key: v,
       type: "button",
+      "aria-pressed": on,
       onClick: () => onPick(v),
-      onMouseEnter: e => {
-        if (!on) e.currentTarget.style.background = CD.lineSoft;
-      },
-      onMouseLeave: e => {
-        if (!on) e.currentTarget.style.background = 'transparent';
-      },
-      className: "text-xs px-3 py-1.5",
+      className: "text-[12.5px] font-semibold",
       style: {
-        background: on ? CD.ink : 'transparent',
-        color: on ? 'var(--cd-on-ink)' : CD.mute,
-        borderLeft: i ? `1px solid ${CD.line}` : 'none',
-        fontFamily: 'Space Mono, monospace',
-        letterSpacing: '0.02em',
+        padding: '6px 11px',
+        borderRadius: 8,
+        border: 0,
+        background: on ? CD.panel : 'transparent',
+        color: on ? CD.ink : CD.mute,
+        boxShadow: on ? '0 1px 3px rgba(23,20,15,0.14)' : 'none',
         cursor: 'pointer',
-        transition: 'background .12s'
+        transition: 'background .2s ease, color .2s ease, box-shadow .2s ease'
       }
     }, label);
   }));
@@ -7068,78 +7084,164 @@ if (typeof module !== "undefined" && module.exports) {
     children,
     stack
   }) => /*#__PURE__*/React.createElement("div", {
-    className: stack ? "py-3" : "flex items-center justify-between gap-4 py-3",
-    style: {
-      borderTop: `1px solid ${CD.lineSoft}`
+    className: 'cd-srow ' + (stack ? '' : 'flex items-center justify-between flex-wrap'),
+    style: stack ? undefined : {
+      gap: 16
     }
   }, /*#__PURE__*/React.createElement("div", {
-    className: "min-w-0"
+    className: "min-w-0",
+    style: stack ? undefined : {
+      flex: '1 1 230px'
+    }
   }, /*#__PURE__*/React.createElement("div", {
-    className: "text-sm",
+    className: "text-[14px] font-bold",
     style: {
       color: CD.ink
     }
   }, title), desc && /*#__PURE__*/React.createElement("div", {
-    className: "text-[11px] mt-0.5",
+    className: "text-[12.5px] mt-[3px]",
     style: {
-      color: CD.mute
+      color: CD.mute,
+      lineHeight: 1.5
     }
   }, desc)), /*#__PURE__*/React.createElement("div", {
-    className: stack ? "mt-2 min-w-0 max-w-full" : "flex-none"
+    className: stack ? "mt-2 min-w-0 max-w-full" : "flex-none max-w-full"
   }, children));
+  /* A field is a label over its input. With `row` it is a settings row
+     instead: the label and help on the left, the input on the right, the
+     way the design draws text fields. It stays a <label>, so the input is
+     still found by its name. */
   const Field = ({
     label,
     desc,
-    children
-  }) => /*#__PURE__*/React.createElement("label", {
+    children,
+    row
+  }) => row ? /*#__PURE__*/React.createElement("label", {
+    className: "cd-srow flex items-center justify-between flex-wrap",
+    style: {
+      gap: 16
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "min-w-0 block",
+    style: {
+      flex: '1 1 200px'
+    }
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "block text-[14px] font-bold",
+    style: {
+      color: CD.ink
+    }
+  }, label), desc && /*#__PURE__*/React.createElement("span", {
+    className: "block text-[12.5px] mt-[3px]",
+    style: {
+      color: CD.mute,
+      lineHeight: 1.5
+    }
+  }, desc)), /*#__PURE__*/React.createElement("span", {
+    className: "block min-w-0",
+    style: {
+      flex: '1 1 240px',
+      maxWidth: 360
+    }
+  }, children)) : /*#__PURE__*/React.createElement("label", {
     className: "block"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "text-[11px] mb-1 flex items-center justify-between",
+    className: "text-[12px] font-semibold mb-1 flex items-center justify-between",
+    style: {
+      color: CD.ink
+    }
+  }, /*#__PURE__*/React.createElement("span", null, label)), children, desc && /*#__PURE__*/React.createElement("div", {
+    className: "text-[11.5px] mt-1",
     style: {
       color: CD.mute
     }
-  }, /*#__PURE__*/React.createElement("span", null, label)), children, desc && /*#__PURE__*/React.createElement("div", {
-    className: "text-[10.5px] mt-1",
-    style: {
-      color: CD.faint
-    }
   }, desc));
+  /* The page header: the rail group as a small eyebrow, the section name
+     in the serif, and one line on what the section is for. The icon is
+     kept as a prop so the call sites do not change; the design draws none. */
   const SectionTitle = ({
-    icon,
     title,
-    sub
+    sub,
+    eyebrow
+  }) => {
+    const {
+      group
+    } = React.useContext(SettingsCtx);
+    const top = eyebrow || group;
+    return /*#__PURE__*/React.createElement("div", {
+      className: "cd-shead mb-6"
+    }, top && /*#__PURE__*/React.createElement("div", {
+      className: "text-[9.5px] uppercase font-bold",
+      style: {
+        color: CD.faint,
+        fontFamily: 'Space Mono, monospace',
+        letterSpacing: '0.16em'
+      }
+    }, top), /*#__PURE__*/React.createElement("h1", {
+      style: {
+        fontFamily: "'Instrument Serif', Georgia, serif",
+        fontWeight: 400,
+        fontSize: 'clamp(28px, 3.2vw, 38px)',
+        lineHeight: 1.04,
+        letterSpacing: '-0.012em',
+        margin: '6px 0 0',
+        color: CD.ink
+      }
+    }, title), sub && /*#__PURE__*/React.createElement("p", {
+      className: "text-[14px]",
+      style: {
+        color: CD.mute,
+        lineHeight: 1.6,
+        margin: '8px 0 0',
+        maxWidth: 620
+      }
+    }, sub));
+  };
+  /* The small mono label over a group of rows. */
+  const GroupLabel = ({
+    children,
+    note,
+    className
   }) => /*#__PURE__*/React.createElement("div", {
-    className: "flex items-start gap-3 mb-5 pb-4",
+    className: 'cd-sglabel flex items-baseline justify-between ' + (className || ''),
     style: {
-      borderBottom: `1px solid ${CD.line}`
+      gap: 12
     }
-  }, icon && /*#__PURE__*/React.createElement("span", {
-    className: "grid place-items-center flex-none",
+  }, /*#__PURE__*/React.createElement("span", null, children), note && /*#__PURE__*/React.createElement("span", {
+    className: "cd-sgnote"
+  }, note));
+  /* Rail icons. Most are the brand app icons in the shared set; the
+     three the set does not have yet are drawn here from the design file
+     (a person with a switch, a rate strip, a desk window). Outlines take
+     the item colour through currentColor (see .settings-nav in
+     york-os.css). */
+  const NAV_LOCAL_ICONS = {
+    rolepresets: '<g transform="translate(-1.8 -1.8) scale(1.15)" stroke-width="1.74"><circle cx="8.5" cy="7.6" r="3" stroke="#17140F"/><path d="M3.5 19 C3.5 15.3 5.7 13.2 8.5 13.2 C9.8 13.2 10.9 13.6 11.8 14.3" stroke="#17140F"/><path d="M14.5 6.4 H20 M14.5 9.6 H18.2" stroke="#17140F"/><rect x="13.5" y="14" width="7" height="4.6" rx="2.3" stroke="#1D6B45"/><circle cx="18.2" cy="16.3" r="0.9" stroke="#1D6B45"/></g>',
+    tickertape: '<g transform="translate(-1.8 -1.8) scale(1.15)" stroke-width="1.74"><rect x="3" y="7.5" width="18" height="9" rx="1.5" stroke="#17140F"/><path d="M5.8 13.2 L7.4 10.8 L9 13.2" stroke="#1D6B45"/><path d="M10.8 12 H12.6" stroke="#17140F"/><path d="M14.4 10.8 L16 13.2 L17.6 10.8" stroke="#17140F"/><path d="M3 19.5 H6 M9 19.5 H15 M18 19.5 H21" stroke="#17140F"/></g>',
+    desklayout: '<g transform="translate(-1.8 -1.8) scale(1.15)" stroke-width="1.74"><rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke="#17140F"/><path d="M3.5 8.5 H20.5" stroke="#17140F"/><path d="M7 6.5 H7.02" stroke="#17140F"/><path d="M7.2 15.5 H8.8 M11.2 15.5 H12.8 M15.2 15.5 H16.8" stroke="#1D6B45"/></g>'
+  };
+  const NavIc = ({
+    n
+  }) => NAV_LOCAL_ICONS[n] ? React.createElement('svg', {
+    width: 16,
+    height: 16,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.9,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
     style: {
-      width: 38,
-      height: 38,
-      background: CD.ink,
-      borderRadius: 11
+      flexShrink: 0
+    },
+    dangerouslySetInnerHTML: {
+      __html: NAV_LOCAL_ICONS[n]
     }
-  }, /*#__PURE__*/React.createElement(Ic, {
-    n: icon,
-    s: 18,
-    c: "var(--cd-on-ink)"
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "min-w-0"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-[17px] font-bold leading-tight",
-    style: {
-      color: CD.ink,
-      letterSpacing: '-0.01em'
-    }
-  }, title), sub && /*#__PURE__*/React.createElement("div", {
-    className: "text-[11.5px] mt-1",
-    style: {
-      color: CD.mute,
-      maxWidth: 520
-    }
-  }, sub)));
+  }) : /*#__PURE__*/React.createElement(Ic, {
+    n: n,
+    s: 16,
+    c: "currentColor"
+  });
   const Txt = ({
     k,
     placeholder,
@@ -7925,20 +8027,24 @@ if (typeof module !== "undefined" && module.exports) {
       "aria-label": label,
       disabled: disabled,
       onClick: onFlip,
-      className: "w-11 h-6 relative flex-none",
+      className: "w-11 relative flex-none",
       style: {
-        background: on ? CD.ink : 'var(--cd-disabled)',
+        width: 44,
+        height: 26,
+        background: on ? CD.green : 'var(--cd-disabled)',
         borderRadius: 999,
         transition: 'background .15s',
         cursor: disabled ? 'default' : 'pointer',
         opacity: disabled ? 0.55 : 1
       }
     }, /*#__PURE__*/React.createElement("span", {
-      className: "absolute top-0.5 w-5 h-5",
+      className: "absolute w-5 h-5",
       style: {
-        left: on ? 22 : 2,
-        background: 'var(--cd-panel)',
+        top: 3,
+        left: on ? 21 : 3,
+        background: '#ffffff',
         borderRadius: 999,
+        boxShadow: '0 1px 2px rgba(23,20,15,0.25)',
         transition: 'left .15s'
       }
     }));
@@ -7999,19 +8105,10 @@ if (typeof module !== "undefined" && module.exports) {
     }
     const group = (kind, title) => /*#__PURE__*/React.createElement("div", {
       className: "mb-4"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, title), shop.types.filter(t => t.kind === kind).map(t => /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement(GroupLabel, null, title), shop.types.filter(t => t.kind === kind).map(t => /*#__PURE__*/React.createElement("div", {
       key: t.code,
       "data-testid": `accepted-id-${t.code}`,
-      className: "flex items-center justify-between gap-4 py-3",
-      style: {
-        borderTop: `1px solid ${CD.lineSoft}`
-      }
+      className: "cd-srow flex items-center justify-between gap-4"
     }, /*#__PURE__*/React.createElement("div", {
       className: "min-w-0"
     }, /*#__PURE__*/React.createElement("div", {
@@ -8641,7 +8738,7 @@ if (typeof module !== "undefined" && module.exports) {
       "data-rates-panel": true
     }, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "coins",
-      title: "Rates & fees",
+      title: "Rate board",
       sub: "Two-sided pricing. The desk buys under mid and sells over mid. The gap is your margin."
     }), !owner && /*#__PURE__*/React.createElement("div", {
       "data-rates-owner-line": true,
@@ -8649,8 +8746,10 @@ if (typeof module !== "undefined" && module.exports) {
       style: {
         color: CD.ink
       }
-    }, line), /*#__PURE__*/React.createElement(Row, {
-      title: "Rate feed provider",
+    }, line), /*#__PURE__*/React.createElement(GroupLabel, {
+      note: "The base your spread sits on"
+    }, "Market rates"), /*#__PURE__*/React.createElement(Row, {
+      title: "Rate feed",
       desc: owner ? "Where the desk's live spot prices stream from. Shown on the Rate Board; your spreads and margins are applied on top." : RATES_FIELD
     }, owner ? pick('rateProvider', rates.rateProvider || providers[0], v => {
       setKey('rateProvider', v);
@@ -8659,38 +8758,10 @@ if (typeof module !== "undefined" && module.exports) {
       } catch (e) {
         throw e;
       }
-    }, providers.map(p => [p, p]), 230) : shown('rateProvider', rates.rateProvider || providers[0])), /*#__PURE__*/React.createElement(Row, {
+    }, providers.map(p => [p, p]), 230) : shown('rateProvider', rates.rateProvider || providers[0])), /*#__PURE__*/React.createElement(GroupLabel, null, "Pricing"), /*#__PURE__*/React.createElement(Row, {
       title: "Default spread",
       desc: RATES_SPREAD
-    }, spreadOn ? num('defaultSpread', rates.defaultSpread, '%', v => setKey('defaultSpread', v)) : shown('defaultSpread', rates2(rates.defaultSpread) + '%')), note === 'refused' && line && /*#__PURE__*/React.createElement("div", {
-      "data-rates-refusal": true,
-      role: "status",
-      className: "mt-3 p-3 text-[12.5px]",
-      style: {
-        background: 'var(--cd-chip)',
-        color: CD.ink,
-        border: `1px solid ${CD.line}`,
-        borderRadius: 9
-      }
-    }, line), canSave && /*#__PURE__*/React.createElement("div", {
-      className: "mt-3 flex items-center justify-end gap-3"
-    }, note === 'saved' && /*#__PURE__*/React.createElement("span", {
-      "data-rates-saved": true,
-      className: "text-[12px]",
-      style: {
-        color: CD.mute
-      }
-    }, "Saved"), /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      "data-rates-save": true,
-      onClick: save,
-      className: "text-[12px] px-3.5 py-2 font-semibold",
-      style: {
-        background: CD.ink,
-        color: 'var(--cd-on-ink)',
-        borderRadius: 8
-      }
-    }, "Save")), /*#__PURE__*/React.createElement(Row, {
+    }, spreadOn ? num('defaultSpread', rates.defaultSpread, '%', v => setKey('defaultSpread', v)) : shown('defaultSpread', rates2(rates.defaultSpread) + '%')), /*#__PURE__*/React.createElement(Row, {
       title: "Default commission",
       desc: owner ? 'Suggested flat fee pre-filled on a new deal.' : RATES_FIELD
     }, owner ? num('defaultFee', rates.defaultFee, settings.baseCurrency || 'CAD', v => setKey('defaultFee', v)) : shown('defaultFee', rates2(rates.defaultFee) + ' ' + (settings.baseCurrency || 'CAD'))), /*#__PURE__*/React.createElement(Row, {
@@ -8705,71 +8776,41 @@ if (typeof module !== "undefined" && module.exports) {
       value: rates.feeDiscountApproval === 'approve' ? 'approve' : 'warn',
       onPick: v => setKey('feeDiscountApproval', v),
       opts: [['warn', 'Warn only'], ['approve', 'Supervisor approves']]
-    })) : shown('feeDiscountApproval', rates.feeDiscountApproval === 'approve' ? 'Supervisor approves' : 'Warn only')), /*#__PURE__*/React.createElement("div", {
-      className: "mt-5 mb-1 text-sm font-medium flex items-center gap-1.5",
-      style: {
-        color: CD.ink
-      }
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "activity",
-      s: 15,
-      c: CD.ink
-    }), " Margin floor"), /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] mb-1",
-      style: {
-        color: CD.mute
-      }
-    }, "The New Transaction screen shows a live margin meter (FX spread + fee as a % of pay-in). Set the healthy target and the floor below which a teller must override."), /*#__PURE__*/React.createElement(Row, {
-      title: "Target margin",
-      desc: owner ? 'At or above this, the meter reads green.' : RATES_FIELD
-    }, owner ? num('marginTargetPct', rates.marginTargetPct ?? 1, '%', v => setKey('marginTargetPct', v)) : shown('marginTargetPct', rates2(rates.marginTargetPct ?? 1) + '%')), /*#__PURE__*/React.createElement(Row, {
-      title: "Minimum floor",
-      desc: owner ? 'Below this, the deal is flagged red.' : RATES_FIELD
-    }, owner ? num('marginFloorPct', rates.marginFloorPct ?? 0.5, '%', v => setKey('marginFloorPct', v)) : shown('marginFloorPct', rates2(rates.marginFloorPct ?? 0.5) + '%')), /*#__PURE__*/React.createElement(Row, {
-      title: "Below the floor",
-      desc: owner ? 'Warn lets the teller post anyway (logged). Require override blocks the post until they confirm with a reason.' : RATES_FIELD
-    }, owner ? /*#__PURE__*/React.createElement("span", {
-      "data-rates-field": "marginEnforce"
-    }, /*#__PURE__*/React.createElement(Seg, {
-      value: rates.marginEnforce || 'block',
-      onPick: v => setKey('marginEnforce', v),
-      opts: [['warn', 'Warn only'], ['block', 'Require override']]
-    })) : shown('marginEnforce', (rates.marginEnforce || 'block') === 'warn' ? 'Warn only' : 'Require override')), /*#__PURE__*/React.createElement("div", {
-      className: "mt-5"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-sm font-medium",
-      style: {
-        color: CD.ink
-      }
+    })) : shown('feeDiscountApproval', rates.feeDiscountApproval === 'approve' ? 'Supervisor approves' : 'Warn only')), /*#__PURE__*/React.createElement(GroupLabel, {
+      note: "Blank uses the default"
     }, "Spread by currency"), /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] mt-0.5 mb-2",
+      className: "text-[12.5px] mb-2",
       style: {
-        color: owner ? CD.mute : CD.ink
+        color: owner ? CD.mute : CD.ink,
+        padding: '0 4px'
       }
-    }, owner ? 'Tight on liquid pairs, wider on exotics. Blank uses the default. We buy and sell are previewed live.' : RATES_FIELD), /*#__PURE__*/React.createElement("div", {
+    }, owner ? 'Tight on liquid pairs, wider on exotics. We buy and sell are previewed live.' : RATES_FIELD), /*#__PURE__*/React.createElement("div", {
       className: "overflow-hidden",
       style: {
         border: `1px solid ${CD.line}`,
-        borderRadius: 10
+        borderRadius: 14,
+        background: CD.panel
       }
     }, /*#__PURE__*/React.createElement("table", {
       className: "w-full text-sm border-collapse"
     }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", {
       style: {
-        background: 'var(--cd-chip)',
-        color: CD.mute
+        background: CD.hover,
+        color: CD.mute,
+        fontFamily: 'Space Mono, monospace',
+        letterSpacing: '0.12em'
       },
-      className: "text-[10.5px] uppercase tracking-wide text-left"
+      className: "text-[9.5px] uppercase text-left"
     }, /*#__PURE__*/React.createElement("th", {
-      className: "px-3 py-2"
+      className: "px-4 py-2.5 font-normal"
     }, "Currency"), /*#__PURE__*/React.createElement("th", {
-      className: "px-3 py-2 text-right"
+      className: "px-3 py-2.5 text-right font-normal"
     }, "Spot \xB7 ", quoteHome), /*#__PURE__*/React.createElement("th", {
-      className: "px-3 py-2 text-right"
-    }, "Spread %"), /*#__PURE__*/React.createElement("th", {
-      className: "px-3 py-2 text-right"
+      className: "px-3 py-2.5 text-right font-normal"
+    }, "Spread"), /*#__PURE__*/React.createElement("th", {
+      className: "px-3 py-2.5 text-right font-normal"
     }, "We buy"), /*#__PURE__*/React.createElement("th", {
-      className: "px-3 py-2 text-right"
+      className: "px-4 py-2.5 text-right font-normal"
     }, "We sell"))), /*#__PURE__*/React.createElement("tbody", null, (CCY || []).filter(c => c !== quoteHome).map(c => {
       const spreads = rates.spreads || {};
       const mid = quoteHome === 'CAD' ? crossRate(c, 'CAD') : window.CDOS.homePerUnit && window.CDOS.homePerUnit(c) || 0;
@@ -8780,15 +8821,18 @@ if (typeof module !== "undefined" && module.exports) {
           borderTop: `1px solid ${CD.lineSoft}`
         }
       }, /*#__PURE__*/React.createElement("td", {
-        className: "px-3 py-2 font-medium",
+        className: "px-4 py-2 font-bold",
         style: {
-          color: CD.ink
+          color: CD.ink,
+          fontFamily: 'Space Mono, monospace',
+          fontSize: 13
         }
       }, c), /*#__PURE__*/React.createElement("td", {
         className: "px-3 py-2 text-right",
         style: {
           fontFamily: 'Space Mono, monospace',
           fontVariantNumeric: 'tabular-nums',
+          fontSize: 12.5,
           color: CD.mute
         }
       }, mid.toFixed(4)), /*#__PURE__*/React.createElement("td", {
@@ -8798,8 +8842,9 @@ if (typeof module !== "undefined" && module.exports) {
         className: "inline-flex items-center",
         style: {
           border: `1px solid ${custom ? CD.ink : CD.line}`,
-          borderRadius: 7,
-          overflow: 'hidden'
+          borderRadius: 8,
+          overflow: 'hidden',
+          background: CD.panel
         }
       }, /*#__PURE__*/React.createElement("input", {
         type: "number",
@@ -8817,42 +8862,65 @@ if (typeof module !== "undefined" && module.exports) {
           setNote('');
         },
         placeholder: String(+rates.defaultSpread || 1.5),
-        className: "text-sm px-2 py-1.5 outline-none text-right bg-transparent",
+        className: "px-1.5 py-1.5 outline-none text-right bg-transparent",
         style: {
-          width: 64,
+          width: 56,
+          fontFamily: 'Space Mono, monospace',
+          fontSize: 12.5,
           fontVariantNumeric: 'tabular-nums'
         }
       }), /*#__PURE__*/React.createElement("span", {
-        className: "px-1.5 text-[11px]",
+        className: "pr-2 text-[10.5px]",
         style: {
-          color: CD.faint
+          color: CD.faint,
+          fontFamily: 'Space Mono, monospace'
         }
       }, "%")) : shown('spread-' + c, rates2(custom ? spreads[c] : +rates.defaultSpread || 1.5) + '%')), /*#__PURE__*/React.createElement("td", {
         className: "px-3 py-2 text-right",
         style: {
           fontFamily: 'Space Mono, monospace',
           fontVariantNumeric: 'tabular-nums',
+          fontSize: 13,
           color: CD.flag
         }
       }, buyUnitCad(c, rates).toFixed(4)), /*#__PURE__*/React.createElement("td", {
-        className: "px-3 py-2 text-right",
+        className: "px-4 py-2 text-right font-bold",
         style: {
           fontFamily: 'Space Mono, monospace',
           fontVariantNumeric: 'tabular-nums',
+          fontSize: 13,
           color: CD.green
         }
       }, sellUnitCad(c, rates).toFixed(4)));
-    }))))), /*#__PURE__*/React.createElement("div", {
-      className: "mt-5 mb-2 text-sm font-medium",
+    })))), /*#__PURE__*/React.createElement(GroupLabel, {
+      note: "Checked on every new deal"
+    }, "Margin guardrails"), /*#__PURE__*/React.createElement("div", {
+      className: "text-[12.5px] mb-2",
       style: {
-        color: CD.ink
+        color: CD.mute,
+        padding: '0 4px'
       }
-    }, "Pay-out rounding"), /*#__PURE__*/React.createElement(Row, {
+    }, "The New Transaction screen shows a live margin meter (FX spread + fee as a % of pay-in). Set the healthy target and the floor below which a teller must override."), /*#__PURE__*/React.createElement(Row, {
+      title: "Healthy target",
+      desc: owner ? 'At or above this, the meter reads green.' : RATES_FIELD
+    }, owner ? num('marginTargetPct', rates.marginTargetPct ?? 1, '%', v => setKey('marginTargetPct', v)) : shown('marginTargetPct', rates2(rates.marginTargetPct ?? 1) + '%')), /*#__PURE__*/React.createElement(Row, {
+      title: "Minimum floor",
+      desc: owner ? 'Below this, the deal is flagged red.' : RATES_FIELD
+    }, owner ? num('marginFloorPct', rates.marginFloorPct ?? 0.5, '%', v => setKey('marginFloorPct', v)) : shown('marginFloorPct', rates2(rates.marginFloorPct ?? 0.5) + '%')), /*#__PURE__*/React.createElement(Row, {
+      title: "Below the floor",
+      desc: owner ? 'Warn lets the teller post anyway (logged). Require override blocks the post until they confirm with a reason.' : RATES_FIELD
+    }, owner ? /*#__PURE__*/React.createElement("span", {
+      "data-rates-field": "marginEnforce"
+    }, /*#__PURE__*/React.createElement(Seg, {
+      value: rates.marginEnforce || 'block',
+      onPick: v => setKey('marginEnforce', v),
+      opts: [['warn', 'Warn only'], ['block', 'Require override']]
+    })) : shown('marginEnforce', (rates.marginEnforce || 'block') === 'warn' ? 'Warn only' : 'Require override')), /*#__PURE__*/React.createElement(GroupLabel, null, "Pay-out"), /*#__PURE__*/React.createElement(Row, {
       title: "Round the customer pay-out",
       desc: owner ? 'Cash desks rarely hand out odd cents. Applied to the amount the customer receives.' : RATES_FIELD
     }, owner ? /*#__PURE__*/React.createElement("span", {
       "data-rates-field": "payoutRound",
-      className: "flex items-center gap-2"
+      className: "flex items-center gap-2 flex-wrap"
     }, /*#__PURE__*/React.createElement(Seg, {
       value: rates.payoutRoundMode || 'nearest',
       onPick: v => setKey('payoutRoundMode', v),
@@ -8861,11 +8929,12 @@ if (typeof module !== "undefined" && module.exports) {
       title: "Rate-lock duration",
       desc: owner ? 'How long a customer quote holds the quoted rate before it must be re-priced.' : RATES_FIELD
     }, owner ? pick('rateLockMins', rates.rateLockMins || 15, v => setKey('rateLockMins', +v), [5, 10, 15, 30, 60].map(m => [m, m + ' minutes']), 130) : shown('rateLockMins', (rates.rateLockMins || 15) + ' minutes')), /*#__PURE__*/React.createElement("div", {
-      className: "mt-4 p-3 text-[11px] leading-relaxed flex items-start gap-2",
+      className: "mt-4 p-3 text-[12px] leading-relaxed flex items-start gap-2",
       style: {
-        background: CD.lineSoft,
+        background: CD.panel,
+        border: `1px solid ${CD.line}`,
         color: CD.mute,
-        borderRadius: 9
+        borderRadius: 12
       }
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "coins",
@@ -8879,7 +8948,59 @@ if (typeof module !== "undefined" && module.exports) {
       style: {
         color: CD.ink
       }
-    }, "Rate Board"), ".")));
+    }, "Rate Board"), ".")), canSave && /*#__PURE__*/React.createElement("div", {
+      className: "cd-rates-savebar",
+      style: {
+        position: 'sticky',
+        bottom: 16,
+        zIndex: 5,
+        marginTop: 18
+      }
+    }, note === 'refused' && line && /*#__PURE__*/React.createElement("div", {
+      "data-rates-refusal": true,
+      role: "status",
+      className: "mb-2 p-3 text-[12.5px]",
+      style: {
+        background: 'var(--cd-chip)',
+        color: CD.ink,
+        border: `1px solid ${CD.line}`,
+        borderRadius: 10
+      }
+    }, line), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center justify-between",
+      style: {
+        gap: 12,
+        padding: '9px 9px 9px 16px',
+        borderRadius: 13,
+        background: CD.ink,
+        color: 'var(--cd-on-ink)',
+        boxShadow: '0 22px 50px -18px rgba(23,20,15,0.6)'
+      }
+    }, note === 'saved' ? /*#__PURE__*/React.createElement("span", {
+      "data-rates-saved": true,
+      className: "text-[13px]"
+    }, "Saved") : /*#__PURE__*/React.createElement("span", {
+      className: "text-[13px]",
+      style: {
+        opacity: 0.75
+      }
+    }, "Changes on this page wait for Save."), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-rates-save": true,
+      onClick: save,
+      className: "uppercase font-bold",
+      style: {
+        background: '#1D6B45',
+        color: '#ffffff',
+        borderRadius: 9,
+        border: 0,
+        padding: '9px 15px',
+        fontFamily: 'Space Mono, monospace',
+        fontSize: 10.5,
+        letterSpacing: '0.12em',
+        cursor: 'pointer'
+      }
+    }, "Save"))));
   }
   function SettingsView({
     perms,
@@ -9351,25 +9472,29 @@ if (typeof module !== "undefined" && module.exports) {
       setTimeout(() => setPwForm(null), 1600);
     };
     const NAV_KEYWORDS = {
+      account: 'profile password pin two-step notifications theme appearance dark light',
+      desk: 'dock ticker length text size more room logo',
+      deals: 'hold held rate lock keep',
+      'signin-methods': 'passkey sign-in login',
       business: 'logo msb fintrac reporting entity name address',
-      locations: 'branch till teller station',
+      locations: 'locations tills branch till teller station',
       localization: 'currency timezone date time format region',
       compliance: 'kyc verification threshold lctr aggregation structuring sanctions retention nudge quick check reverify escalate jurisdiction fintrac fincen partner code',
       'accepted-ids': 'kyc identification documents passport driver licence photo id national card health card business number',
-      billing: 'plan subscription invoice provider kyc partner code seats',
+      billing: 'billing plan subscription invoice provider kyc partner code seats stripe',
       payment: 'card visa mastercard billing email',
       ledger: 'import csv excel duplicate',
       till: 'cash drawer count denomination variance tolerance reconcile blind handoff close day float',
       transfers: 'remittance corridor beneficiary eft eftr threshold cross-border reporting settlement purpose',
       cheques: 'cheque check clearing hold fee schedule nsf risk minimum days',
       clients: 'kyc risk id expiry email phone contact',
-      rates: 'spread margin fee floor rounding rate lock provider commission',
+      rates: 'rates fees spread margin fee floor rounding rate lock provider commission',
       vault: 'cash floor reserve stock low valuation cost',
       receipts: 'print header footer disclaimer logo',
       tagged: 'auto tag follow-up review',
       ticker: 'tape scroll speed flags',
       employees: 'staff team seats accounts apps roles',
-      permissions: 'roles presets teller handoff drawer count'
+      permissions: 'roles presets permissions staff teller handoff drawer count'
     };
     const navMatch = (id, label) => {
       const q = navQ.trim().toLowerCase();
@@ -9615,13 +9740,7 @@ if (typeof module !== "undefined" && module.exports) {
     /* `setSettings` and `log` ride along for DeskThresholdRows, which
        writes the LEDGER and only mirrors the result here — see its
        header. Everything else in the context is unchanged. */
-    const ctxVal = {
-      settings,
-      set,
-      base,
-      setSettings,
-      log
-    };
+
     const CAPS = [['canDelete', 'Void transactions', 'Reverse a posted record (with a reason).'], ['canExport', 'Export & generate reports', 'CSV export and printable reports.'], ['canViewReports', 'View Dashboard, Reports & Vault', 'Access aggregated figures.'], ['canCloseDay', 'Close out the day', 'Reconcile the drawers and lock / open the trading day.'], ['canEditKYC', 'Edit clients & KYC', 'Create contacts and edit ID details.'], ['canSettings', 'Open Settings', 'Change this configuration.']];
     const quoteHome = (() => {
       const p = window.CDOS.deskPack && window.CDOS.deskPack();
@@ -9654,17 +9773,35 @@ if (typeof module !== "undefined" && module.exports) {
       'signin-methods': 1
     };
     const signInOn = !!(window.CDOS.signInAdapter && window.CDOS.signInAdapter.anyOn(window.CDOS.signInAdapter.flagsFromWindow(window)));
-    const NAV_GROUPS = canSys ? [['Business', [['business', 'Business profile', 'building'], ['locations', 'Locations & tills', 'wallet'], ['employees', 'Employees', 'users'], ['localization', 'Localization', 'globe'], ['compliance', 'Compliance & jurisdiction', 'shield'],
+    /* The rail follows the Settings design file: most-used first, Rate
+       board at the top, your own account and desk at the bottom. Accepted
+       IDs, Payment methods and Sign-in methods are not in the design's
+       rail; they stay, each beside the section it belongs with. */
+    const NAV_GROUPS = canSys ? [['Pricing', [['rates', 'Rate board', 'rateboard'], ['ticker', 'Ticker tape', 'tickertape']]], ['At the counter', [['deals', 'Deals', 'coins'], ['till', 'Cash drawer', 'tilldrawer'], ['vault', 'Cash on hand · Vault', 'vaultsafe'], ['receipts', 'Receipts', 'receipt'], ['transfers', 'Transfers', 'transferarrows'], ['cheques', 'Cheques', 'cheque']]], ['Clients & compliance', [['clients', 'Clients · KYC', 'clientskyc'], ['compliance', 'Compliance & jurisdiction', 'complianceshield'],
     /* Not owner-only: a manager sees the list read-only, because
        the pickers they use follow it. Only the owner can switch. */
-    ['accepted-ids', 'Accepted IDs', 'id'], ['billing', 'Billing & plan', 'coins'], ['payment', 'Payment methods', 'card']]], ['App settings', [['deals', 'Deals', 'swap'], ['texts', 'Texts · SMS', 'smartphone'], ['ledger', 'Ledger', 'scroll'], ['clients', 'Clients · KYC', 'users'], ['till', 'Cash drawer', 'wallet'], ['vault', 'Cash on hand · Vault', 'building'], ['transfers', 'Transfers', 'globe'], ['cheques', 'Cheques', 'receipt'], ['rates', 'Rates & fees', 'percent'], ['receipts', 'Receipts', 'receipt'], ['tagged', 'Tagged', 'bookmark'], ['ticker', 'Ticker tape', 'bars']]], ['Access', [['permissions', 'Role presets', 'id'], ...(signInOn ? [['signin-methods', 'Sign-in methods', 'id']] : [])]]] : [
+    ['accepted-ids', 'Accepted IDs', 'id'], ['tagged', 'Tagged', 'taggedbookmark']]], ['Branches & team', [['locations', 'Branch network', 'branchnet'], ['employees', 'Employees', 'users'], ['permissions', 'Role presets', 'rolepresets'], ...(signInOn ? [['signin-methods', 'Sign-in methods', 'lock']] : [])]], ['Reports & tools', [['ledger', 'Ledger', 'ledgerbook'], ['texts', 'Texts · SMS', 'telegraphbubble']]], ['Business', [['business', 'Business profile', 'storefront'], ['localization', 'Localization', 'globe'], ['billing', 'Billing & payment', 'card'], ['payment', 'Payment methods', 'wallet']]], ['You', [['desk', 'Desk layout', 'desklayout'], ['account', 'My account', 'id']]]] : [
     /* A cashier does not get the rest of this rail. They can open
-       Rates & fees and read the locked prices. */
-    ['App settings', [['rates', 'Rates & fees', 'percent']]]];
+       Rate board and read the locked prices. */
+    ['Pricing', [['rates', 'Rate board', 'rateboard']]], ['You', [['desk', 'Desk layout', 'desklayout'], ['account', 'My account', 'id']]]];
     const visibleNav = NAV_GROUPS.map(([group, items]) => [group, items.filter(([id]) => ownerDesk || !ownerOnlyTab[id])]).filter(([, items]) => items.length);
     useEffect(() => {
       if (!ownerDesk && ownerOnlyTab[tab]) setTab('account');
     }, [tab, ownerDesk]);
+    /* The page header's eyebrow is the rail group of the open section. */
+    const tabGroup = (NAV_GROUPS.find(([, items]) => items.some(([id]) => id === tab)) || [])[0] || '';
+    const ctxVal = {
+      settings,
+      set,
+      base,
+      setSettings,
+      log,
+      group: tabGroup
+    };
+    /* My account opens from the card at the top of the rail, so in the
+       list it shows only when a search finds it. */
+    const inList = (id, label) => navMatch(id, label) && (id !== 'account' || !!navQ.trim());
+    const anyHit = visibleNav.some(([, items]) => items.some(([id, label]) => inList(id, label)));
     return /*#__PURE__*/React.createElement(SettingsCtx.Provider, {
       value: ctxVal
     }, /*#__PURE__*/React.createElement("div", {
@@ -9673,20 +9810,65 @@ if (typeof module !== "undefined" && module.exports) {
         height: '100%'
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "flex-none p-3 overflow-auto settings-nav",
+      className: "flex-none overflow-auto settings-nav",
       style: {
-        width: 212,
+        width: 262,
+        padding: '14px 12px 20px',
         borderRight: `1px solid ${CD.line}`,
-        background: 'var(--cd-paper-soft)'
+        background: 'var(--cd-paper)'
       }
-    }, /*#__PURE__*/React.createElement("button", {
-      onClick: () => setTab('account'),
-      className: "w-full flex items-center gap-2.5 p-2 mb-3",
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "relative"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "absolute grid place-items-center pointer-events-none",
       style: {
+        left: 11,
+        top: 0,
+        bottom: 0
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "search",
+      s: 15,
+      c: CD.faint
+    })), /*#__PURE__*/React.createElement("input", {
+      value: navQ,
+      onChange: e => setNavQ(e.target.value),
+      placeholder: "Search settings\u2026",
+      "aria-label": "Search settings",
+      className: "w-full outline-none text-[13.5px]",
+      style: {
+        padding: '10px 32px 10px 33px',
         borderRadius: 11,
-        background: tab === 'account' ? CD.ink : CD.panel,
-        border: `1px solid ${tab === 'account' ? CD.ink : CD.line}`,
-        textAlign: 'left'
+        border: `1px solid ${CD.line}`,
+        background: CD.panel,
+        color: CD.ink
+      }
+    }), navQ && /*#__PURE__*/React.createElement("button", {
+      onClick: () => setNavQ(''),
+      "aria-label": "Clear search",
+      className: "absolute grid place-items-center",
+      style: {
+        right: 8,
+        top: 0,
+        bottom: 0,
+        color: CD.faint
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "x",
+      s: 13,
+      c: CD.faint
+    }))), /*#__PURE__*/React.createElement("button", {
+      onClick: () => setTab('account'),
+      className: "w-full flex items-center text-left",
+      style: {
+        gap: 10,
+        marginTop: 10,
+        padding: '10px 11px',
+        borderRadius: 12,
+        background: CD.panel,
+        border: `1px solid ${tab === 'account' ? CD.green : CD.line}`,
+        boxShadow: tab === 'account' ? '0 0 0 3px var(--cd-green-soft)' : 'none',
+        transition: 'border-color .18s ease, box-shadow .18s ease'
       }
     }, /*#__PURE__*/React.createElement("span", {
       className: "grid place-items-center flex-none",
@@ -9694,99 +9876,98 @@ if (typeof module !== "undefined" && module.exports) {
         width: 34,
         height: 34,
         borderRadius: '50%',
-        background: tab === 'account' ? 'var(--cd-panel)' : CD.ink,
-        color: tab === 'account' ? CD.ink : 'var(--cd-on-ink)',
-        fontSize: 12,
+        background: CD.ink,
+        color: 'var(--cd-on-ink)',
+        fontSize: 11,
         fontWeight: 700,
         fontFamily: 'Space Mono, monospace'
       }
     }, inits(me.name)), /*#__PURE__*/React.createElement("span", {
-      className: "min-w-0"
+      className: "min-w-0 flex-1"
     }, /*#__PURE__*/React.createElement("span", {
-      className: "block text-[13px] font-semibold truncate",
+      className: "block text-[13.5px] font-bold truncate",
       style: {
-        color: tab === 'account' ? 'var(--cd-on-ink)' : CD.ink
+        color: CD.ink
       }
     }, me.name), /*#__PURE__*/React.createElement("span", {
-      className: "block text-[10.5px] truncate",
+      className: "block text-[11.5px] truncate",
       style: {
-        color: tab === 'account' ? 'var(--cd-on-ink-soft)' : CD.faint
+        color: CD.mute,
+        marginTop: 1
       }
-    }, me.role, " \xB7 My account"))), /*#__PURE__*/React.createElement("button", {
-      onClick: () => setTab('desk'),
-      "data-settings-desk": true,
-      className: "w-full flex items-center gap-2.5 px-2.5 py-2 mb-3 text-left text-sm",
-      style: {
-        borderRadius: 8,
-        background: tab === 'desk' ? CD.ink : 'transparent',
-        color: tab === 'desk' ? 'var(--cd-on-ink)' : CD.text
-      }
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "grid4",
-      s: 15,
-      c: tab === 'desk' ? 'var(--cd-on-ink)' : CD.mute
-    }), " Desk layout"), canSys && /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center gap-2 px-2.5 py-2 mb-2",
-      style: {
-        background: CD.panel,
-        border: `1px solid ${CD.line}`,
-        borderRadius: 9
-      }
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "search",
+    }, me.role, " \xB7 My account")), /*#__PURE__*/React.createElement(Ic, {
+      n: "chev",
       s: 14,
       c: CD.faint
-    }), /*#__PURE__*/React.createElement("input", {
-      value: navQ,
-      onChange: e => setNavQ(e.target.value),
-      placeholder: "Search settings\u2026",
-      className: "outline-none text-[12.5px] bg-transparent w-full"
-    }), navQ && /*#__PURE__*/React.createElement("button", {
-      onClick: () => setNavQ(''),
-      className: "grid place-items-center flex-none",
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "flex flex-col",
       style: {
-        color: CD.faint
+        gap: 1,
+        marginTop: 12
       }
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "x",
-      s: 13,
-      c: CD.faint
-    }))), visibleNav.map(([group, items]) => {
-      const shownItems = items.filter(([id, label]) => navMatch(id, label));
+    }, visibleNav.map(([group, items], gi) => {
+      const shownItems = items.filter(([id, label]) => inList(id, label));
       if (!shownItems.length) return null;
       return /*#__PURE__*/React.createElement("div", {
-        key: group,
-        className: "mb-1.5"
+        key: group
       }, /*#__PURE__*/React.createElement("div", {
-        className: "text-[9px] uppercase tracking-widest px-2 mb-1 mt-2",
+        className: "uppercase font-bold",
         style: {
-          color: CD.faint,
           fontFamily: 'Space Mono, monospace',
-          opacity: 0.7
+          fontSize: 9,
+          letterSpacing: '0.16em',
+          color: CD.faint,
+          padding: gi ? '14px 10px 6px' : '2px 10px 6px'
         }
-      }, group), shownItems.map(([id, label, icon]) => /*#__PURE__*/React.createElement("button", {
-        key: id,
-        onClick: () => setTab(id),
-        className: "w-full flex items-center gap-2.5 px-2.5 py-2 mb-0.5 text-left text-sm",
-        style: {
-          borderRadius: 8,
-          background: tab === id ? CD.ink : 'transparent',
-          color: tab === id ? 'var(--cd-on-ink)' : CD.text
-        }
-      }, /*#__PURE__*/React.createElement(Ic, {
-        n: icon,
-        s: 15,
-        c: tab === id ? 'var(--cd-on-ink)' : CD.mute
-      }), " ", label)));
-    }), canSys && navQ.trim() && !visibleNav.some(([, items]) => items.some(([id, label]) => navMatch(id, label))) && /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] px-2 py-3 text-center",
+      }, group), shownItems.map(([id, label, icon]) => {
+        const on = tab === id;
+        return /*#__PURE__*/React.createElement("button", _extends({
+          key: id,
+          onClick: () => setTab(id)
+        }, id === 'desk' ? {
+          'data-settings-desk': true
+        } : {}, {
+          className: 'cd-snav-item w-full flex items-center text-left' + (on ? ' is-active' : ''),
+          style: {
+            gap: 10,
+            padding: '8px 10px',
+            marginBottom: 1,
+            border: 0,
+            borderRadius: 10,
+            fontSize: 13.5,
+            fontWeight: on ? 700 : 500,
+            lineHeight: 1.25,
+            background: on ? CD.ink : 'transparent',
+            color: on ? 'var(--cd-on-ink)' : CD.ink,
+            transition: 'background .18s ease, color .18s ease'
+          }
+        }), /*#__PURE__*/React.createElement("span", {
+          className: "grid place-items-center flex-none",
+          style: {
+            width: 20
+          }
+        }, /*#__PURE__*/React.createElement(NavIc, {
+          n: icon
+        })), /*#__PURE__*/React.createElement("span", {
+          className: "flex-1 min-w-0"
+        }, label));
+      }));
+    }), navQ.trim() && !anyHit && /*#__PURE__*/React.createElement("div", {
+      className: "text-[13px]",
       style: {
+        padding: '16px 10px',
         color: CD.faint
       }
-    }, "Nothing matches \u201C", navQ.trim(), "\u201D.")), /*#__PURE__*/React.createElement("div", {
-      className: "flex-1 overflow-auto p-5",
+    }, "Nothing matches \u201C", navQ.trim(), "\u201D."))), /*#__PURE__*/React.createElement("div", {
+      className: "flex-1 overflow-auto settings-panel",
       style: {
-        maxWidth: 700
+        minWidth: 0
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "settings-panel-in",
+      style: {
+        maxWidth: 820,
+        padding: '26px 32px 110px'
       }
     }, tab === 'deals' && /*#__PURE__*/React.createElement(DealsPanel, {
       settings: settings,
@@ -9802,281 +9983,129 @@ if (typeof module !== "undefined" && module.exports) {
     }), tab === 'account' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "id",
       title: "My account",
-      sub: "Your personal details and preferences. Every staff member manages their own here \u2014 no system access needed."
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center gap-4 mb-5 p-4",
-      style: {
-        border: `1px solid ${CD.line}`,
-        borderRadius: 14,
-        background: CD.panel
-      }
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "grid place-items-center flex-none",
-      style: {
-        width: 58,
-        height: 58,
-        borderRadius: '50%',
-        background: CD.ink,
-        color: 'var(--cd-on-ink)',
-        fontSize: 19,
-        fontWeight: 700,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, inits(me.name)), /*#__PURE__*/React.createElement("div", {
-      className: "min-w-0"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-lg font-bold",
-      style: {
-        color: CD.ink
-      }
-    }, me.name), /*#__PURE__*/React.createElement("div", {
-      className: "text-[12px] mt-0.5",
-      style: {
-        color: CD.mute
-      }
-    }, me.role, " \xB7 ", settings.operatingName || 'CurrencyDesk'))), /*#__PURE__*/React.createElement("div", {
-      className: "grid grid-cols-2 gap-3"
-    }, /*#__PURE__*/React.createElement(Field, {
+      sub: "Just you. Your sign-in, your PIN and what you get told about. Everyone on the desk has their own copy of this page."
+    }), /*#__PURE__*/React.createElement(GroupLabel, null, "Profile"), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Full name",
-      desc: "Your sign-in identity \u2014 set by the owner."
+      desc: "Your sign-in identity, set by the owner."
     }, /*#__PURE__*/React.createElement("input", {
       value: me.name,
       disabled: true,
-      className: "w-full text-sm px-2.5 py-2 outline-none",
+      className: "w-full text-[13.5px] px-3 py-2 outline-none",
       style: {
         ...inSty,
         background: CD.lineSoft,
         color: CD.mute
       }
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Role",
       desc: "Set by the owner."
     }, /*#__PURE__*/React.createElement("input", {
       value: me.role,
       disabled: true,
-      className: "w-full text-sm px-2.5 py-2 outline-none",
+      className: "w-full text-[13.5px] px-3 py-2 outline-none",
       style: {
         ...inSty,
         background: CD.lineSoft,
         color: CD.mute
       }
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Work email"
     }, /*#__PURE__*/React.createElement("input", {
       value: myProf.email || '',
       onChange: e => setProf('email', e.target.value),
       placeholder: "you@business.com",
-      className: "w-full text-sm px-2.5 py-2 outline-none",
+      className: "w-full text-[13.5px] px-3 py-2 outline-none",
       style: inSty
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Mobile phone"
     }, /*#__PURE__*/React.createElement("input", {
       value: myProf.phone || '',
       onChange: e => setProf('phone', e.target.value),
       placeholder: "(416) 555-0000",
-      className: "w-full text-sm px-2.5 py-2 outline-none",
+      className: "w-full text-[13.5px] px-3 py-2 outline-none",
       style: inSty
-    }))), hereText && /*#__PURE__*/React.createElement("div", {
+    })), hereText && /*#__PURE__*/React.createElement("div", {
       "data-signed-in-at": true,
-      className: "mt-5 pt-3 flex items-center justify-between gap-3",
+      className: "cd-srow flex items-center justify-between flex-wrap",
       style: {
-        borderTop: `1px solid ${CD.line}`
+        gap: 16
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "min-w-0"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
+      className: "min-w-0",
       style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
+        flex: '1 1 230px'
       }
-    }, "Signed in at"), /*#__PURE__*/React.createElement("div", {
-      className: "text-sm truncate",
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "text-[14px] font-bold",
       style: {
         color: CD.ink
       }
-    }, hereText), !canChangeLocation && /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] mt-0.5",
+    }, "Signed in at"), /*#__PURE__*/React.createElement("div", {
+      className: "text-[12.5px] mt-[3px]",
+      style: {
+        color: CD.mute,
+        lineHeight: 1.5
+      }
+    }, canChangeLocation ? 'One location per sign-in. To work from another, you sign out and choose it when you sign back in.' : me.role === 'Owner' ? 'This business has one location.' : 'This is the one location you are assigned to.')), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center flex-wrap justify-end",
+      style: {
+        gap: 12
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "text-[13.5px]",
       style: {
         color: CD.mute
       }
-    }, me.role === 'Owner' ? 'This business has one location.' : 'This is the one location you are assigned to.')), canChangeLocation && onSignOut && /*#__PURE__*/React.createElement("button", {
+    }, hereText), canChangeLocation && onSignOut && /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: () => setLocAsk(true),
       className: "text-[12.5px] font-semibold flex-none",
       style: {
         minHeight: 36,
-        padding: '0 14px',
-        borderRadius: 10,
+        padding: '0 13px',
+        borderRadius: 9,
         border: `1px solid ${CD.line}`,
         background: 'var(--cd-panel)',
-        color: CD.ink,
+        color: CD.mute,
         cursor: 'pointer'
       }
-    }, "Change location\u2026")), locAsk && /*#__PURE__*/React.createElement(ChangeLocationAsk, {
+    }, "Change location\u2026"))), locAsk && /*#__PURE__*/React.createElement(ChangeLocationAsk, {
       here: hereText,
       onCancel: () => setLocAsk(false),
       onSignOut: () => {
         setLocAsk(false);
         onSignOut();
       }
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "mt-5 pt-3",
+    }), /*#__PURE__*/React.createElement(GroupLabel, null, "Security"), /*#__PURE__*/React.createElement("div", {
+      className: "cd-srow flex items-start justify-between flex-wrap",
       style: {
-        borderTop: `1px solid ${CD.line}`
+        gap: 16
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
+      className: "min-w-0",
       style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Appearance"), /*#__PURE__*/React.createElement("div", {
-      className: "text-sm",
-      style: {
-        color: CD.ink
-      }
-    }, "Theme"), /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] mt-0.5 mb-3",
-      style: {
-        color: CD.mute
-      }
-    }, "How CurrencyDesk looks on this workstation. Applies to the whole desk, including the lock screen \u2014 receipts and filed reports always print on paper white. Auto follows your system setting."), /*#__PURE__*/React.createElement("div", {
-      className: "flex gap-2.5"
-    }, [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']].map(([v, label]) => {
-      const on = appearance === v;
-      const deskBg = v === 'dark' ? '#131210' : '#e6e4de';
-      return /*#__PURE__*/React.createElement("button", {
-        key: v,
-        onClick: () => pickAppearance(v),
-        className: "flex-1 p-1.5 text-left",
-        style: {
-          border: `1.5px solid ${on ? CD.ink : CD.line}`,
-          borderRadius: 12,
-          background: on ? CD.panel : 'transparent',
-          cursor: 'pointer',
-          maxWidth: 150,
-          boxShadow: on ? `0 0 0 3px ${CD.hover}` : 'none',
-          transition: 'border-color .13s, box-shadow .13s'
-        }
-      }, /*#__PURE__*/React.createElement("span", {
-        className: "block overflow-hidden relative",
-        style: {
-          borderRadius: 7,
-          border: `1px solid ${CD.line}`,
-          height: 54,
-          background: deskBg
-        }
-      }, v === 'auto' && /*#__PURE__*/React.createElement("span", {
-        className: "absolute inset-0",
-        style: {
-          background: 'linear-gradient(115deg, #e6e4de 0 50%, #131210 50% 100%)'
-        }
-      }), /*#__PURE__*/React.createElement("span", {
-        className: "absolute",
-        style: {
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 9,
-          background: v === 'dark' ? 'rgba(32,31,27,0.92)' : 'rgba(255,255,255,0.88)',
-          borderBottom: '1px solid rgba(127,127,127,0.28)'
-        }
-      }), /*#__PURE__*/React.createElement("span", {
-        className: "absolute",
-        style: {
-          left: 9,
-          top: 16,
-          width: 38,
-          height: 28,
-          borderRadius: 3.5,
-          background: v === 'dark' ? '#1e1d1a' : '#ffffff',
-          border: '1px solid rgba(127,127,127,0.32)',
-          boxShadow: '0 3px 8px rgba(0,0,0,0.2)'
-        }
-      }), /*#__PURE__*/React.createElement("span", {
-        className: "absolute",
-        style: {
-          left: 54,
-          top: 23,
-          width: 28,
-          height: 21,
-          borderRadius: 3.5,
-          background: v === 'dark' ? '#262521' : '#f4f3f0',
-          border: '1px solid rgba(127,127,127,0.26)'
-        }
-      })), /*#__PURE__*/React.createElement("span", {
-        className: "flex items-center justify-between mt-1.5 px-0.5"
-      }, /*#__PURE__*/React.createElement("span", {
-        className: "text-[11.5px] font-semibold",
-        style: {
-          color: CD.ink
-        }
-      }, label), on && /*#__PURE__*/React.createElement(Ic, {
-        n: "checkcircle",
-        s: 14,
-        c: CD.green
-      })));
-    }))), /*#__PURE__*/React.createElement("div", {
-      className: "mt-5 pt-3",
-      style: {
-        borderTop: `1px solid ${CD.line}`
+        flex: '1 1 230px'
       }
     }, /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Security"), /*#__PURE__*/React.createElement("div", {
-      className: "pin-issue-row py-3",
-      style: {
-        borderTop: `1px solid ${CD.lineSoft}`
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "pin-issue-copy"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-sm",
-      style: {
-        color: CD.ink
-      }
-    }, "Transaction PIN"), /*#__PURE__*/React.createElement("div", {
-      className: "text-[12px] mt-0.5",
-      style: {
-        color: CD.ink,
-        lineHeight: 1.45
-      }
-    }, "A 4-digit PIN to take a till, switch accounts, and void a deal. It is separate from your sign-in password. A manager issues your first one. You change it the first time you use it.")), /*#__PURE__*/React.createElement("div", {
-      className: "pin-issue-actions"
-    }, myEmp ? /*#__PURE__*/React.createElement(PinSetter, {
-      onSave: setMyPin
-    }) : /*#__PURE__*/React.createElement("span", {
-      className: "text-[12px]",
-      style: {
-        color: CD.ink
-      }
-    }, "Available once your account is set up"))), /*#__PURE__*/React.createElement("div", {
-      className: "flex items-start justify-between gap-4 py-3",
-      style: {
-        borderTop: `1px solid ${CD.lineSoft}`
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "min-w-0 flex-none",
-      style: {
-        maxWidth: 230
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-sm",
+      className: "text-[14px] font-bold",
       style: {
         color: CD.ink
       }
     }, "Sign-in password"), /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] mt-0.5",
+      className: "text-[12.5px] mt-[3px]",
       style: {
-        color: CD.mute
+        color: CD.mute,
+        lineHeight: 1.5
       }
     }, "Only you know it. Changing it signs out your other devices.")), /*#__PURE__*/React.createElement("div", {
-      className: "flex-1 flex justify-end"
+      className: "flex justify-end",
+      style: {
+        flex: pwForm ? '1 1 240px' : 'none'
+      }
     }, !pwForm ? /*#__PURE__*/React.createElement("button", {
       onClick: () => setPwForm({
         cur: '',
@@ -10085,11 +10114,15 @@ if (typeof module !== "undefined" && module.exports) {
         msg: '',
         busy: false
       }),
-      className: "text-xs px-2.5 py-1.5",
+      className: "text-[12.5px] font-semibold",
       style: {
+        minHeight: 36,
+        padding: '0 13px',
+        borderRadius: 9,
         border: `1px solid ${CD.line}`,
-        borderRadius: 7,
-        color: CD.ink
+        background: 'var(--cd-panel)',
+        color: CD.mute,
+        cursor: 'pointer'
       }
     }, "Change password\u2026") : /*#__PURE__*/React.createElement("div", {
       className: "w-full",
@@ -10105,7 +10138,7 @@ if (typeof module !== "undefined" && module.exports) {
         cur: ev.target.value
       })),
       placeholder: "Current password",
-      className: "w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5",
+      className: "w-full text-[12.5px] px-3 py-2 outline-none mb-1.5",
       style: inSty
     }), /*#__PURE__*/React.createElement("input", {
       type: "password",
@@ -10116,7 +10149,7 @@ if (typeof module !== "undefined" && module.exports) {
         a: ev.target.value
       })),
       placeholder: "New password \xB7 min 8 chars",
-      className: "w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5",
+      className: "w-full text-[12.5px] px-3 py-2 outline-none mb-1.5",
       style: inSty
     }), /*#__PURE__*/React.createElement("input", {
       type: "password",
@@ -10127,10 +10160,10 @@ if (typeof module !== "undefined" && module.exports) {
         b: ev.target.value
       })),
       placeholder: "Repeat new password",
-      className: "w-full text-[12px] px-2.5 py-1.5 outline-none mb-1.5",
+      className: "w-full text-[12.5px] px-3 py-2 outline-none mb-1.5",
       style: inSty
     }), pwForm.msg && /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] mb-1.5",
+      className: "text-[11.5px] mb-1.5",
       style: {
         color: pwForm.msg === 'Password changed.' ? CD.green : CD.flag
       }
@@ -10138,20 +10171,26 @@ if (typeof module !== "undefined" && module.exports) {
       className: "flex gap-2 justify-end"
     }, /*#__PURE__*/React.createElement("button", {
       onClick: () => setPwForm(null),
-      className: "text-xs px-2.5 py-1.5",
+      className: "text-[12.5px] font-semibold",
       style: {
+        minHeight: 36,
+        padding: '0 13px',
+        borderRadius: 9,
         border: `1px solid ${CD.line}`,
-        borderRadius: 7,
-        color: CD.mute
+        background: 'var(--cd-panel)',
+        color: CD.mute,
+        cursor: 'pointer'
       }
     }, "Cancel"), /*#__PURE__*/React.createElement("button", {
       disabled: pwForm.busy,
       onClick: changeMyPassword,
-      className: "text-xs px-2.5 py-1.5 font-semibold",
+      className: "text-[12.5px] font-semibold",
       style: {
+        minHeight: 36,
+        padding: '0 13px',
+        borderRadius: 9,
         background: CD.ink,
         color: 'var(--cd-on-ink)',
-        borderRadius: 7,
         opacity: pwForm.busy ? 0.5 : 1
       }
     }, "Save"))))), /*#__PURE__*/React.createElement(Row, {
@@ -10160,24 +10199,37 @@ if (typeof module !== "undefined" && module.exports) {
     }, /*#__PURE__*/React.createElement(Sw, {
       on: myProf.twoFA !== false,
       click: () => setProf('twoFA', !(myProf.twoFA !== false))
-    })), /*#__PURE__*/React.createElement(Row, {
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "cd-srow pin-issue-row"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "pin-issue-copy"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "text-[14px] font-bold",
+      style: {
+        color: CD.ink
+      }
+    }, "Transaction PIN"), /*#__PURE__*/React.createElement("div", {
+      className: "text-[12.5px] mt-[3px]",
+      style: {
+        color: CD.mute,
+        lineHeight: 1.5
+      }
+    }, "A 4-digit PIN to take a till, switch accounts, and void a deal. It is separate from your sign-in password. A manager issues your first one. You change it the first time you use it.")), /*#__PURE__*/React.createElement("div", {
+      className: "pin-issue-actions"
+    }, myEmp ? /*#__PURE__*/React.createElement(PinSetter, {
+      onSave: setMyPin
+    }) : /*#__PURE__*/React.createElement("span", {
+      className: "text-[12.5px]",
+      style: {
+        color: CD.mute
+      }
+    }, "Available once your account is set up"))), /*#__PURE__*/React.createElement(Row, {
       title: "Ask for my PIN before a void",
       desc: "Extra confirmation before reversing a record."
     }, /*#__PURE__*/React.createElement(Sw, {
       on: !!myProf.pinOnVoid,
       click: () => setProf('pinOnVoid', !myProf.pinOnVoid)
-    }))), /*#__PURE__*/React.createElement("div", {
-      className: "mt-5 pt-3",
-      style: {
-        borderTop: `1px solid ${CD.line}`
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Notifications"), /*#__PURE__*/React.createElement(Row, {
+    })), /*#__PURE__*/React.createElement(GroupLabel, null, "Notifications"), /*#__PURE__*/React.createElement(Row, {
       title: "Compliance alerts",
       desc: "Flagged deals, screening hits and filings."
     }, /*#__PURE__*/React.createElement(Sw, {
@@ -10185,11 +10237,18 @@ if (typeof module !== "undefined" && module.exports) {
       click: () => setProf('notifyCompliance', !(myProf.notifyCompliance !== false))
     })), /*#__PURE__*/React.createElement(Row, {
       title: "Daily summary",
-      desc: "End-of-day volume & earnings recap."
+      desc: "End-of-day volume and earnings recap."
     }, /*#__PURE__*/React.createElement(Sw, {
       on: !!myProf.notifyDaily,
       click: () => setProf('notifyDaily', !myProf.notifyDaily)
-    }))), /*#__PURE__*/React.createElement("p", {
+    })), /*#__PURE__*/React.createElement(GroupLabel, null, "Appearance"), /*#__PURE__*/React.createElement(Row, {
+      title: "Theme",
+      desc: "How CurrencyDesk looks on this workstation, the lock screen included. Receipts and filed reports always print on paper white. Match system follows your computer's setting."
+    }, /*#__PURE__*/React.createElement(Seg, {
+      value: appearance,
+      onPick: pickAppearance,
+      opts: [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match system']]
+    })), /*#__PURE__*/React.createElement("p", {
       className: "mt-4 text-[11px]",
       style: {
         color: CD.faint
@@ -10270,8 +10329,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       };
       return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
         icon: "coins",
-        title: "Billing & plan",
-        sub: "Your CurrencyDesk OS subscription, usage and payment method."
+        title: "Billing & payment",
+        sub: "Your CurrencyDesk OS subscription, usage and how it is paid. Card details live in Stripe, never on the desk."
       }), /*#__PURE__*/React.createElement("details", {
         style: {
           margin: '4px 0 8px'
@@ -10468,13 +10527,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           background: CD.flagSoft,
           borderRadius: 8
         }
-      }, planMsg), /*#__PURE__*/React.createElement("div", {
-        className: "text-[10px] uppercase tracking-widest mb-2",
-        style: {
-          color: CD.faint,
-          fontFamily: 'Space Mono, monospace'
-        }
-      }, "Usage this period"), /*#__PURE__*/React.createElement("div", {
+      }, planMsg), /*#__PURE__*/React.createElement(GroupLabel, null, "Usage this period"), /*#__PURE__*/React.createElement("div", {
         className: "grid grid-cols-3 gap-2 mb-4"
       }, [['Locations', locs], ['Tills', tills], ['Staff seats', seats]].map(([l, v], i) => /*#__PURE__*/React.createElement("div", {
         key: i,
@@ -10496,13 +10549,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           color: CD.ink,
           fontVariantNumeric: 'tabular-nums'
         }
-      }, v)))), /*#__PURE__*/React.createElement("div", {
-        className: "text-[10px] uppercase tracking-widest mb-2",
-        style: {
-          color: CD.faint,
-          fontFamily: 'Space Mono, monospace'
-        }
-      }, "Verification & add-ons \xB7 pay-as-you-go"), (() => {
+      }, v)))), /*#__PURE__*/React.createElement(GroupLabel, null, "Verification & add-ons \xB7 pay-as-you-go"), (() => {
         const PROVIDERS = ['Persona', 'Onfido', 'Sumsub', 'Trulioo', 'Veriff'];
         const cur = settings.kycProvider || (window.CDOS.KYC && window.CDOS.KYC.getProvider ? window.CDOS.KYC.getProvider() : 'Persona');
         const setProv = v => {
@@ -10613,13 +10660,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
             color: CD.mute
           }
         }, "Not connected")));
-      })(), /*#__PURE__*/React.createElement("div", {
-        className: "text-[10px] uppercase tracking-widest mb-2",
-        style: {
-          color: CD.faint,
-          fontFamily: 'Space Mono, monospace'
-        }
-      }, "Payment"), /*#__PURE__*/React.createElement("button", {
+      })(), /*#__PURE__*/React.createElement(GroupLabel, null, "Payment"), /*#__PURE__*/React.createElement("button", {
         onClick: openBillingPortal,
         className: "w-full flex items-center gap-3 p-3 mb-4 text-left",
         style: {
@@ -10719,7 +10760,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     })(), tab === 'texts' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "smartphone",
       title: "Texts \xB7 SMS",
-      sub: "Your dedicated number, connected websites and messaging defaults \u2014 the Texts app runs on these."
+      sub: "Your dedicated number, connected websites and messaging defaults. The Texts app runs on these."
     }), window.CDOS.TextsSettings ? React.createElement(window.CDOS.TextsSettings) : /*#__PURE__*/React.createElement("div", {
       className: "text-[12px]",
       style: {
@@ -10728,7 +10769,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }, "The Texts app is not loaded.")), tab === 'ledger' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "scroll",
       title: "Ledger",
-      sub: "Defaults for the deal ledger, and bulk-import historical or external transactions from a spreadsheet."
+      sub: "How transactions come into the ledger from a file, and how they go out again as an export."
     }), /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-3 p-4 mb-5",
       style: {
@@ -10771,13 +10812,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       n: "upload",
       s: 15,
       c: "var(--cd-on-ink)"
-    }), " Import from file \u2192")), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Import defaults"), /*#__PURE__*/React.createElement(Row, {
+    }), " Import from file \u2192")), /*#__PURE__*/React.createElement(GroupLabel, null, "Import defaults"), /*#__PURE__*/React.createElement(Row, {
       title: "Date format in your files",
       desc: "How dates are written in the file you upload. Auto handles most exports."
     }, /*#__PURE__*/React.createElement(Seg, {
@@ -10843,14 +10878,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       n: "scroll",
       s: 13,
       c: CD.mute
-    }), /*#__PURE__*/React.createElement("span", null, "Imported deals are permanent ledger records \u2014 they run through the same compliance flags (reportable, structuring, KYC) as anything booked at the counter. Missing rate or pay-out is computed at the live mid.")), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1 mt-6",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Export"), /*#__PURE__*/React.createElement("div", {
-      className: "p-4",
+    }), /*#__PURE__*/React.createElement("span", null, "Imported deals are permanent ledger records \u2014 they run through the same compliance flags (reportable, structuring, KYC) as anything booked at the counter. Missing rate or pay-out is computed at the live mid.")), /*#__PURE__*/React.createElement(GroupLabel, null, "Export"), /*#__PURE__*/React.createElement("div", {
+      className: "p-4 cd-sflat",
       style: {
         border: `1px solid ${CD.line}`,
         borderRadius: 14,
@@ -10882,7 +10911,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       style: {
         color: CD.mute
       }
-    }, "Download your transactions as a CSV \u2014 opens in Excel, Google Sheets or Numbers."))), /*#__PURE__*/React.createElement(Row, {
+    }, "Download your transactions as a CSV. It opens in Excel, Google Sheets or Numbers."))), /*#__PURE__*/React.createElement(Row, {
       title: "Date range",
       desc: "Which transactions to include in the file."
     }, /*#__PURE__*/React.createElement(Seg, {
@@ -10943,13 +10972,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       icon: "users",
       title: "Clients \xB7 KYC",
       sub: "Defaults and identity checks for the Clients app. These drive the KYC status badges on every contact."
-    }), window.CDOS.IdCheck ? /*#__PURE__*/React.createElement(window.CDOS.IdCheck.Settings, null) : null, /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "New contacts"), /*#__PURE__*/React.createElement(Row, {
+    }), window.CDOS.IdCheck ? /*#__PURE__*/React.createElement(window.CDOS.IdCheck.Settings, null) : null, /*#__PURE__*/React.createElement(GroupLabel, null, "New contacts"), /*#__PURE__*/React.createElement(Row, {
       title: "Default risk for new contacts",
       desc: "Pre-set on contacts created at the desk or through a KYC flow."
     }, /*#__PURE__*/React.createElement("select", {
@@ -10976,13 +10999,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }, [[0, 'Off'], [30, '30 days'], [60, '60 days'], [90, '90 days']].map(([v, l]) => /*#__PURE__*/React.createElement("option", {
       key: v,
       value: v
-    }, l)))), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1 mt-5",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Risk tiers"), /*#__PURE__*/React.createElement("div", {
+    }, l)))), /*#__PURE__*/React.createElement(GroupLabel, null, "Risk tiers"), /*#__PURE__*/React.createElement("div", {
       className: "text-[11px] mb-2",
       style: {
         color: CD.mute,
@@ -11045,13 +11062,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }, /*#__PURE__*/React.createElement(Sw, {
       on: !!settings.escalateMediumRisk,
       click: () => toggleSet('escalateMediumRisk', 'Escalate medium-risk')
-    }))), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1 mt-5",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "File completeness"), /*#__PURE__*/React.createElement(Row, {
+    }))), /*#__PURE__*/React.createElement(GroupLabel, null, "File completeness"), /*#__PURE__*/React.createElement(Row, {
       title: "Require ID scan on file",
       desc: "Moved to Compliance & jurisdiction, alongside the rest of the verification policy."
     }, /*#__PURE__*/React.createElement("button", {
@@ -11195,13 +11206,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       icon: "wallet",
       title: "Cash drawer",
       sub: "How tellers count, reconcile and hand off the drawer. Every control here changes the Till app directly."
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Counting"), /*#__PURE__*/React.createElement(Row, {
+    }), /*#__PURE__*/React.createElement(GroupLabel, null, "Counting"), /*#__PURE__*/React.createElement(Row, {
       title: "Default count method",
       desc: "How a drawer opens for counting \u2014 by denomination, or one quick total. Tellers can still switch per currency."
     }, /*#__PURE__*/React.createElement(Seg, {
@@ -11214,13 +11219,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }, /*#__PURE__*/React.createElement(Sw, {
       on: settings.tillBlindCount !== false,
       click: () => toggleSet('tillBlindCount', 'Blind count')
-    })), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1 mt-6",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Reconcile & close"), /*#__PURE__*/React.createElement(Row, {
+    })), /*#__PURE__*/React.createElement(GroupLabel, null, "Reconcile & close"), /*#__PURE__*/React.createElement(Row, {
       title: "Variance tolerance",
       desc: "A drawer counted within this of expected reads as balanced; beyond it, it's flagged off on the reconcile and at close."
     }, /*#__PURE__*/React.createElement("div", {
@@ -11250,13 +11249,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }, /*#__PURE__*/React.createElement(Sw, {
       on: !!settings.requireCountOnClose,
       click: () => toggleSet('requireCountOnClose', 'Require count on close')
-    })), ownerDesk && /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1 mt-6",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Handoffs"), ownerDesk && /*#__PURE__*/React.createElement(Row, {
+    })), ownerDesk && /*#__PURE__*/React.createElement(GroupLabel, null, "Handoffs"), ownerDesk && /*#__PURE__*/React.createElement(Row, {
       title: "Require a count when the drawer changes hands",
       desc: "When one teller hands the drawer to another, count it first and record any variance against the outgoing operator. The owner sets this."
     }, /*#__PURE__*/React.createElement(Sw, {
@@ -11270,7 +11263,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }, "The opening float is issued by the vault and is never editable in the Till \u2014 these settings govern only how the physical count is taken and checked against it.")), tab === 'transfers' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "globe",
       title: "Transfers",
-      sub: "Cross-border money movement \u2014 the reporting line and desk defaults for the Transfers app."
+      sub: "Cross-border money movement. The reporting line and desk defaults for the Transfers app."
     }), transfersOn === false && /*#__PURE__*/React.createElement("div", {
       role: "status",
       className: "flex items-start gap-2 mb-3 px-3 py-2.5",
@@ -11284,13 +11277,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       n: "globe",
       s: 14,
       c: CD.mute
-    }), /*#__PURE__*/React.createElement("span", null, window.CDOS.TRANSFERS_OFF_NOTE, " The settings below stay for when they are.")), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Regulatory reporting"), /*#__PURE__*/React.createElement(Row, {
+    }), /*#__PURE__*/React.createElement("span", null, window.CDOS.TRANSFERS_OFF_NOTE, " The settings below stay for when they are.")), /*#__PURE__*/React.createElement(GroupLabel, null, "Regulatory reporting"), /*#__PURE__*/React.createElement(Row, {
       title: "Cross-border reporting threshold",
       desc: `International transfers at or above this are flagged in the pipeline and listed in the EFT report. Follows your jurisdiction (${(window.CDOS.getRegime ? window.CDOS.getRegime(settings).authority : '') || 'your regulator'}).`
     }, /*#__PURE__*/React.createElement(Money, {
@@ -11310,13 +11297,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       style: {
         color: CD.mute
       }
-    }, "One threshold drives both the pipeline flag and the qualifying list in Settlement \u2192 EFT report. Change the jurisdiction it follows under ", /*#__PURE__*/React.createElement("b", null, "Compliance & jurisdiction"), ".")), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1 mt-6",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Desk defaults"), /*#__PURE__*/React.createElement(Row, {
+    }, "One threshold drives both the pipeline flag and the qualifying list in Settlement \u2192 EFT report. Change the jurisdiction it follows under ", /*#__PURE__*/React.createElement("b", null, "Compliance & jurisdiction"), ".")), /*#__PURE__*/React.createElement(GroupLabel, null, "Desk defaults"), /*#__PURE__*/React.createElement(Row, {
       title: "Require a purpose on every transfer",
       desc: "Ask the teller to record why funds are moving \u2014 the backbone of a defensible audit trail on high-risk corridors."
     }, /*#__PURE__*/React.createElement(Sw, {
@@ -11330,14 +11311,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }, "Corridors, partners and beneficiaries are operational records \u2014 set them up in the Transfers app under ", /*#__PURE__*/React.createElement("b", null, "Corridors"), " and ", /*#__PURE__*/React.createElement("b", null, "Beneficiaries"), ".")), tab === 'cheques' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "receipt",
       title: "Cheques",
-      sub: "Risk controls for cheque cashing \u2014 these govern how long fronted cash stays at risk in the Cheques app."
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Holds"), /*#__PURE__*/React.createElement(Row, {
+      sub: "Risk controls for cheque cashing. These govern how long fronted cash stays at risk in the Cheques app."
+    }), /*#__PURE__*/React.createElement(GroupLabel, null, "Holds"), /*#__PURE__*/React.createElement(Row, {
       title: "Minimum hold on every cheque",
       desc: "A floor applied on top of each cheque type's own hold \u2014 raise it in stricter jurisdictions or after a loss."
     }, /*#__PURE__*/React.createElement("div", {
@@ -11384,7 +11359,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }, "Per-type fees and standard hold days are an operational table \u2014 edit them in the Cheques app under ", /*#__PURE__*/React.createElement("b", null, "Fee schedule"), ".")), tab === 'tagged' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "bookmark",
       title: "Tagged",
-      sub: "Rules that auto-tag transactions for a second look \u2014 they show up in the Tagged app and as a badge in the Ledger."
+      sub: "Which deals land in the Tagged list for a second look. They show up in the Tagged app and as a badge in the Ledger."
     }), /*#__PURE__*/React.createElement(Row, {
       title: "Auto-tag deals at or over",
       desc: "Large single deals are tagged for owner review."
@@ -12443,20 +12418,36 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     })(), tab === 'business' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "building",
       title: "Business profile",
-      sub: "Identity for receipts, reports and the desk header."
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "flex items-center gap-4 mb-4 p-3",
+      sub: showsFintracIdentity(settings) ? "Identity for receipts, reports and the desk header. The FINTRAC fields must match your enrolment exactly." : "Identity for receipts, reports and the desk header."
+    }), /*#__PURE__*/React.createElement(GroupLabel, null, "Identity"), /*#__PURE__*/React.createElement("div", {
+      className: "cd-srow flex items-center justify-between flex-wrap",
       style: {
-        border: `1px solid ${CD.line}`,
-        borderRadius: 12,
-        background: CD.panel
+        gap: 16
       }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "min-w-0",
+      style: {
+        flex: '1 1 200px'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "text-[14px] font-bold",
+      style: {
+        color: CD.ink
+      }
+    }, "Business logo"), /*#__PURE__*/React.createElement("div", {
+      className: "text-[12.5px] mt-[3px]",
+      style: {
+        color: CD.mute,
+        lineHeight: 1.5
+      }
+    }, "Shown in the desk header and on receipts.")), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-3 flex-none"
     }, /*#__PURE__*/React.createElement("div", {
       className: "grid place-items-center flex-none",
       style: {
-        width: 60,
-        height: 60,
-        borderRadius: 12,
+        width: 44,
+        height: 44,
+        borderRadius: 10,
         background: settings.logo ? 'transparent' : CD.lineSoft,
         overflow: 'hidden'
       }
@@ -12464,29 +12455,15 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       src: settings.logo,
       alt: "logo",
       style: {
-        width: 60,
-        height: 60,
+        width: 44,
+        height: 44,
         objectFit: 'contain'
       }
     }) : /*#__PURE__*/React.createElement(Ic, {
       n: "building",
-      s: 24,
+      s: 20,
       c: CD.faint
-    })), /*#__PURE__*/React.createElement("div", {
-      className: "flex-1"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-sm font-medium",
-      style: {
-        color: CD.ink
-      }
-    }, "Business logo"), /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] mb-2",
-      style: {
-        color: CD.mute
-      }
-    }, "Shown in the desk header and on receipts."), /*#__PURE__*/React.createElement("div", {
-      className: "flex gap-2"
-    }, /*#__PURE__*/React.createElement("label", {
+    })), /*#__PURE__*/React.createElement("label", {
       className: "text-xs px-2.5 py-1.5 cursor-pointer flex items-center gap-1.5",
       style: {
         background: CD.ink,
@@ -12515,69 +12492,77 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         borderRadius: 7,
         color: CD.mute
       }
-    }, "Remove")))), /*#__PURE__*/React.createElement("div", {
-      className: "grid grid-cols-2 gap-3"
-    }, /*#__PURE__*/React.createElement(Field, {
+    }, "Remove"))), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Legal business name"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "bizName",
       placeholder: "York Foreign Exchange Inc."
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Operating / trade name"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "operatingName",
       placeholder: "York Currency Exchange"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: showsFintracIdentity(settings) ? "FINTRAC MSB registration #" : "MSB registration #",
       desc: "Your money-services-business registration number."
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "msbNumber",
       placeholder: "M21-0000000"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Registration expires",
       desc: "When the registration runs out. Home reminds you sixty days before."
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "msbExpiry",
       type: "date"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Desk name",
-      desc: "The desk shown under your branch in the header \u2014 e.g. Desk 1."
+      desc: "The desk shown under your branch in the header, for example Desk 1."
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "deskName",
       placeholder: "Desk 1"
-    })), /*#__PURE__*/React.createElement(Field, {
+    })), /*#__PURE__*/React.createElement(GroupLabel, null, "Contact"), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Phone"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "bizPhone",
       placeholder: "(416) 555-0100"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Email"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "bizEmail",
       placeholder: "desk@business.com"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Street address"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "bizAddress",
       placeholder: "120 Adelaide St W"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "City"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "bizCity",
       placeholder: "Toronto"
-    })), /*#__PURE__*/React.createElement("div", {
-      className: "grid grid-cols-2 gap-3"
-    }, /*#__PURE__*/React.createElement(Field, {
+    })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Region"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "bizRegion",
       placeholder: "ON"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Postal / ZIP"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "bizPostal",
       placeholder: "M5H 1T1"
-    }))), /*#__PURE__*/React.createElement(Field, {
+    })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Country"
     }, /*#__PURE__*/React.createElement("select", {
       value: settings.bizCountry || '',
@@ -12588,18 +12573,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       value: ""
     }, "Select a country\u2026"), COUNTRIES.map(c => /*#__PURE__*/React.createElement("option", {
       key: c
-    }, c))))), /*#__PURE__*/React.createElement("div", {
-      className: "mt-5 pt-4",
-      style: {
-        borderTop: `1px solid ${CD.line}`
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Business hours"), /*#__PURE__*/React.createElement("div", {
+    }, c)))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(GroupLabel, null, "Business hours"), /*#__PURE__*/React.createElement("div", {
       className: "text-[11px] mb-3",
       style: {
         color: CD.mute,
@@ -12707,18 +12681,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       }, "Closed"));
     }))), siteInfo && siteInfo.siteSlug && (() => {
       const siteUrl = window.location.origin + '/sites/' + siteInfo.siteSlug + '/';
-      return /*#__PURE__*/React.createElement("div", {
-        className: "mt-5 pt-4",
-        style: {
-          borderTop: `1px solid ${CD.line}`
-        }
-      }, /*#__PURE__*/React.createElement("div", {
-        className: "text-[11px] uppercase tracking-widest mb-1",
-        style: {
-          color: CD.faint,
-          fontFamily: 'Space Mono, monospace'
-        }
-      }, "Your public site"), /*#__PURE__*/React.createElement("div", {
+      return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(GroupLabel, null, "Your public site"), /*#__PURE__*/React.createElement("div", {
         className: "text-[11px] mb-3",
         style: {
           color: CD.mute,
@@ -12842,37 +12805,27 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           color: siteMsg.startsWith('Saved') || siteMsg.startsWith('Domain') ? CD.green : CD.flag
         }
       }, siteMsg));
-    })(), showsFintracIdentity(settings) ? /*#__PURE__*/React.createElement("div", {
-      className: "mt-5 pt-4",
-      style: {
-        borderTop: `1px solid ${CD.line}`
-      }
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "text-[11px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "FINTRAC reporting identity"), /*#__PURE__*/React.createElement("div", {
+    })(), showsFintracIdentity(settings) ? /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(GroupLabel, null, "FINTRAC reporting identity"), /*#__PURE__*/React.createElement("div", {
       className: "text-[11px] mb-3",
       style: {
         color: CD.mute
       }
-    }, "Set once per business when you enrol in the FINTRAC Web Reporting System (FWR). These pre-fill Section 1 of every LCTR / EFTR \u2014 the desk never asks for them again."), /*#__PURE__*/React.createElement("div", {
-      className: "grid grid-cols-2 gap-3"
-    }, /*#__PURE__*/React.createElement(Field, {
+    }, "Set once per business when you enrol in the FINTRAC Web Reporting System (FWR). These pre-fill Section 1 of every LCTR / EFTR, so the desk never asks for them again."), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Reporting entity number",
       desc: "7-digit ID FINTRAC assigns on enrolment."
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "reportingEntityNumber",
       placeholder: "1234567"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Reporting entity location #",
       desc: "Branch / location ID from FWR."
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "locationNumber",
       placeholder: "00001"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Activity sector"
     }, /*#__PURE__*/React.createElement("select", {
       value: settings.activitySector || 'Money services business',
@@ -12882,14 +12835,15 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }, ['Money services business', 'Foreign exchange dealer', 'Remittance / funds transfer', 'Dealer in precious metals'].map(c => /*#__PURE__*/React.createElement("option", {
       key: c
     }, c)))), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "FINTRAC contact name",
       desc: "Compliance contact; must match FWR."
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "fintracContactName",
       placeholder: "Compliance officer name"
-    })))) : null), tab === 'locations' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
+    }))) : null), tab === 'locations' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "wallet",
-      title: "Locations, tills & people",
+      title: "Branch network",
       sub: "Set up each branch, add its tills, then assign a staff member to each till. The header station switcher, the Till and the Branch Network all read this one list."
     }), /*#__PURE__*/React.createElement("div", {
       className: "flex justify-end mb-2"
@@ -13136,14 +13090,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     })), tab === 'localization' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "globe",
       title: "Localization",
-      sub: "Make the desk work for your region \u2014 not just Canada."
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Region"), /*#__PURE__*/React.createElement(Row, {
+      sub: "Region, formats and the currency your books are kept in."
+    }), /*#__PURE__*/React.createElement(GroupLabel, null, "Region"), /*#__PURE__*/React.createElement(Row, {
       title: "Base currency",
       desc: "Thresholds, drawer totals and reports are expressed in this currency. Changing it converts your thresholds at the live rate."
     }, /*#__PURE__*/React.createElement("select", {
@@ -13223,13 +13171,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       }
     }, TIMEZONES.map(t => /*#__PURE__*/React.createElement("option", {
       key: t
-    }, t)))), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1 mt-5",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Formats"), /*#__PURE__*/React.createElement(Row, {
+    }, t)))), /*#__PURE__*/React.createElement(GroupLabel, null, "Formats"), /*#__PURE__*/React.createElement(Row, {
       title: "Date format"
     }, /*#__PURE__*/React.createElement(Seg, {
       value: settings.dateFormat || 'YYYY-MM-DD',
@@ -13314,7 +13256,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       }, /*#__PURE__*/React.createElement(SectionTitle, {
         icon: "shield",
         title: "Compliance & jurisdiction",
-        sub: baseline ? "These are the international rules. Check they match your country's laws." : "Set your regulator once — the whole rulebook auto-fills. Changing the pack is owner-only; the Compliance desk only reads it."
+        sub: baseline ? "These are the international rules. Check they match your country's laws." : "Set your regulator once and the whole rulebook fills in. Changing the pack is owner-only; the Compliance desk only reads it."
       }), isOwner && /*#__PURE__*/React.createElement(NameSelfOfficer, null), rulesNotice ? /*#__PURE__*/React.createElement("div", {
         role: "status",
         "data-rules-notice": true,
@@ -13324,13 +13266,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           color: CD.ink,
           borderRadius: 9
         }
-      }, rulesNotice) : null, !paused && /*#__PURE__*/React.createElement("div", {
-        className: "text-[10px] uppercase tracking-widest mb-2",
-        style: {
-          color: CD.faint,
-          fontFamily: 'Space Mono, monospace'
-        }
-      }, "Your jurisdiction"), !paused && baseline && /*#__PURE__*/React.createElement("div", {
+      }, rulesNotice) : null, !paused && /*#__PURE__*/React.createElement(GroupLabel, null, "Your jurisdiction"), !paused && baseline && /*#__PURE__*/React.createElement("div", {
         "data-testid": "baseline-pack",
         className: "text-left p-3 mb-2",
         style: {
@@ -13652,13 +13588,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         style: {
           color: CD.mute
         }
-      }, "This stays flagged in the notification bell at the top of the app until every value is back within ", jv[0].authority, " limits."))), paused ? null : /*#__PURE__*/React.createElement("div", {
-        className: "text-[10px] uppercase tracking-widest mb-1",
-        style: {
-          color: CD.faint,
-          fontFamily: 'Space Mono, monospace'
-        }
-      }, "Reporting & thresholds"), paused ? null : /*#__PURE__*/React.createElement(DeskThresholdRows, {
+      }, "This stays flagged in the notification bell at the top of the app until every value is back within ", jv[0].authority, " limits."))), paused ? null : /*#__PURE__*/React.createElement(GroupLabel, null, "Reporting & thresholds"), paused ? null : /*#__PURE__*/React.createElement(DeskThresholdRows, {
         key: `${pack && pack.packId || 'pack'}-${packRev}`
       }), /*#__PURE__*/React.createElement(DeskCurrencyRows, null), paused || pack && pack.packId === 'pack-eu-v2' || regime && regime.windowKind === 'calendar_month' || regime && regime.windowKind === 'banking_day' ? null : /*#__PURE__*/React.createElement(Row, {
         stack: true,
@@ -13867,26 +13797,21 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     }), tab === 'receipts' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "receipt",
       title: "Receipts",
-      sub: "What prints on the customer's exchange receipt."
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-2",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Content"), /*#__PURE__*/React.createElement("div", {
-      className: "grid grid-cols-1 gap-3 mb-4"
-    }, /*#__PURE__*/React.createElement(Field, {
+      sub: "What every receipt says and what it shows."
+    }), /*#__PURE__*/React.createElement(GroupLabel, null, "Content"), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Receipt header"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "receiptHeader",
       placeholder: "York Currency Exchange"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Footer line"
     }, /*#__PURE__*/React.createElement(Inp, {
       k: "receiptFooter",
       placeholder: "Thank you \u2014 keep for your records"
     })), /*#__PURE__*/React.createElement(Field, {
+      row: true,
       label: "Disclaimer",
       desc: "Small print at the bottom of every receipt."
     }, /*#__PURE__*/React.createElement("textarea", {
@@ -13899,13 +13824,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         resize: 'vertical'
       },
       placeholder: "All sales final. Rates as quoted at time of transaction."
-    }))), /*#__PURE__*/React.createElement("div", {
-      className: "text-[10px] uppercase tracking-widest mb-1",
-      style: {
-        color: CD.faint,
-        fontFamily: 'Space Mono, monospace'
-      }
-    }, "Print"), /*#__PURE__*/React.createElement(Row, {
+    })), /*#__PURE__*/React.createElement(GroupLabel, null, "Print"), /*#__PURE__*/React.createElement(Row, {
       title: "Show logo on receipt"
     }, /*#__PURE__*/React.createElement(Sw, {
       on: settings.showLogoOnReceipt,
@@ -13964,15 +13883,9 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       const PMETA = [['cashier', 'Cashier', 'Process deals & KYC. No voids, reports or settings.'], ['full', 'Senior teller', 'Everything except settings.'], ['manager', 'Manager', 'Full access including settings.'], ['trainee', 'Trainee', 'Process deals only — locked down.']];
       return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
         icon: "shield",
-        title: "Staff roles & permissions",
-        sub: "These apply to everyone who isn\u2019t the Owner. Pick a role preset or fine-tune a capability \u2014 a change here applies to all tellers at once. Owner always has everything."
-      }), /*#__PURE__*/React.createElement("div", {
-        className: "text-[10px] uppercase tracking-widest mb-2",
-        style: {
-          color: CD.faint,
-          fontFamily: 'Space Mono, monospace'
-        }
-      }, "Quick presets"), /*#__PURE__*/React.createElement("div", {
+        title: "Role presets",
+        sub: "These apply to everyone who isn\u2019t the Owner. Pick a role preset or fine-tune a capability. A change here applies to all tellers at once. Owner always has everything."
+      }), /*#__PURE__*/React.createElement(GroupLabel, null, "Quick presets"), /*#__PURE__*/React.createElement("div", {
         className: "grid grid-cols-2 gap-2 mb-4"
       }, PMETA.map(([id, label, desc]) => {
         const on = activePreset === id;
@@ -14131,7 +14044,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
           fontFamily: 'system-ui'
         }
       }, c.flag), c.code);
-    }))))), importing && window.CDOS.LedgerImport && /*#__PURE__*/React.createElement("div", {
+    })))))), importing && window.CDOS.LedgerImport && /*#__PURE__*/React.createElement("div", {
       className: "fixed inset-0",
       style: {
         zIndex: 70,
@@ -14203,13 +14116,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     children
   }) => /*#__PURE__*/React.createElement("div", {
     className: "mb-5"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-[11px] uppercase tracking-widest mb-1",
-    style: {
-      color: CD.faint,
-      fontFamily: 'Space Mono, monospace'
-    }
-  }, title), children);
+  }, /*#__PURE__*/React.createElement(GroupLabel, null, title), children);
   function DeskLayoutPanel({
     settings,
     setSettings,
@@ -14326,8 +14233,8 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
      held deal is kept, and the rate lock a deal is priced under. The keep
      time is the server's (PUT /api/held-deals/settings, the owner only,
      audited), and the server ends a hold when it passes. The rate lock
-     time is a pricing setting the server guards with the others in Rates
-     & fees, so it is shown here and set there. */
+     time is a pricing setting the server guards with the others on the Rate
+     board, so it is shown here and set there. */
   function DealsPanel({
     settings,
     owner,
@@ -14405,7 +14312,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       }
     }, note), /*#__PURE__*/React.createElement(Row, {
       title: "Rate stays locked for",
-      desc: "A quote holds its rate this long, then the deal re-prices at the current board. Set with the other prices in Rates & fees."
+      desc: "A quote holds its rate this long, then the deal re-prices at the current board. Set with the other prices on the Rate board."
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: onRates,
@@ -14415,7 +14322,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         borderRadius: 7,
         color: CD.ink
       }
-    }, (settings.rateLockMins || 15) + ' minutes \u00b7 Rates & fees'))), /*#__PURE__*/React.createElement(DeskGroup, {
+    }, (settings.rateLockMins || 15) + ' minutes \u00b7 Rate board'))), /*#__PURE__*/React.createElement(DeskGroup, {
       title: "Always on"
     }, /*#__PURE__*/React.createElement(Row, {
       title: "Nothing moves in the till on a hold",
