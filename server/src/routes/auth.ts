@@ -56,6 +56,7 @@ import {
   staffMatches,
   type SignInDecision,
 } from "../auth/signin-guard.js";
+import { attachPoolErrorHandler } from "../db/pool-error.js";
 
 const loginBody = z.object({
   staffId: z.string().min(1).max(120),
@@ -120,6 +121,7 @@ const TILL_VIEWER = new Set(["branch_manager", "administrator", "auditor", "comp
 export function registerAuthRoutes(app: FastifyInstance, db: Db) {
   const ledgerUrl = process.env.LEDGER_DATABASE_URL ?? process.env.DATABASE_URL;
   const ledger = ledgerUrl ? new pg.Pool({ connectionString: ledgerUrl, max: 2 }) : null;
+  if (ledger) attachPoolErrorHandler(ledger);
   if (ledger) app.addHook("onClose", async () => { await ledger.end(); });
   /* Who counted the till on this workspace. No open session means nobody.
      The ledger pool is the book when the app database is not. */
