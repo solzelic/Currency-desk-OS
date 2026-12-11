@@ -10,6 +10,18 @@ signups an hour from one address (`SIGNUP_IP_MAX=8` in the Playwright
 server), and the CI browser job no longer raises it to 16. Production
 signup is unchanged. This re-cuts #688 onto staging.
 
+## The tenant plan upgrade test proves the gate and never touches Postgres (11 December 2026)
+
+CD-3 (#399). The test "upgrading back to pro lifts the ledger gate" in
+`server/tests/tenant.test.ts` used to pass on any answer other than
+`PLAN_NOT_ENTITLED`, including an error from its dummy Postgres host, and
+timed out when that error came slowly. It now sets Basic, expects
+`PLAN_NOT_ENTITLED`, upgrades the same tenant to Pro, and on the same
+session with a missing workspace expects `SCOPE_DENIED`, which is checked
+before any ledger query. A guard makes any Postgres connection fail the
+test. Tests and `docs/DEVELOPMENT.md` only; entitlement and ledger
+behaviour are unchanged. This re-cuts #693 onto staging.
+
 ## The server owns the deal fee (CD-14, #457, 11 December 2026)
 
 On `fix/cd-14-deal-fee`, based on `staging`. The owner's decisions of 11
