@@ -1,3 +1,24 @@
+## Old onboarding rows lose their secrets (CD-88, #575, 11 December 2026)
+
+#574 stopped new saves from keeping the owner's password, the verify code
+and the card. Rows saved before it could still hold the code, the name on
+the card or more inside the old `__flow` blob (Security R37), and
+`GET /api/onboarding/:ref/state` handed those back to anyone holding the
+reference. Three fixes in `server/src/routes/onboarding-public.ts` and one
+migration:
+
+- The GET runs `stripSecrets` on what it reads, so a secret on an old row
+  is never sent back.
+- The PUT drops every secret key from the merged row before it writes, so
+  the next save clears an old row. Our own `__` keys stay.
+- Migration 093 (`093_onboarding_scrub_secrets.sql`) removes `ownerPass`,
+  `code`, `backup` and every `card*` key from `onboarding.answers` and from
+  `answers.__flow`, and nothing else. It writes only rows that hold one, and
+  a second run changes nothing.
+
+Nothing on screen changes. Checked with `server/tests/onboarding.test.ts`
+and `server/tests/onboarding-scrub-secrets.postgres.test.ts`.
+
 ## The server owns the deal fee (CD-14, #457, 11 December 2026)
 
 On `fix/cd-14-deal-fee`, based on `staging`. The owner's decisions of 11

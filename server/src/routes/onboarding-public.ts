@@ -111,13 +111,25 @@ function flowAnswers(row: { answers?: Record<string, unknown> | null }): Record<
 
    And nothing may write our own `__` keys, or a browser could mark itself
    confirmed. */
+const SECRET_KEYS = new Set(["ownerPass", "code", "backup"]);
+const isSecretKey = (k: string): boolean => k.startsWith("card") || SECRET_KEYS.has(k);
+
 function stripSecrets(data: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  const secret = new Set(["ownerPass", "code", "backup"]);
   for (const [k, v] of Object.entries(data)) {
-    if (k.startsWith("__") || k.startsWith("card") || secret.has(k)) continue;
+    if (k.startsWith("__") || isSecretKey(k)) continue;
     out[k] = v;
   }
+  return out;
+}
+
+/* Rows saved before #574 can still hold a verify code, a name on the card
+   or more inside the old `__flow` blob (#575, Security R37). The stored row
+   keeps our own `__` keys, so this drops only the secrets; it leaves `__at`
+   and the rest alone. Migration 093 scrubs the rows already in the table. */
+function dropStoredSecrets(answers: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(answers)) if (!isSecretKey(k)) out[k] = v;
   return out;
 }
 
@@ -427,7 +439,9 @@ export function registerPublicOnboardingRoutes(app: FastifyInstance, db: Db): vo
     const a = await gateFor(req.params.ref, req.ip, reply);
     if (!a) return;
     const row = await loadOrCreate(a.id);
-    const saved = flowAnswers(row);
+    /* An old row can still hold a code or card field (#575). The page never
+       gets them back, whoever holds the reference. */
+    const saved = stripSecrets(flowAnswers(row));
     const details = (a.details ?? {}) as Record<string, unknown>;
     /* Nothing they have already told us gets asked again. Only fills a blank —
        an answer they have since changed is theirs, not ours to overwrite. */
@@ -480,7 +494,8 @@ export function registerPublicOnboardingRoutes(app: FastifyInstance, db: Db): vo
     const incoming = stripSecrets(parsed.data.data);
     /* the server's ID is not the browser's to save over (see GET /state) */
     if (a.cdId) delete incoming.cdId;
-    const answers = { ...((row.answers ?? {}) as Record<string, unknown>), ...incoming };
+    /* What an old row still holds of a secret goes on this write (#575). */
+    const answers = dropStoredSecrets({ ...((row.answers ?? {}) as Record<string, unknown>), ...incoming });
     delete answers.__flow; // the old shape, retired on first write
     answers.__at = parsed.data.at;
 
