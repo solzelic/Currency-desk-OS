@@ -15,6 +15,17 @@ For the status page, a busy skip counts like a fresh skip, not as a rates
 failure. Manual publishing, pricing, rate locks and provider credentials
 (item 3) are unchanged. No migration. This re-cuts #702 onto staging.
 
+## Fractional yen is refused at the money routes, with nothing written (11 December 2026)
+
+CD-62 (#553). Route tests now prove that 1500.7 JPY is refused at three
+doors: `POST /api/quotes` and `POST /api/quotes/:id/post` answer 400, and
+`POST /api/ledger/exchanges` answers 422, each with code `INVALID_REQUEST`
+and the message that JPY has no minor unit. Each refusal leaves the ledger
+tables, quotes, quote events, overrides and audit events exactly as they
+were (`server/tests/financial-state.ts` compares them). A whole 1500 JPY
+then goes through. Tests only; no product code changed. This re-cuts #703
+onto staging.
+
 ## A dropped idle database connection no longer stops the server (CD-59, #550, 11 December 2026)
 
 Neon closes idle connections when it suspends a compute, and a deploy or
