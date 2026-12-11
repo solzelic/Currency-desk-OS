@@ -1,3 +1,11 @@
+## The staff PIN test no longer fails on a random audit id (11 December 2026)
+
+`server/tests/pin.test.ts` checked that the audit row for ignored staff
+PINs does not contain the PIN "4821". It stringified the whole row,
+including its random UUID, so a UUID holding "4821" failed the test with
+no PIN anywhere (seen on #906). The check now covers every field of the
+row except its id. No product change.
+
 ## Transfers are off for a real shop until the server keeps them (CD-111, #599, 11 December 2026)
 
 Transfers (EFT) live only in each browser's local storage. A wire with no
