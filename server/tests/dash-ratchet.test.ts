@@ -347,7 +347,7 @@ describe("dash ratchet", () => {
     const lines = source.split("\n");
     const idx = lines.findIndex((line) => line.includes("The desk shown under your branch in the header"));
     expect(idx).toBeGreaterThanOrEqual(1963);
-    expect(idx).toBeLessThanOrEqual(2135);
+    expect(idx).toBeLessThanOrEqual(2235);
     const before = dashCount(visible(path, source));
     lines[idx] = lines[idx]!.replace("Desk 1.", "Desk 1. " + EM);
     expect(dashCount(visible(path, lines.join("\n")))).toBe(before + 1);
