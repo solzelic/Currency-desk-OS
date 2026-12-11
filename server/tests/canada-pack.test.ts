@@ -77,6 +77,20 @@ describe("Canada pack deadlines and the 24 hour window", () => {
     expect(prior!.getTime() < midnight.start.getTime()).toBe(true);
   });
 
+  it("ends on the next local midnight when the day gains or loses an hour", () => {
+    /* Sunday 8 March 2026, spring forward. Midnight is still EST.
+       The next midnight is EDT, so the day is 23 hours. */
+    const spring = staticWindow(new Date("2026-03-08T15:00:00.000Z"), "America/Toronto");
+    expect(spring.start.toISOString()).toBe("2026-03-08T05:00:00.000Z");
+    expect(spring.end.toISOString()).toBe("2026-03-09T04:00:00.000Z");
+    expect(spring.end.getTime() - spring.start.getTime()).toBe(23 * HOUR);
+    /* Sunday 1 November 2026, fall back. The day is 25 hours. */
+    const autumn = staticWindow(new Date("2026-11-01T15:00:00.000Z"), "America/Toronto");
+    expect(autumn.start.toISOString()).toBe("2026-11-01T04:00:00.000Z");
+    expect(autumn.end.toISOString()).toBe("2026-11-02T05:00:00.000Z");
+    expect(autumn.end.getTime() - autumn.start.getTime()).toBe(25 * HOUR);
+  });
+
   it("reads 23:59 and 00:01 in the branch zone as two minutes apart", () => {
     const left = wallInstant("2026-06-15", "23:59", "America/Toronto");
     const right = wallInstant("2026-06-16", "00:01", "America/Toronto");

@@ -21,8 +21,18 @@ export const DATABASE_FAILURE_WINDOW_MS = 15 * 60_000;
    Two missed pulls is stale. */
 export const RATES_STALE_MS = 150 * 60_000;
 
-type Signals = { dbOkAt: number; dbFailAt: number; ratesOkAt: number; ratesFailAt: number; ratesOff: boolean };
-const fresh = (): Signals => ({ dbOkAt: 0, dbFailAt: 0, ratesOkAt: 0, ratesFailAt: 0, ratesOff: false });
+type Signals = {
+  dbOkAt: number;
+  dbFailAt: number;
+  ratesOkAt: number;
+  ratesFailAt: number;
+  ratesOff: boolean;
+  bocFresh: boolean;
+};
+const fresh = (): Signals => ({
+  dbOkAt: 0, dbFailAt: 0, ratesOkAt: 0, ratesFailAt: 0, ratesOff: false,
+  bocFresh: false,
+});
 let seen = fresh();
 
 export function noteDatabase(ok: boolean, now = Date.now()): void {
@@ -36,11 +46,15 @@ export function noteRates(ok: boolean, now = Date.now()): void {
 export function noteRatesOff(): void {
   seen.ratesOff = true;
 }
+/** Whether the last Bank of Canada pull this process finished was fresh. No date is kept here. */
+export function noteBoc(freshRate: boolean): void {
+  seen.bocFresh = freshRate;
+}
 export function resetSignals(): void {
   seen = fresh();
 }
 
-export function publicStatus(now = Date.now()): { ok: boolean; components: { api: ComponentState; database: ComponentState; rates: ComponentState } } {
+export function publicStatus(now = Date.now()): { ok: boolean; components: { api: ComponentState; database: ComponentState; rates: ComponentState; boc: "ok" | "stale" } } {
   let database: ComponentState = "unknown";
   if (seen.dbFailAt > seen.dbOkAt && now - seen.dbFailAt <= DATABASE_FAILURE_WINDOW_MS) database = "down";
   else if (seen.dbOkAt > 0) database = "up";
@@ -50,5 +64,5 @@ export function publicStatus(now = Date.now()): { ok: boolean; components: { api
     if (seen.ratesOkAt > 0) rates = now - seen.ratesOkAt > RATES_STALE_MS ? "stale" : "up";
     else if (seen.ratesFailAt > 0) rates = "stale";
   }
-  return { ok: database !== "down", components: { api: "up", database, rates } };
+  return { ok: database !== "down", components: { api: "up", database, rates, boc: seen.bocFresh ? "ok" : "stale" } };
 }

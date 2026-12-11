@@ -1,9 +1,28 @@
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { runMigrations, type Migration } from "../src/db/migrations.js";
+import { migrations, runMigrations, type Migration } from "../src/db/migrations.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const postgres = url ? describe : describe.skip;
+
+/* The Bank of Canada migrations were 090, 091 and 093 on their branch.
+   Staging took 090 to 092 first, so they are 095, 096 and 097, and the
+   record sorts after the rate it reads. */
+describe("the Bank of Canada migrations sort after staging's and in their own order", () => {
+  it("lists 095, 096 and 097 after 092, in that order", () => {
+    const ids = migrations.map(([id]) => id);
+    for (const gone of ["090_boc_daily_rates", "091_canada_threshold_rate", "093_boc_threshold_record"]) expect(ids).not.toContain(gone);
+    const ordered = [...ids].sort((left, right) => left.localeCompare(right));
+    const lock = ordered.indexOf("092_session_desk_lock");
+    const daily = ordered.indexOf("095_boc_daily_rates");
+    const rate = ordered.indexOf("096_canada_threshold_rate");
+    const record = ordered.indexOf("097_boc_threshold_record");
+    expect(lock).toBeGreaterThan(-1);
+    expect(daily).toBeGreaterThan(lock);
+    expect(rate).toBeGreaterThan(daily);
+    expect(record).toBeGreaterThan(rate);
+  });
+});
 let pool: pg.Pool;
 const first: Migration = ["test_001_first", "tests/fixtures/migrations/001_first.sql"];
 const second: Migration = ["test_002_second", "tests/fixtures/migrations/002_second.sql"];
