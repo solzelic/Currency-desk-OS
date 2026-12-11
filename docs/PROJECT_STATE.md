@@ -10,6 +10,10 @@ signups an hour from one address (`SIGNUP_IP_MAX=8` in the Playwright
 server), and the CI browser job no longer raises it to 16. Production
 signup is unchanged. This re-cuts #688 onto staging.
 
+## The CurrencyDesk mark opens Settings (11 December 2026)
+
+Pressing the CurrencyDesk mark at the top left still opens the desk menu. Its first row is now **Settings** (gear, "shop & desk"), which opens the Settings window, in place of **Home**. Jakob asked for this on 11 December. The row shows only to someone who may open Settings (`canSettings`: the owner, or a teller when Settings → Permissions allows it). Anyone else still sees Home there, which clears the desk as before. The mark's name follows the row: "CurrencyDesk OS: settings and layout" or "CurrencyDesk OS: home and layout". The App Store, Dock, Rate ticker, Text size and More room rows are unchanged. Home stays reachable from the bell's Show cards. Browser only; no server change, no migration. `tests/e2e/desk-menu.spec.ts` covers the new row.
+
 ## A pricing change is on the audit trail (11 December 2026)
 
 CD-82 (GitHub #567). A manager or the owner could change spreads, pinned

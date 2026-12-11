@@ -86578,8 +86578,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: 'mb-brand' + (brandFolded ? ' folded' : '') + (deskMenu ? ' open' : ''),
-      title: "Home and layout",
-      "aria-label": "CurrencyDesk OS: home and layout",
+      title: canSettings ? 'Settings and layout' : 'Home and layout',
+      "aria-label": canSettings ? 'CurrencyDesk OS: settings and layout' : 'CurrencyDesk OS: home and layout',
       "aria-haspopup": "true",
       "aria-expanded": deskMenu,
       onClick: () => setDeskMenu(o => !o)
@@ -86646,7 +86646,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       return /*#__PURE__*/React.createElement("div", {
         className: "mb-menu mb-menu-solid desk-menu",
         role: "menu",
-        "aria-label": "Home and layout",
+        "aria-label": canSettings ? 'Settings and layout' : 'Home and layout',
         "data-desk-menu": true
       }, /*#__PURE__*/React.createElement("div", {
         className: "dm-shop"
@@ -86656,7 +86656,21 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         className: "dm-two"
       }, /*#__PURE__*/React.createElement("b", null, settings.operatingName || settings.bizName || 'This desk'), /*#__PURE__*/React.createElement("i", null, [place, at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')))), /*#__PURE__*/React.createElement("div", {
         className: "mb-menu-div"
-      }), /*#__PURE__*/React.createElement("button", {
+      }), canSettings ? /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitem",
+        className: "mb-menu-row",
+        "data-desk-settings": true,
+        onClick: () => {
+          setDeskMenu(false);
+          openApp('settings');
+        }
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: "gear",
+        s: 16
+      }), " ", /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, "Settings"), /*#__PURE__*/React.createElement("small", null, "shop & desk")) : /*#__PURE__*/React.createElement("button", {
         type: "button",
         role: "menuitem",
         className: "mb-menu-row",

@@ -3821,7 +3821,7 @@
       {/* MENU BAR */}
       <div id="menubar">
         <div className="mb-brand-wrap" ref={brandRef}>
-          <button type="button" className={'mb-brand' + (brandFolded ? ' folded' : '') + (deskMenu ? ' open' : '')} title="Home and layout" aria-label="CurrencyDesk OS: home and layout" aria-haspopup="true" aria-expanded={deskMenu} onClick={() => setDeskMenu(o => !o)}>
+          <button type="button" className={'mb-brand' + (brandFolded ? ' folded' : '') + (deskMenu ? ' open' : '')} title={canSettings ? 'Settings and layout' : 'Home and layout'} aria-label={canSettings ? 'CurrencyDesk OS: settings and layout' : 'CurrencyDesk OS: home and layout'} aria-haspopup="true" aria-expanded={deskMenu} onClick={() => setDeskMenu(o => !o)}>
           <svg viewBox="12 22 172 96" style={{ height: 24, width: 'auto', display: 'block' }} aria-hidden="true">
             <mask id="mbLogoSlot"><rect x="12" y="22" width="172" height="96" fill="#fff"></rect><rect x="60" y="64.5" width="92" height="11" fill="#000"></rect></mask>
             <g mask="url(#mbLogoSlot)" fill="currentColor"><circle cx="60" cy="70" r="48"></circle><path d="M116,22 H136 A48,48 0 0 1 136,118 H116 Z"></path></g>
@@ -3838,16 +3838,25 @@
             const place = ab ? ab.name : '';
             const storeOn = editApps || wins.some(w => w.id === 'store');
             return (
-              <div className="mb-menu mb-menu-solid desk-menu" role="menu" aria-label="Home and layout" data-desk-menu>
+              <div className="mb-menu mb-menu-solid desk-menu" role="menu" aria-label={canSettings ? 'Settings and layout' : 'Home and layout'} data-desk-menu>
                 <div className="dm-shop">
                   <span className="dm-av">{(place || settings.operatingName || 'D').charAt(0).toUpperCase()}</span>
                   <span className="dm-two"><b>{settings.operatingName || settings.bizName || 'This desk'}</b><i>{[place, at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')}</i></span>
                 </div>
                 <div className="mb-menu-div"></div>
-                <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setDeskMenu(false); setWins(ws => ws.map(w => w.min ? w : { ...w, min: true })); }}>
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>
-                  <span className="mb-menu-lbl">Home</span><small>desktop</small>
+                {/* Jakob, 11 Dec: the mark opens Settings in place of Home for
+                    anyone who may open Settings. Home stays for a person who
+                    cannot, so the menu never offers a door that is shut. */}
+                {canSettings ? (
+                <button type="button" role="menuitem" className="mb-menu-row" data-desk-settings onClick={() => { setDeskMenu(false); openApp('settings'); }}>
+                  <Ic n="gear" s={16} /> <span className="mb-menu-lbl">Settings</span><small>shop &amp; desk</small>
                 </button>
+                ) : (
+                  <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setDeskMenu(false); setWins(ws => ws.map(w => w.min ? w : { ...w, min: true })); }}>
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>
+                    <span className="mb-menu-lbl">Home</span><small>desktop</small>
+                  </button>
+                )}
                 <div className="mb-menu-div"></div>
                 <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setDeskMenu(false); toggleStore(); }}>
                   <Ic n={storeOn ? 'check' : 'storefront'} s={16} /> <span className="mb-menu-lbl">{storeOn ? 'Done arranging' : 'App Store'}</span><small>{storeOn ? 'close' : 'add & remove'}</small>
