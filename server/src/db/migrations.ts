@@ -134,6 +134,7 @@ export const migrations: readonly Migration[] = [
   ["090_branch_rates_lock_until", "src/db/migrations/090_branch_rates_lock_until.sql"],
   ["091_held_deals", "src/db/migrations/091_held_deals.sql"],
   ["092_session_desk_lock", "src/db/migrations/092_session_desk_lock.sql"],
+  ["093_onboarding_scrub_secrets", "src/db/migrations/093_onboarding_scrub_secrets.sql"],
 ] as const;
 
 type MigrationReader = {

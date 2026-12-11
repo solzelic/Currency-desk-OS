@@ -392,6 +392,35 @@ describe("the applicant's own screens", () => {
     expect(d.data.city).toBe("Toronto"); // ...but everything else is kept
   });
 
+  /* #575 (Security R37): a row saved before #574 can still hold a verify
+     code, a name on the card, or more inside the old `__flow` blob. The
+     reference is all anybody needs to read it back, so the GET must not
+     return them, and the next save must take them off the row. */
+  it("does not hand back, and clears on the next save, a secret an old row still holds", async () => {
+    const { schema } = await import("../src/db/index.js");
+    const { eq } = await import("drizzle-orm");
+    const enq = (await handle.db.select().from(schema.enquiries)).find((e) => e.reference === ref)!;
+    const before = (await stored()).answers;
+    await handle.db.update(schema.onboarding).set({
+      answers: {
+        ...before,
+        code: "654321", cardName: "Alex Roy", cardNum: "4242424242424242",
+        __flow: { ownerPass: "hunter2", cardCvc: "123", backup: { num: "5555" }, city: "Toronto" },
+      },
+    }).where(eq(schema.onboarding.enquiryId, enq.id));
+
+    const d = (await state()).json();
+    for (const k of ["code", "cardName", "cardNum", "cardCvc", "ownerPass", "backup"]) expect(d.data[k]).toBeUndefined();
+    expect(d.data.city).toBe("Toronto"); // the rest of the old blob still reads
+
+    expect((await put(9, { city: "Toronto" })).statusCode).toBe(200);
+    const row = (await stored()).answers;
+    for (const k of ["code", "cardName", "cardNum", "__flow"]) expect(row[k]).toBeUndefined();
+    expect(JSON.stringify(row)).not.toMatch(/654321|hunter2|4242424242424242/);
+    expect(row.city).toBe("Toronto");
+    expect(row.__at).toBe(9);
+  });
+
   it("will not let the page mark itself confirmed", async () => {
     await put(14, { __verify: { confirmedAt: Date.now() } });
     const launch = await app.inject({ method: "POST", url: `/api/onboarding/${ref}/launch`, payload: { data: { ownerPass: "northyork2019" } } as Record<string, unknown> });
