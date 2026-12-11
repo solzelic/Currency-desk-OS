@@ -105,6 +105,17 @@ services:
         sync: false
       - key: TAVILY_CREDIT_COST_CENTS
         sync: false
+      # Desk assistant (CD-326). Both are needed; missing either keeps the
+      # assistant off ("not set up") without affecting boot. The model is
+      # named here on purpose: there is no default in code.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ASSISTANT_MODEL
+        sync: false
+      # Questions per desk per day, held in server memory until the monthly
+      # AI credits land. Defaults to 100.
+      - key: ASSISTANT_DAILY_QUESTIONS
+        sync: false
       # ElevenLabs outbound calling. All three identifiers are required;
       # missing configuration disables Call now without affecting boot.
       - key: ELEVENLABS_API_KEY
