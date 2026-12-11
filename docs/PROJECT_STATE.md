@@ -29,6 +29,24 @@ Staging's sanctions hold (`screening-hold.postgres.test.ts`) posts
 transfers on the demo shop, so that harness now marks it a test shop, as
 #671 did for the other harnesses.
 
+## A pricing change is on the audit trail (11 December 2026)
+
+CD-82 (GitHub #567). A manager or the owner could change spreads, pinned
+rates, the fee, rounding, the rate-hold time or a guardrail, and nothing
+recorded who did it. A save to `PUT /api/tenant/state` that moves one of
+those keys now writes one `settings.pricing_changed` row: the staff id,
+name and role, and each key that moved, before and after. The keys are
+`PRICING_KEYS` plus the owner's guardrails, as `AUDITED_PRICING_KEYS` in
+`server/src/state/owner-settings.ts`. An echo of the stored values writes
+no row, and a refused save writes only its refusal. The desk saves
+`cdos_settings` as JSON text or as an object, and both are read. The audit
+trail names it "Pricing changed".
+
+This re-cuts #669 onto staging. #669 was based on main and its claim lapsed
+(last touched 16 November).
+
+Checked with `server/tests/pricing-settings-roles.test.ts`.
+
 ## The market-rate sync runs on one instance at a time (11 December 2026)
 
 CD-54 item 2 (#545). Two server instances could fetch, store and
