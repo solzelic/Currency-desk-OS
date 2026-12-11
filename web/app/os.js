@@ -8858,7 +8858,11 @@ if (typeof module !== "undefined" && module.exports) {
     setClients,
     onOpenLedger,
     askPin,
-    reqPin
+    reqPin,
+    station,
+    onSignOut,
+    moreRoom,
+    setMoreRoom
   }) {
     const idvShop = window.CDOS.useIdvShop();
     const idvLeadText = window.CDOS.idvLead(idvShop);
@@ -8870,6 +8874,15 @@ if (typeof module !== "undefined" && module.exports) {
     const canSys = me.role === 'Owner' || me.role === 'Manager' || perms.Teller.canSettings;
     const pinOwner = serverRole ? serverRole === 'administrator' : me.role === 'Owner';
     const [tab, setTab] = useState(canSys ? 'business' : 'account');
+    /* Where this session is signed in, for My account. An owner may sign
+       in at any location; anyone else only at the ones on their record. */
+    const [locAsk, setLocAsk] = useState(false);
+    const hereBranch = station && (branches || []).find(b => b.id === station.branchId);
+    const hereTill = hereBranch && (hereBranch.tills || []).find(t => t.id === station.tillId);
+    const hereText = hereBranch ? hereBranch.name + (hereTill ? ' · ' + String(hereTill.name || '').replace(/\s+—.*/, '') : '') : '';
+    const myRecord = (settings.employees || []).find(e => e.name === me.name);
+    const myPlaces = me.role === 'Owner' ? branches || [] : (branches || []).filter(b => myRecord && Array.isArray(myRecord.branches) && myRecord.branches.includes(b.id));
+    const canChangeLocation = myPlaces.length > 1;
     const [packRev, setPackRev] = useState(0);
     const [addingLoc, setAddingLoc] = useState(false); // enterprise Add-location modal (shared with Branch Network's rail)
     const [importing, setImporting] = useState(false);
@@ -9598,7 +9611,7 @@ if (typeof module !== "undefined" && module.exports) {
     const NAV_GROUPS = canSys ? [['Business', [['business', 'Business profile', 'building'], ['locations', 'Locations & tills', 'wallet'], ['employees', 'Employees', 'users'], ['localization', 'Localization', 'globe'], ['compliance', 'Compliance & jurisdiction', 'shield'],
     /* Not owner-only: a manager sees the list read-only, because
        the pickers they use follow it. Only the owner can switch. */
-    ['accepted-ids', 'Accepted IDs', 'id'], ['billing', 'Billing & plan', 'coins'], ['payment', 'Payment methods', 'card']]], ['App settings', [['texts', 'Texts · SMS', 'smartphone'], ['ledger', 'Ledger', 'scroll'], ['clients', 'Clients · KYC', 'users'], ['till', 'Cash drawer', 'wallet'], ['vault', 'Cash on hand · Vault', 'building'], ['transfers', 'Transfers', 'globe'], ['cheques', 'Cheques', 'receipt'], ['rates', 'Rates & fees', 'percent'], ['receipts', 'Receipts', 'receipt'], ['tagged', 'Tagged', 'bookmark'], ['ticker', 'Ticker tape', 'bars']]], ['Access', [['permissions', 'Role presets', 'id'], ...(signInOn ? [['signin-methods', 'Sign-in methods', 'id']] : [])]]] : [
+    ['accepted-ids', 'Accepted IDs', 'id'], ['billing', 'Billing & plan', 'coins'], ['payment', 'Payment methods', 'card']]], ['App settings', [['deals', 'Deals', 'swap'], ['texts', 'Texts · SMS', 'smartphone'], ['ledger', 'Ledger', 'scroll'], ['clients', 'Clients · KYC', 'users'], ['till', 'Cash drawer', 'wallet'], ['vault', 'Cash on hand · Vault', 'building'], ['transfers', 'Transfers', 'globe'], ['cheques', 'Cheques', 'receipt'], ['rates', 'Rates & fees', 'percent'], ['receipts', 'Receipts', 'receipt'], ['tagged', 'Tagged', 'bookmark'], ['ticker', 'Ticker tape', 'bars']]], ['Access', [['permissions', 'Role presets', 'id'], ...(signInOn ? [['signin-methods', 'Sign-in methods', 'id']] : [])]]] : [
     /* A cashier does not get the rest of this rail. They can open
        Rates & fees and read the locked prices. */
     ['App settings', [['rates', 'Rates & fees', 'percent']]]];
@@ -9653,7 +9666,20 @@ if (typeof module !== "undefined" && module.exports) {
       style: {
         color: tab === 'account' ? 'var(--cd-on-ink-soft)' : CD.faint
       }
-    }, me.role, " \xB7 My account"))), canSys && /*#__PURE__*/React.createElement("div", {
+    }, me.role, " \xB7 My account"))), /*#__PURE__*/React.createElement("button", {
+      onClick: () => setTab('desk'),
+      "data-settings-desk": true,
+      className: "w-full flex items-center gap-2.5 px-2.5 py-2 mb-3 text-left text-sm",
+      style: {
+        borderRadius: 8,
+        background: tab === 'desk' ? CD.ink : 'transparent',
+        color: tab === 'desk' ? 'var(--cd-on-ink)' : CD.text
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "grid4",
+      s: 15,
+      c: tab === 'desk' ? 'var(--cd-on-ink)' : CD.mute
+    }), " Desk layout"), canSys && /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2 px-2.5 py-2 mb-2",
       style: {
         background: CD.panel,
@@ -9716,7 +9742,18 @@ if (typeof module !== "undefined" && module.exports) {
       style: {
         maxWidth: 700
       }
-    }, tab === 'account' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
+    }, tab === 'deals' && /*#__PURE__*/React.createElement(DealsPanel, {
+      settings: settings,
+      owner: pinOwner,
+      onRates: () => setTab('rates')
+    }), tab === 'desk' && /*#__PURE__*/React.createElement(DeskLayoutPanel, {
+      settings: settings,
+      setSettings: setSettings,
+      me: me,
+      moreRoom: !!moreRoom,
+      setMoreRoom: setMoreRoom,
+      onTicker: canSys ? () => setTab('ticker') : null
+    }), tab === 'account' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(SectionTitle, {
       icon: "id",
       title: "My account",
       sub: "Your personal details and preferences. Every staff member manages their own here \u2014 no system access needed."
@@ -9793,7 +9830,51 @@ if (typeof module !== "undefined" && module.exports) {
       placeholder: "(416) 555-0000",
       className: "w-full text-sm px-2.5 py-2 outline-none",
       style: inSty
-    }))), /*#__PURE__*/React.createElement("div", {
+    }))), hereText && /*#__PURE__*/React.createElement("div", {
+      "data-signed-in-at": true,
+      className: "mt-5 pt-3 flex items-center justify-between gap-3",
+      style: {
+        borderTop: `1px solid ${CD.line}`
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "min-w-0"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "text-[10px] uppercase tracking-widest mb-1",
+      style: {
+        color: CD.faint,
+        fontFamily: 'Space Mono, monospace'
+      }
+    }, "Signed in at"), /*#__PURE__*/React.createElement("div", {
+      className: "text-sm truncate",
+      style: {
+        color: CD.ink
+      }
+    }, hereText), !canChangeLocation && /*#__PURE__*/React.createElement("div", {
+      className: "text-[11px] mt-0.5",
+      style: {
+        color: CD.mute
+      }
+    }, me.role === 'Owner' ? 'This business has one location.' : 'This is the one location you are assigned to.')), canChangeLocation && onSignOut && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => setLocAsk(true),
+      className: "text-[12.5px] font-semibold flex-none",
+      style: {
+        minHeight: 36,
+        padding: '0 14px',
+        borderRadius: 10,
+        border: `1px solid ${CD.line}`,
+        background: 'var(--cd-panel)',
+        color: CD.ink,
+        cursor: 'pointer'
+      }
+    }, "Change location\u2026")), locAsk && /*#__PURE__*/React.createElement(ChangeLocationAsk, {
+      here: hereText,
+      onCancel: () => setLocAsk(false),
+      onSignOut: () => {
+        setLocAsk(false);
+        onSignOut();
+      }
+    }), /*#__PURE__*/React.createElement("div", {
       className: "mt-5 pt-3",
       style: {
         borderTop: `1px solid ${CD.line}`
@@ -12394,6 +12475,12 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       k: "msbNumber",
       placeholder: "M21-0000000"
     })), /*#__PURE__*/React.createElement(Field, {
+      label: "Registration expires",
+      desc: "When the registration runs out. Home reminds you sixty days before."
+    }, /*#__PURE__*/React.createElement(Inp, {
+      k: "msbExpiry",
+      type: "date"
+    })), /*#__PURE__*/React.createElement(Field, {
       label: "Desk name",
       desc: "The desk shown under your branch in the header \u2014 e.g. Desk 1."
     }, /*#__PURE__*/React.createElement(Inp, {
@@ -14040,8 +14127,333 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       }
     })))));
   }
+
+  /* Changing location is not a switch. A person signs in to one location
+     (the Branch and Access Model in cdos-os.jsx), so the way to another
+     one is to sign out and choose it at sign-in. This says so before it
+     happens. Cancel and Escape leave the session alone. */
+  /* Desk layout. Built to the Desk layout section in the Settings design
+     file. Just you: where the dock sits, how long the rate ticker runs,
+     how big the words are. The same choices sit under the CurrencyDesk
+     mark on the desk, and both read and write one place: this person's
+     own profile in the shop's settings (settings.staff[name].desk), so
+     the layout follows them to any till. More room is the one that is
+     not kept; it lasts until the desk is left. */
+  const DeskGroup = ({
+    title,
+    children
+  }) => /*#__PURE__*/React.createElement("div", {
+    className: "mb-5"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-[11px] uppercase tracking-widest mb-1",
+    style: {
+      color: CD.faint,
+      fontFamily: 'Space Mono, monospace'
+    }
+  }, title), children);
+  function DeskLayoutPanel({
+    settings,
+    setSettings,
+    me,
+    moreRoom,
+    setMoreRoom,
+    onTicker
+  }) {
+    const lay = window.CDOS.deskLayoutOf(settings, me.name);
+    const setLay = (k, v) => setSettings(s0 => {
+      const st = s0.staff || {};
+      const mine = st[me.name] || {};
+      return {
+        ...s0,
+        staff: {
+          ...st,
+          [me.name]: {
+            ...mine,
+            desk: {
+              ...(mine.desk || {}),
+              [k]: v
+            }
+          }
+        }
+      };
+    });
+    return /*#__PURE__*/React.createElement("div", {
+      "data-desk-layout": true
+    }, /*#__PURE__*/React.createElement(SectionTitle, {
+      icon: "grid4",
+      title: "Desk layout",
+      sub: "Just you. Where things sit on your home screen and how big the words are. It follows you to any till you sign in at, and the same choices sit under the CurrencyDesk logo on the desk."
+    }), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Dock"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Dock position",
+      desc: "Where your apps sit. Left or Bottom leaves two bars across the top instead of three."
+    }, /*#__PURE__*/React.createElement(Seg, {
+      value: lay.dock,
+      onPick: v => setLay('dock', v),
+      opts: [['top', 'Top'], ['left', 'Left'], ['bottom', 'Bottom']]
+    }))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Rate ticker"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Length",
+      desc: "Half shares the second bar with your shop name. Full length gives rates the whole bar, and your till moves up beside the clock."
+    }, /*#__PURE__*/React.createElement(Seg, {
+      value: lay.tick,
+      onPick: v => setLay('tick', v),
+      opts: [['off', 'Off'], ['half', 'Half'], ['full', 'Full length']]
+    })), /*#__PURE__*/React.createElement(Row, {
+      title: "Shows",
+      desc: "The spot rate from the Rate Board, or your own sell or buy rate as published. Also one click away on the rate badge."
+    }, /*#__PURE__*/React.createElement(Seg, {
+      value: lay.shows,
+      onPick: v => setLay('shows', v),
+      opts: [['spot', 'Spot'], ['sell', 'We sell'], ['buy', 'We buy']]
+    })), onTicker && /*#__PURE__*/React.createElement(Row, {
+      title: "What the ticker shows",
+      desc: "Which currencies, the speed and the direction, for the whole shop."
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: onTicker,
+      className: "text-xs px-2.5 py-1.5",
+      style: {
+        border: `1px solid ${CD.line}`,
+        borderRadius: 7,
+        color: CD.ink
+      }
+    }, "Ticker tape"))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Top of the screen"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Fold the CurrencyDesk logo to its mark",
+      desc: "The full name shows for a few seconds, then tucks away. Click the mark for Home, the App Store and this layout."
+    }, /*#__PURE__*/React.createElement(Sw, {
+      on: lay.fold,
+      click: () => setLay('fold', !lay.fold)
+    })), /*#__PURE__*/React.createElement(Row, {
+      title: "Show my till beside the clock",
+      desc: "Whenever the second bar is not showing it: with the ticker at full length, or with More room on."
+    }, /*#__PURE__*/React.createElement(Sw, {
+      on: lay.chip,
+      click: () => setLay('chip', !lay.chip)
+    })), /*#__PURE__*/React.createElement(Row, {
+      title: "More room",
+      desc: "Hides the shop bar and the dock until you bring them back from the logo. Lasts until you leave the desk."
+    }, /*#__PURE__*/React.createElement(Sw, {
+      on: moreRoom,
+      click: () => setMoreRoom && setMoreRoom(!moreRoom)
+    }))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Reading"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Text size",
+      desc: "Makes the words bigger across your desk: the bars, menus, search, cards and alerts. The bars keep their height."
+    }, /*#__PURE__*/React.createElement(Seg, {
+      value: lay.text,
+      onPick: v => setLay('text', v),
+      opts: [['m', 'Standard'], ['l', 'Large'], ['xl', 'Larger']]
+    }))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Search"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Open search",
+      desc: "From anywhere on the desk. Names, amounts, dates, currencies and tellers all work."
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "text-xs",
+      style: {
+        fontFamily: 'Space Mono, monospace',
+        color: CD.ink
+      }
+    }, "Ctrl or \u2318 + K"))));
+  }
+
+  /* Deals. Built to Settings, Deals in the design file (CD-318): how long a
+     held deal is kept, and the rate lock a deal is priced under. The keep
+     time is the server's (PUT /api/held-deals/settings, the owner only,
+     audited), and the server ends a hold when it passes. The rate lock
+     time is a pricing setting the server guards with the others in Rates
+     & fees, so it is shown here and set there. */
+  function DealsPanel({
+    settings,
+    owner,
+    onRates
+  }) {
+    const [keep, setKeep] = useState(null);
+    const [note, setNote] = useState('');
+    useEffect(() => {
+      let stop = false;
+      fetch('/api/held-deals', {
+        credentials: 'same-origin'
+      }).then(r => r.ok ? r.json() : null).then(d => {
+        if (!stop && d) setKeep(d.keepMinutes);
+      }).catch(() => {});
+      return () => {
+        stop = true;
+      };
+    }, []);
+    const CHOICES = [[1440, '1 day'], [4320, '3 days'], [10080, '1 week'], [20160, '2 weeks'], [43200, '30 days']];
+    const pick = async v => {
+      const was = keep;
+      setKeep(v);
+      setNote('');
+      let ok = false;
+      try {
+        const r = await fetch('/api/held-deals/settings', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: {
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify({
+            keepMinutes: v
+          })
+        });
+        ok = r.ok;
+      } catch (e) {}
+      if (!ok) {
+        setKeep(was);
+        setNote('That did not save. Nothing changed.');
+      } else setNote('Saved.');
+    };
+    const label = v => (CHOICES.find(c => c[0] === v) || [0, v == null ? '\u00b7' : v + ' minutes'])[1];
+    return /*#__PURE__*/React.createElement("div", {
+      "data-deals-settings": true
+    }, /*#__PURE__*/React.createElement(SectionTitle, {
+      icon: "swap",
+      title: "Deals",
+      sub: "How a deal waits. A deal someone leaves before posting goes on hold; it is kept for the time below, then it goes. Picked up, it is priced afresh."
+    }), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "On hold"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Keep a held deal for",
+      desc: owner ? 'For the whole shop. Each hold ends by itself when this runs out.' : 'Set by the owner.'
+    }, owner && keep != null ? /*#__PURE__*/React.createElement("select", {
+      "data-deals-keep": true,
+      value: keep,
+      onChange: e => pick(+e.target.value),
+      className: "text-sm px-2.5 py-2 outline-none",
+      style: inSty
+    }, CHOICES.map(c => /*#__PURE__*/React.createElement("option", {
+      key: c[0],
+      value: c[0]
+    }, c[1]))) : /*#__PURE__*/React.createElement("span", {
+      className: "text-sm",
+      "data-deals-keep-read": true,
+      style: {
+        color: CD.ink
+      }
+    }, label(keep))), note && /*#__PURE__*/React.createElement("div", {
+      className: "text-[11.5px] pb-2",
+      role: "status",
+      style: {
+        color: note === 'Saved.' ? CD.green : CD.flag
+      }
+    }, note), /*#__PURE__*/React.createElement(Row, {
+      title: "Rate stays locked for",
+      desc: "A quote holds its rate this long, then the deal re-prices at the current board. Set with the other prices in Rates & fees."
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: onRates,
+      className: "text-xs px-2.5 py-1.5",
+      style: {
+        border: `1px solid ${CD.line}`,
+        borderRadius: 7,
+        color: CD.ink
+      }
+    }, (settings.rateLockMins || 15) + ' minutes \u00b7 Rates & fees'))), /*#__PURE__*/React.createElement(DeskGroup, {
+      title: "Always on"
+    }, /*#__PURE__*/React.createElement(Row, {
+      title: "Nothing moves in the till on a hold",
+      desc: "Cash moves only when a deal is posted."
+    }), /*#__PURE__*/React.createElement(Row, {
+      title: "Every hold is in the audit trail",
+      desc: "Who held it, picked it up, dropped it or let it run out."
+    }), /*#__PURE__*/React.createElement(Row, {
+      title: "A held deal is its maker's",
+      desc: "Nobody else sees it on their tools bar or ends it."
+    })));
+  }
+  function ChangeLocationAsk({
+    here,
+    onSignOut,
+    onCancel
+  }) {
+    React.useEffect(() => {
+      const h = e => {
+        if (e.key === 'Escape') onCancel();
+      };
+      document.addEventListener('keydown', h);
+      return () => document.removeEventListener('keydown', h);
+    }, []);
+    return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+      "data-change-location": "ask",
+      onMouseDown: onCancel,
+      style: {
+        position: 'fixed',
+        inset: 0,
+        zIndex: 100000,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 20,
+        background: 'var(--cd-scrim)',
+        backdropFilter: 'blur(3px)',
+        WebkitBackdropFilter: 'blur(3px)'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      role: "alertdialog",
+      "aria-modal": "true",
+      "aria-labelledby": "cd-loc-title",
+      onMouseDown: e => e.stopPropagation(),
+      style: {
+        width: '100%',
+        maxWidth: 380,
+        background: CD.paper,
+        border: `1px solid ${CD.ink}`,
+        borderRadius: 18,
+        boxShadow: '0 30px 70px var(--cd-scrim)',
+        padding: '22px 22px 18px'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      id: "cd-loc-title",
+      className: "text-[17px] font-bold",
+      style: {
+        color: CD.ink
+      }
+    }, "You will be signed out"), /*#__PURE__*/React.createElement("div", {
+      className: "text-[12.5px] mt-2",
+      style: {
+        color: CD.mute,
+        lineHeight: 1.5
+      }
+    }, "You are signed in at ", here, ". To work from another location, sign out and choose it when you sign back in."), /*#__PURE__*/React.createElement("div", {
+      className: "flex gap-2 mt-5"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      autoFocus: true,
+      onClick: onCancel,
+      className: "flex-1 text-sm font-semibold",
+      style: {
+        minHeight: 44,
+        borderRadius: 12,
+        border: `1px solid ${CD.line}`,
+        background: 'var(--cd-panel)',
+        color: CD.ink,
+        cursor: 'pointer'
+      }
+    }, "Stay here"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: onSignOut,
+      className: "flex-1 text-sm font-semibold",
+      style: {
+        minHeight: 44,
+        borderRadius: 12,
+        border: `1px solid ${CD.ink}`,
+        background: CD.ink,
+        color: 'var(--cd-on-ink)',
+        cursor: 'pointer'
+      }
+    }, "Sign out")))), document.body);
+  }
   window.CDOS = Object.assign(window.CDOS || {}, {
-    SettingsView
+    SettingsView,
+    ChangeLocationAsk
   });
 })();
 
@@ -16596,10 +17008,20 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     onSessionSync,
     ledgerScope,
     onSelectLedgerTill,
-    myId
+    myId,
+    openTab
   }) {
     const rows = useMemo(() => allRows.filter(r => r.status !== 'void'), [allRows]);
     const [tab, setTab] = useState('count');
+    /* The tools bar's Cash drawer menu can ask for a tab: the count, or
+       reconcile and close. It only moves the tab; it starts nothing. */
+    const lastOpenTab = useRef(0);
+    useEffect(() => {
+      if (openTab && openTab.n && openTab.n !== lastOpenTab.current && ['count', 'reconcile', 'history'].includes(openTab.tab)) {
+        lastOpenTab.current = openTab.n;
+        setTab(openTab.tab);
+      }
+    }, [openTab]);
     const tillRootRef = useRef(null);
     /* ---------------- SERVER TILL SESSION ----------------
        On a server-backed desk the drawer is not a spreadsheet: the till holds
@@ -34711,6 +35133,7 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     setClient,
     newSignal,
     onNewConsumed,
+    searchSignal,
     openLedgerForClient,
     openLedgerForRefs,
     openClientProfile,
@@ -34731,7 +35154,8 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     serverBacked,
     onTillChanged,
     subs,
-    beneficiaries
+    beneficiaries,
+    onNewDeal
   }) {
     const can = k => me.role === 'Owner' ? true : !!perms.Teller[k];
     /* The desk's own trading day and its own reporting line, both from the
@@ -34841,6 +35265,15 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
 
     // menu-bar "New" signal opens the modal — works whether the Ledger was
     // already open or is being mounted fresh by the same click (timestamped intent)
+    /* The desk's search hands its words over: the Ledger shows the same
+       deals the search counted. */
+    const lastSearch = useRef(0);
+    useEffect(() => {
+      if (searchSignal && searchSignal.n && searchSignal.n !== lastSearch.current) {
+        lastSearch.current = searchSignal.n;
+        setQ(searchSignal.q || '');
+      }
+    }, [searchSignal]);
     const lastNew = useRef(0);
     useEffect(() => {
       if (newSignal && newSignal.n && newSignal.n !== lastNew.current) {
@@ -34881,9 +35314,18 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
     }, [focusSignal]);
 
     // day-closed guard: block opening the New-Transaction modal
+    /* On a desktop the desk owns New transaction: it opens the same form as
+       a pop-up over the desk and keeps a started deal on hold if it is
+       left. A phone, a Ledger mounted without the desk, and a desk without
+       the guided form (this file's own sheet is the fallback) open the
+       form here as before. */
     const openNew = () => {
       if (dayClosed) {
         onOpenDayClose && onOpenDayClose();
+        return;
+      }
+      if (onNewDeal && window.CDOS && window.CDOS.TxModal && window.innerWidth > 430) {
+        onNewDeal(client || '');
         return;
       }
       setModal(true);
@@ -36416,7 +36858,8 @@ tr.void td{opacity:.5;text-decoration:line-through;}
   function CcyPicker({
     value,
     onChange,
-    disabled
+    disabled,
+    pill
   }) {
     const [open, setOpen] = useState(false);
     const [rect, setRect] = useState(null);
@@ -36448,7 +36891,28 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       if (!open && btnRef.current) setRect(btnRef.current.getBoundingClientRect());
       setOpen(o => !o);
     };
-    return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    return /*#__PURE__*/React.createElement(React.Fragment, null, pill ? /*#__PURE__*/React.createElement("button", {
+      ref: btnRef,
+      type: "button",
+      onClick: toggle,
+      className: "cd-v28-ccy"
+    }, (() => {
+      const F = window.CDOS.ratesUi && window.CDOS.ratesUi.Flag;
+      return F ? /*#__PURE__*/React.createElement("span", {
+        "aria-hidden": "true",
+        className: "cd-v28-flag"
+      }, /*#__PURE__*/React.createElement(F, {
+        code: value,
+        size: 22
+      })) : null;
+    })(), value, /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true",
+      className: "cd-v28-chev"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "chev",
+      s: 11,
+      c: CD.mute
+    }))) : /*#__PURE__*/React.createElement("button", {
       ref: btnRef,
       type: "button",
       onClick: toggle,
@@ -37431,7 +37895,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     chequeSchedule,
     onOpenCheques,
     serverBacked,
-    onServerPosted
+    onServerPosted,
+    deskPop,
+    parked,
+    onHold,
+    prefillDeal
   }) {
     const home = deskHome();
     const live = useMemo(() => rows.filter(r => r.status !== 'void'), [rows]);
@@ -37440,7 +37908,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       live.forEach(r => r.customer && s.add(r.customer));
       return Array.from(s).sort();
     }, [clients, live]);
-    const [type, setType] = useState('Currency Exchange');
+
+    /* A held deal the server kept comes back with what it was: its type,
+       its currencies and the amount as typed. It is priced afresh. */
+    const pd = prefillDeal || {};
+    const [type, setType] = useState(TYPE_LIST.includes(pd.type) ? pd.type : 'Currency Exchange');
     const meta = TYPE_META[type];
     const phoneSheet = useSyncExternalStore(subscribePhoneSheet, phoneSheetNow, () => false);
     const smsOn = !!(window.CDOS.smsConfigured && window.CDOS.smsConfigured());
@@ -37496,9 +37968,9 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     const sheetRef = useRef(null);
 
     // exchange
-    const [inCcy, setInCcy] = useState(home);
-    const [outCcy, setOutCcy] = useState('USD');
-    const [inAmt, setInAmt] = useState('');
+    const [inCcy, setInCcy] = useState(/^[A-Z]{3}$/.test(pd.from || '') ? pd.from : home);
+    const [outCcy, setOutCcy] = useState(/^[A-Z]{3}$/.test(pd.to || '') ? pd.to : 'USD');
+    const [inAmt, setInAmt] = useState(typeof pd.amount === 'string' ? pd.amount.replace(/,/g, '') : '');
     const [override, setOverride] = useState(false);
     const [manualRate, setManualRate] = useState('');
     const [lock, setLock] = useState(null);
@@ -37559,15 +38031,84 @@ tr.void td{opacity:.5;text-decoration:line-through;}
        is still there, and this confirm is not on that dialog. */
     const feeDefault = settings && settings.defaultFee != null ? String(settings.defaultFee) : '';
     const dealDirty = !!(String(customer || '').trim() || String(query || '').trim() || String(inAmt || '').trim() || type !== 'Currency Exchange' || inCcy !== home || outCcy !== 'USD' || override || tq || String(purpose || '').trim() || String(memo || '').trim() || String(cap.source || '').trim() || cap.thirdParty || String(benName || '').trim() || String(recvRef || '').trim() || String(chequeNumber || '').trim() || String(maker || '').trim() || String(draweeBank || '').trim() || chequeImage || endorsed || String(payee || '').trim() || String(biller || '').trim() || String(account || '').trim() || feeTyped && String(fee || '') !== feeDefault || marginAck || String(marginReason || '').trim() || String(identityNumber || '').trim() || reportSuspicion || usdLargeNotes != null || String(usdSerials || '').trim());
+    /* Opened as a pop-up over the desk (deskPop), leaving a started deal
+       does not lose it: the desk is told to put it on hold, and it keeps
+       this form mounted, drawing nothing, until it is picked up. Nothing
+       is posted and no cash moves. An empty deal just closes. The Ledger's
+       own New transaction passes no onHold and closes as it always has. */
+    const [kindOpen, setKindOpen] = useState(false);
+    /* v2.8 "Till after this deal": what this till holds now, from the
+       ledger, read once when the pop-up opens over a server-backed desk. */
+    const [tillNow, setTillNow] = useState(null);
+    useEffect(() => {
+      if (!deskPop || !serverBacked || typeof fetch !== 'function') return;
+      let live = true;
+      fetch('/api/ledger/till-balances', {
+        credentials: 'same-origin'
+      }).then(r => r.ok ? r.json() : null).then(d => {
+        if (live && d) setTillNow(d);
+      }).catch(() => {});
+      return () => {
+        live = false;
+      };
+    }, [deskPop, serverBacked]);
+    const holdNow = () => onHold({
+      customer: String(customer || query || '').trim(),
+      type,
+      amount: String(inAmt || '').trim(),
+      from: inCcy,
+      to: outCcy
+    });
     const requestClose = () => {
       if (phoneSheet && dealDirty) {
         setDiscardAsk(true);
+        return;
+      }
+      if (onHold && dealDirty) {
+        holdNow();
         return;
       }
       onClose();
     };
     useEffect(() => {
       const h = e => {
+        if (parked) return;
+        /* H puts a started deal on hold, as the design file's pop-up says,
+           unless a field is being typed in. */
+        if ((e.key === 'h' || e.key === 'H') && onHold && dealDirty && !e.metaKey && !e.ctrlKey && !e.altKey && !present && !addFlow && !quickChk && !recordId && !discardAsk) {
+          const t = e.target;
+          const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+          if (!typing) {
+            e.preventDefault();
+            holdNow();
+            return;
+          }
+        }
+        /* v2.8 over the desk: F flips the deal, T opens the kind. Never
+           while a field has the cursor. */
+        if (deskPop && !e.metaKey && !e.ctrlKey && !e.altKey && !present && !addFlow && !quickChk && !recordId && !discardAsk) {
+          const t2 = e.target;
+          const typing2 = t2 && (t2.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t2.tagName || ''));
+          if (!typing2 && (e.key === 'f' || e.key === 'F') && type === 'Currency Exchange') {
+            e.preventDefault();
+            setInCcy(outCcy);
+            setOutCcy(inCcy);
+            setLock(null);
+            setOverride(false);
+            setManualRate('');
+            return;
+          }
+          if (!typing2 && (e.key === 't' || e.key === 'T')) {
+            e.preventDefault();
+            setKindOpen(o => !o);
+            return;
+          }
+          if (e.key === 'Escape' && kindOpen) {
+            e.preventDefault();
+            setKindOpen(false);
+            return;
+          }
+        }
         if (e.key !== 'Escape' || present || addFlow || quickChk || recordId) return;
         if (discardAsk) {
           setDiscardAsk(false);
@@ -37577,11 +38118,15 @@ tr.void td{opacity:.5;text-decoration:line-through;}
           setDiscardAsk(true);
           return;
         }
+        if (onHold && dealDirty) {
+          holdNow();
+          return;
+        }
         onClose();
       };
       document.addEventListener('keydown', h);
       return () => document.removeEventListener('keydown', h);
-    }, [onClose, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty]);
+    }, [onClose, onHold, parked, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty, customer, query, type, inAmt, inCcy, outCcy, kindOpen, deskPop]);
     /* The soft keyboard shrinks the visual viewport and leaves the layout
        viewport tall, so a footer pinned to the layout bottom sits under
        the keys. The sheet tracks the visual viewport, and the footer sits
@@ -38591,8 +39136,13 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     } : null;
 
     /* ---------------- render ---------------- */
+    /* A deal on hold draws nothing. The form's state is this component's,
+       not the page's, so it is all still here when the deal is picked up;
+       and with nothing drawn there is never a second form on the page. */
+    if (parked) return null;
     return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-      className: "cd-tx-overlay fixed inset-0 flex items-center justify-center p-4",
+      className: 'cd-tx-overlay fixed inset-0 flex items-center justify-center p-4' + (deskPop ? ' desk-pop' : ''),
+      "data-deal-pop": deskPop ? 'open' : undefined,
       style: {
         background: 'var(--cd-scrim)',
         zIndex: addFlow || quickChk || recordId ? 8000 : 9200
@@ -38617,7 +39167,59 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         borderBottom: `1px solid ${CD.line}`,
         background: 'var(--cd-panel)'
       }
-    }, /*#__PURE__*/React.createElement("div", {
+    }, deskPop ? /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-headl",
+      "data-v28-head": true
+    }, /*#__PURE__*/React.createElement("h2", {
+      className: "cd-v28-title"
+    }, "New transaction"), /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-kindwrap"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-v28-kind": true,
+      "aria-haspopup": "menu",
+      "aria-expanded": kindOpen,
+      onClick: () => setKindOpen(o => !o),
+      className: "cd-v28-kind"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: meta.icon,
+      s: 15,
+      c: CD.ink
+    }), " ", meta.short, " ", /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true",
+      className: "cd-v28-chev"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "chev",
+      s: 11,
+      c: CD.mute
+    }))), kindOpen && /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-kinds",
+      role: "menu",
+      "data-v28-kinds": true
+    }, TYPE_LIST.map(t => {
+      const m2 = TYPE_META[t];
+      const on = type === t;
+      return /*#__PURE__*/React.createElement("button", {
+        key: t,
+        type: "button",
+        role: "menuitem",
+        className: on ? 'on' : '',
+        onClick: () => {
+          setType(t);
+          setKindOpen(false);
+        }
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: m2.icon,
+        s: 15,
+        c: on ? CD.green : CD.mute
+      }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, m2.short), /*#__PURE__*/React.createElement("i", null, m2.blurb)), on && /*#__PURE__*/React.createElement(Ic, {
+        n: "check",
+        s: 13,
+        c: CD.green
+      }));
+    }))), /*#__PURE__*/React.createElement("span", {
+      className: "cd-tx-quiet cd-v28-who"
+    }, me.name, " \xB7 ", phoneDay(TODAY))) : /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5"
     }, /*#__PURE__*/React.createElement("span", {
       className: "grid place-items-center",
@@ -38641,7 +39243,36 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       style: {
         color: CD.mute
       }
-    }, meta.short, " \xB7 ", me.name, " \xB7 ", phoneDay(TODAY)))), /*#__PURE__*/React.createElement("button", {
+    }, meta.short, " \xB7 ", me.name, " \xB7 ", phoneDay(TODAY)))), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-1.5"
+    }, deskPop && /*#__PURE__*/React.createElement("span", {
+      className: "cd-v28-keys",
+      "aria-hidden": "true"
+    }, "H holds \xB7 T changes the kind", isExchange ? ' · F flips' : ''), deskPop && onHold && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-deal-hold": true,
+      onClick: () => dealDirty && holdNow(),
+      disabled: !dealDirty,
+      title: dealDirty ? 'Put this deal on hold (H)' : 'Nothing to hold yet',
+      className: "cd-tx-hold flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-semibold",
+      style: {
+        borderRadius: 8,
+        border: `1px solid ${CD.line}`,
+        background: 'transparent',
+        color: dealDirty ? CD.ink : CD.faint,
+        cursor: dealDirty ? 'pointer' : 'default'
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "clock",
+      s: 13,
+      c: dealDirty ? CD.ink : CD.faint
+    }), " Hold ", /*#__PURE__*/React.createElement("kbd", {
+      style: {
+        fontFamily: 'Space Mono, monospace',
+        fontSize: 10,
+        color: CD.faint
+      }
+    }, "H")), /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: requestClose,
       "aria-label": "Close",
@@ -38653,9 +39284,9 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       n: "x",
       s: 18,
       c: CD.mute
-    }))), /*#__PURE__*/React.createElement("div", {
+    })))), /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-scroll"
-    }, /*#__PURE__*/React.createElement("div", {
+    }, !deskPop && /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-types-bar flex-none px-5 pt-3.5 pb-3",
       style: {
         borderBottom: `1px solid ${CD.line}`,
@@ -38709,8 +39340,11 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }
     }, /*#__PURE__*/React.createElement("div", {
       "data-req-field": "cust",
-      className: missField === 'cust' ? 'cd-tx-missing' : undefined
-    }, /*#__PURE__*/React.createElement(CustomerPicker, {
+      className: (missField === 'cust' ? 'cd-tx-missing' : '') + (deskPop ? ' cd-v28-cust' : '') || undefined
+    }, deskPop && /*#__PURE__*/React.createElement("span", {
+      className: "v28-step",
+      "aria-hidden": "true"
+    }, "1"), /*#__PURE__*/React.createElement(CustomerPicker, {
       label: custLabel,
       hint: idRequired ? 'ID required' : 'optional',
       value: customer,
@@ -38830,13 +39464,88 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     }), /*#__PURE__*/React.createElement("span", {
       className: "cd-tx-id-need-label"
     }, rec && rec.idStanding && rec.idStanding.onFile ? `${rec && rec.idType || 'ID'} on file${rec && rec.idExpiry ? ` · exp ${phoneSheet ? phoneDay(rec.idExpiry) : rec.idExpiry}` : ''}` : `${rec && rec.idType || 'ID'} typed by hand${rec && rec.idExpiry ? ` · exp ${phoneSheet ? phoneDay(rec.idExpiry) : rec.idExpiry}` : ''}`)), isExchange && /*#__PURE__*/React.createElement("div", {
-      className: "p-3.5",
+      className: 'p-3.5' + (deskPop ? ' cd-v28-card' : ''),
       style: {
         background: 'var(--cd-panel)',
         border: `1px solid ${CD.line}`,
         borderRadius: 12
       }
-    }, /*#__PURE__*/React.createElement(Lbl, null, "Customer pays in"), /*#__PURE__*/React.createElement("div", {
+    }, deskPop ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-gg",
+      "data-v28-exchange": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "gg-side"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "gg-k"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "v28-step"
+    }, "2"), "Customer gives"), /*#__PURE__*/React.createElement("span", {
+      className: "sr-only"
+    }, "Customer pays in"), /*#__PURE__*/React.createElement("div", {
+      "data-req-field": "amt",
+      className: 'cd-money gg-money' + (missField === 'amt' ? ' cd-tx-missing' : '')
+    }, /*#__PURE__*/React.createElement(CcyPicker, {
+      pill: true,
+      value: inCcy,
+      onChange: v => {
+        setInCcy(v);
+        resetPricing();
+      }
+    }), /*#__PURE__*/React.createElement("input", {
+      value: (() => {
+        const t = String(inAmt || '');
+        const m = /^(\d+)(\.\d*)?$/.exec(t);
+        return m ? m[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (m[2] || '') : t;
+      })(),
+      onChange: e => {
+        /* v2.8: commas go in as you type; what is kept is the
+           plain figure. One ticket stops at nine digits. */
+        const raw = e.target.value.replace(/,/g, '');
+        if (raw !== '' && !/^\d{0,9}(\.\d{0,8})?$/.test(raw)) return;
+        setInAmt(raw);
+      },
+      inputMode: "decimal",
+      autoFocus: true,
+      placeholder: "0.00",
+      "aria-label": "Customer pays in",
+      className: "gg-amt",
+      "data-len": String(inAmt || '').length > 9 ? 'long' : String(inAmt || '').length > 6 ? 'mid' : ''
+    }))), /*#__PURE__*/React.createElement("div", {
+      className: "gg-mid cd-tx-rate-line"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "cd-tx-rate-shown gg-rate"
+    }, exchangeRateLine || (quotePending ? 'Pending' : '')), /*#__PURE__*/React.createElement("div", {
+      className: "gg-track"
+    }, /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: swap,
+      title: "Flip the deal (F)",
+      "aria-label": "Swap",
+      className: "cd-tx-swap gg-dot"
+    }), /*#__PURE__*/React.createElement("span", null)), /*#__PURE__*/React.createElement("span", {
+      "data-side": dealSide || '',
+      className: "cd-tx-side gg-sidelbl"
+    }, (override ? 'Hand rate' : lockLive ? 'Held rate' : 'Shop rate') + ' · ' + (dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross')), /*#__PURE__*/React.createElement(SheetRateNote, {
+      on: liveFace.rounded,
+      hold: quotePending
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "gg-side right"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "gg-k"
+    }, "Customer gets"), /*#__PURE__*/React.createElement("div", {
+      className: "cd-money gg-money"
+    }, /*#__PURE__*/React.createElement(CcyPicker, {
+      pill: true,
+      value: outCcy,
+      onChange: v => {
+        setOutCcy(v);
+        resetPricing();
+      }
+    }), /*#__PURE__*/React.createElement("div", {
+      className: 'gg-amt cd-tx-receive' + (shownOut ? '' : ' none')
+    }, shownOut ? unitText(shownOut, outCcy) : quotePending ? 'Pending' : 'Not set')))), /*#__PURE__*/React.createElement("div", {
+      className: "gg-hint"
+    }, "Type what they give. The other side is quoted.")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Lbl, null, "Customer pays in"), /*#__PURE__*/React.createElement("div", {
       "data-req-field": "amt",
       className: missField === 'amt' ? 'cd-tx-missing' : undefined
     }, /*#__PURE__*/React.createElement(Money, {
@@ -38891,7 +39600,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       accent: CD.green,
       mark: "cd-tx-receive",
       big: true
-    }), /*#__PURE__*/React.createElement("div", {
+    })), /*#__PURE__*/React.createElement("div", {
       className: "grid grid-cols-2 gap-2 mt-3"
     }, /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-rate-field"
@@ -39002,7 +39711,22 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       n: "pencil",
       s: 11,
       c: override ? 'var(--cd-on-ink)' : CD.ink
-    }), " ", override ? 'Hand-priced' : 'Override'))), isExchange && tq && /*#__PURE__*/React.createElement("div", {
+    }), " ", override ? 'Hand-priced' : deskPop ? 'Change the rate' : 'Override'))), deskPop && isExchange && /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-record",
+      "data-v28-record": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "rk"
+    }, "On the record"), /*#__PURE__*/React.createElement("div", {
+      className: "rr"
+    }, /*#__PURE__*/React.createElement("span", null, "Customer"), /*#__PURE__*/React.createElement("b", {
+      className: customer ? '' : 'amber'
+    }, customer ? customer : 'Not chosen yet')), /*#__PURE__*/React.createElement("div", {
+      className: "rr"
+    }, /*#__PURE__*/React.createElement("span", null, "Report"), /*#__PURE__*/React.createElement("b", {
+      className: single ? 'red' : ''
+    }, paused ? 'Rules not set' : single ? (regime.largeCode || 'Report') + ' due' : 'None due')), /*#__PURE__*/React.createElement("div", {
+      className: "rn"
+    }, paused ? 'The desk cannot say what this amount needs until the rules are set.' : single ? 'This amount is reportable. The desk files it from the posted deal.' : idRequired ? 'ID is needed at this amount.' : 'Nothing more is needed at this amount.')), isExchange && tq && /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5 px-3 py-2.5 tg-bub",
       style: {
         background: '#F2E6DD',
@@ -39644,7 +40368,105 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }
     }, /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-rail-scroll flex-1 overflow-auto p-4 space-y-3"
-    }, /*#__PURE__*/React.createElement("div", {
+    }, deskPop && isExchange && (() => {
+      const fmtLine = v => v == null ? null : fmt(v, home).replace(/\.00$/, '');
+      const marks = [{
+        k: 'under',
+        at: idFloor,
+        label: idFloor != null ? 'Under ' + fmtLine(idFloor) : 'Any amount'
+      }];
+      if (idFloor != null) marks.push({
+        k: 'id',
+        at: idFloor,
+        label: 'From ' + fmtLine(idFloor)
+      });
+      if (TH != null) marks.push({
+        k: 'report',
+        at: TH,
+        label: 'From ' + fmtLine(TH)
+      });
+      const v = unpriced ? 0 : inCadEquiv || 0;
+      const stage = TH != null && single ? 'report' : idFloor != null && v >= idFloor ? 'id' : 'under';
+      const said = paused ? 'The rules are not set, so the desk cannot say yet.' : stage === 'report' ? 'ID, and a ' + (regime.largeCode || 'report') + ' is due.' : stage === 'id' ? 'A name and their ID.' : 'A name. No ID needed.';
+      const packName = packNow && (packNow.name || packNow.jurisdiction);
+      return /*#__PURE__*/React.createElement("div", {
+        className: "cd-v28-needs",
+        "data-v28-needs": true,
+        "data-stage": stage
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "nh"
+      }, /*#__PURE__*/React.createElement("span", null, "What this amount needs"), packName && /*#__PURE__*/React.createElement("b", null, packName, " rules")), /*#__PURE__*/React.createElement("div", {
+        className: "nbar",
+        style: {
+          gridTemplateColumns: 'repeat(' + marks.length + ', 1fr)'
+        }
+      }, marks.map(m => /*#__PURE__*/React.createElement("span", {
+        key: m.k,
+        className: m.k === stage ? 'on' : marks.findIndex(x => x.k === m.k) < marks.findIndex(x => x.k === stage) ? 'past' : ''
+      }))), /*#__PURE__*/React.createElement("div", {
+        className: "nlab",
+        style: {
+          gridTemplateColumns: 'repeat(' + marks.length + ', 1fr)'
+        }
+      }, marks.map(m => /*#__PURE__*/React.createElement("span", {
+        key: m.k,
+        className: m.k === stage ? 'on' : ''
+      }, m.label))), /*#__PURE__*/React.createElement("div", {
+        className: "nsay"
+      }, said));
+    })(), deskPop && isExchange && tillNow && (() => {
+      const minor = (v, p) => {
+        const t = String(v == null ? '' : v).replace(/,/g, '').trim();
+        if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+        const neg = t[0] === '-';
+        const [w, f = ''] = t.replace('-', '').split('.');
+        const frac = (f + '0'.repeat(p)).slice(0, p);
+        const n = BigInt(w + frac);
+        return neg ? -n : n;
+      };
+      const show = (n, p) => {
+        const neg = n < 0n;
+        let a = (neg ? -n : n).toString().padStart(p + 1, '0');
+        const w = p ? a.slice(0, -p) : a;
+        const f = p ? a.slice(-p) : '';
+        return (neg ? '−' : '') + w.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p ? '.' + f : '');
+      };
+      const placesOf = c => typeof currencyPlaces === 'function' ? currencyPlaces(c) : 2;
+      const rowsT = [inCcy, outCcy].filter((c, i, a) => a.indexOf(c) === i).map(c => {
+        const p = placesOf(c);
+        const now = tillNow.balances && tillNow.balances[c] != null ? minor(tillNow.balances[c], p) : null;
+        const inn = c === inCcy && amtN > 0 ? minor(inAmt, p) : 0n;
+        const out = c === outCcy && shownOut != null ? minor(shownOut, p) : null;
+        const delta = (inn || 0n) - (c === outCcy ? out || 0n : 0n);
+        const known = c !== outCcy || shownOut != null || !(amtN > 0);
+        return {
+          c,
+          p,
+          now,
+          delta,
+          known
+        };
+      });
+      return /*#__PURE__*/React.createElement("div", {
+        className: "cd-v28-till",
+        "data-v28-till": true
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "th"
+      }, /*#__PURE__*/React.createElement("span", null, tillNow.tillId ? 'Till after this deal' : 'Till after this deal'), /*#__PURE__*/React.createElement("span", null, "This deal"), /*#__PURE__*/React.createElement("span", null, "Then holds")), tillNow.amountsWithheld ? /*#__PURE__*/React.createElement("div", {
+        className: "tw"
+      }, "Another person holds this till, so its amounts are not shown here.") : rowsT.map(r => /*#__PURE__*/React.createElement("div", {
+        key: r.c,
+        className: "tr"
+      }, /*#__PURE__*/React.createElement("b", null, r.c), /*#__PURE__*/React.createElement("span", {
+        className: r.delta < 0n ? 'neg' : ''
+      }, r.known ? r.delta === 0n ? show(0n, r.p) : (r.delta > 0n ? '+' : '') + show(r.delta, r.p) : 'Pending'), /*#__PURE__*/React.createElement("span", {
+        className: r.now != null && r.known && r.now + r.delta < 0n ? 'short' : ''
+      }, r.now == null ? 'Not on record' : r.known ? show(r.now + r.delta, r.p) : show(r.now, r.p)))), !tillNow.amountsWithheld && feeN > 0 && /*#__PURE__*/React.createElement("div", {
+        className: "tw"
+      }, "The fee is not in these figures."), !tillNow.amountsWithheld && rowsT.some(r => r.now != null && r.known && r.now + r.delta < 0n) && /*#__PURE__*/React.createElement("div", {
+        className: "tw short"
+      }, "The drawer cannot pay this deal from what it holds."));
+    })(), /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-ticket",
       style: {
         background: CD.ink,
@@ -39798,7 +40620,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         color: CD.faint,
         fontFamily: 'Space Mono, monospace'
       }
-    }, "Before you post"), /*#__PURE__*/React.createElement("span", {
+    }, deskPop ? 'Before you pay out' : 'Before you post'), /*#__PURE__*/React.createElement("span", {
       "data-testid": "before-you-post",
       className: "cd-tx-kicker cd-tx-quiet text-[10px] px-1.5 py-0.5",
       style: {
@@ -39951,7 +40773,14 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       style: {
         color: CD.mute
       }
-    }, "Cancel"))))), discardAsk && /*#__PURE__*/React.createElement("div", {
+    }, "Cancel"))))), deskPop && /*#__PURE__*/React.createElement("div", {
+      className: "cd-v28-strip",
+      "data-v28-strip": true
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "d"
+    }), /*#__PURE__*/React.createElement("b", null, serverQuote ? 'Frozen quote' : 'Draft'), isExchange && dealSide && /*#__PURE__*/React.createElement("span", null, dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross ' + inCcy + ' to ' + outCcy), !isExchange && /*#__PURE__*/React.createElement("span", null, meta.short), /*#__PURE__*/React.createElement("span", null, me.name), /*#__PURE__*/React.createElement("span", null, phoneDay(TODAY), " \xB7 ", window.CDOS.deskTime ? window.CDOS.deskTime(new Date(nowMs), settings && settings.timeFormat, settings && settings.timezone || 'America/Toronto') : ''), packNow && (packNow.name || packNow.jurisdiction) && /*#__PURE__*/React.createElement("span", {
+      className: "r"
+    }, packNow.name || packNow.jurisdiction, " rules")), discardAsk && /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-discard",
       onMouseDown: e => {
         e.stopPropagation();
@@ -74962,88 +75791,221 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   }
 
   /* ---- B · desk lock / PIN unlock ------------------------------------- */
+  /* This used to count four digits and open on a timer. Nothing was
+     checked, so any four digits opened the desk. The keypad is now the
+     shared PinPrompt, and only the server's yes calls onUnlock.
+     The desk stays visible behind frosted glass. The keypad comes up
+     when Unlock is pressed, and Cancel returns here, still locked. */
+  const frostCss = '@keyframes cdFrostIn{from{opacity:0}to{opacity:1}}' + '@keyframes cdFrostCard{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}' + '.cd-frost-go{transition:transform .15s ease,filter .15s ease}.cd-frost-go:hover{filter:brightness(.93);transform:translateY(-1px)}.cd-frost-go:active{transform:scale(.98)}' + '.cd-frost-go:focus-visible{outline:3px solid rgba(31,138,76,0.35);outline-offset:3px}' + '.cd-frost-link:hover{background:rgba(255,255,255,0.4)}' + '@media (prefers-reduced-motion: reduce){[data-desk-lock],[data-desk-lock] *{animation:none!important;transition:none!important}}';
   function LockDesk({
     operator,
+    time,
     onUnlock,
     onSwitch,
     onSignout
   }) {
-    const [pin, setPin] = useState('');
-    const [verifying, setVerifying] = useState(false);
-    const push = d => {
-      if (verifying || pin.length >= 4) return;
-      const n = (pin + d).slice(0, 4);
-      setPin(n);
-      if (n.length === 4) {
-        setVerifying(true);
-        setTimeout(onUnlock, 850);
-      }
+    const [asking, setAsking] = useState(false);
+    const night = document.documentElement.getAttribute('data-cdtheme') === 'dark';
+    const name = operator && operator.name || '';
+    const Pin = window.CDOS.PinPrompt;
+    /* "J. Masri" has no first name to use, so the whole name is said. */
+    const notWho = firstOf(name).length > 1 ? firstOf(name) : name || 'you';
+    const glass = night ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.62)';
+    const link = {
+      minHeight: 44,
+      padding: '0 12px',
+      borderRadius: 8,
+      background: 'none',
+      border: 0,
+      cursor: 'pointer',
+      fontFamily: "'Archivo', system-ui, sans-serif"
     };
     return /*#__PURE__*/React.createElement("div", {
-      style: Scrim
-    }, /*#__PURE__*/React.createElement("style", null, cdKeyframes), /*#__PURE__*/React.createElement("div", {
-      style: PinCard
-    }, /*#__PURE__*/React.createElement(Pill, null, "Desk locked"), /*#__PURE__*/React.createElement(Avatar, {
-      name: operator && operator.name
-    }), /*#__PURE__*/React.createElement("div", {
+      "data-desk-lock": asking ? 'asking' : 'locked',
       style: {
-        fontSize: 24,
-        fontWeight: 800,
-        letterSpacing: '-0.01em',
-        marginBottom: 4
+        position: 'fixed',
+        inset: 0,
+        zIndex: 9000,
+        display: 'grid',
+        placeItems: 'center',
+        padding: 20,
+        overflow: 'auto',
+        ...(night ? NIGHT : VARS),
+        background: night ? 'rgba(22,21,19,0.5)' : 'rgba(246,243,236,0.42)',
+        backdropFilter: 'blur(26px) saturate(150%)',
+        WebkitBackdropFilter: 'blur(26px) saturate(150%)',
+        animation: 'cdFrostIn .45s ease both'
       }
-    }, 'Welcome back, ' + (firstOf(operator && operator.name) || 'there')), /*#__PURE__*/React.createElement("div", {
-      style: {
-        fontSize: 13.5,
-        color: 'var(--si-mute)',
-        marginBottom: 4
-      }
-    }, "Enter your PIN \u2014 the session's still live."), /*#__PURE__*/React.createElement(Dots, {
-      n: 4,
-      filled: pin.length
-    }), /*#__PURE__*/React.createElement(Keypad, {
-      value: pin,
-      max: 4,
-      onDigit: push,
-      onBack: () => {
-        if (!verifying) setPin(pin.slice(0, -1));
-      },
-      leftLabel: null,
-      verifying: verifying
-    }), /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("style", null, frostCss), !asking && /*#__PURE__*/React.createElement("div", {
       style: {
         display: 'flex',
-        justifyContent: 'center',
-        gap: 20,
-        marginTop: 18,
+        flexDirection: 'column',
+        alignItems: 'center',
+        textAlign: 'center',
+        maxWidth: '100%',
+        animation: 'cdFrostCard .5s cubic-bezier(.2,.8,.2,1) .05s both'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      "aria-hidden": "true",
+      style: {
+        width: 46,
+        height: 46,
+        borderRadius: '50%',
+        display: 'grid',
+        placeItems: 'center',
+        background: glass,
+        border: '1px solid var(--si-line)'
+      }
+    }, /*#__PURE__*/React.createElement("svg", {
+      viewBox: "0 0 24 24",
+      width: "19",
+      height: "19",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2"
+    }, /*#__PURE__*/React.createElement("rect", {
+      x: "5",
+      y: "11",
+      width: "14",
+      height: "10",
+      rx: "2"
+    }), /*#__PURE__*/React.createElement("path", {
+      d: "M8 11V8a4 4 0 0 1 8 0v3"
+    }))), time ? /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontSize: 'clamp(44px, 12vw, 64px)',
+        fontWeight: 800,
+        lineHeight: 1,
+        letterSpacing: '-0.02em',
+        marginTop: 18
+      }
+    }, time) : null, /*#__PURE__*/React.createElement("div", {
+      style: {
+        fontFamily: MONO,
+        fontSize: 10,
+        fontWeight: 700,
+        letterSpacing: '0.2em',
+        textTransform: 'uppercase',
+        color: 'var(--si-mute)',
+        marginTop: 10
+      }
+    }, "Desk locked"), /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 10,
+        marginTop: 22,
+        padding: '7px 14px 7px 7px',
+        borderRadius: 999,
+        background: glass,
+        border: '1px solid var(--si-line)',
+        textAlign: 'left',
+        maxWidth: '100%'
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true",
+      style: {
+        width: 32,
+        height: 32,
+        flex: 'none',
+        borderRadius: '50%',
+        background: 'var(--si-ink)',
+        color: 'var(--si-paper)',
+        display: 'grid',
+        placeItems: 'center',
+        fontFamily: MONO,
+        fontSize: 10.5,
+        fontWeight: 700
+      }
+    }, initialsOf(name)), /*#__PURE__*/React.createElement("span", {
+      style: {
+        minWidth: 0
+      }
+    }, /*#__PURE__*/React.createElement("b", {
+      style: {
+        display: 'block',
+        fontSize: 13
+      }
+    }, name), operator && operator.role ? /*#__PURE__*/React.createElement("span", {
+      style: {
+        display: 'block',
+        fontFamily: MONO,
+        fontSize: 9,
+        letterSpacing: '0.1em',
+        textTransform: 'uppercase',
+        color: 'var(--si-mute)',
+        marginTop: 2
+      }
+    }, operator.role) : null)), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      autoFocus: true,
+      className: "cd-frost-go",
+      onClick: () => setAsking(true),
+      style: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 9,
+        marginTop: 22,
+        height: 48,
+        padding: '0 26px 0 22px',
+        borderRadius: 999,
+        border: 0,
+        background: 'var(--si-primary)',
+        color: '#fff',
+        fontFamily: "'Archivo', system-ui, sans-serif",
+        fontSize: 15,
+        fontWeight: 700,
+        cursor: 'pointer',
+        boxShadow: '0 14px 30px -12px rgba(31,138,76,0.75), inset 0 1px 0 rgba(255,255,255,0.25)'
+      }
+    }, /*#__PURE__*/React.createElement("svg", {
+      "aria-hidden": "true",
+      viewBox: "0 0 24 24",
+      width: "17",
+      height: "17",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2.2"
+    }, /*#__PURE__*/React.createElement("rect", {
+      x: "5",
+      y: "11",
+      width: "14",
+      height: "10",
+      rx: "2"
+    }), /*#__PURE__*/React.createElement("path", {
+      d: "M8 11V8a4 4 0 0 1 7.6-1.7"
+    })), "Unlock"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "cd-frost-link",
+      onClick: onSwitch,
+      style: {
+        ...link,
+        marginTop: 10,
+        fontSize: 12.5,
+        fontWeight: 600,
+        color: 'var(--si-ink)',
+        textDecoration: 'underline',
+        textUnderlineOffset: 3
+      }
+    }, 'Not ' + notWho + '? Switch person'), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "cd-frost-link",
+      onClick: onSignout,
+      style: {
+        ...link,
         fontFamily: MONO,
         fontSize: 10.5,
         fontWeight: 700,
-        letterSpacing: '0.06em'
+        letterSpacing: '0.06em',
+        color: 'var(--si-flag)'
       }
-    }, /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      onClick: onSwitch,
-      style: {
-        background: 'none',
-        border: 'none',
-        color: 'var(--si-plum)',
-        cursor: 'pointer'
-      }
-    }, "Switch operator"), /*#__PURE__*/React.createElement("span", {
-      style: {
-        color: 'var(--si-faint)'
-      }
-    }, "\xB7"), /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      onClick: onSignout,
-      style: {
-        background: 'none',
-        border: 'none',
-        color: 'var(--si-flag)',
-        cursor: 'pointer'
-      }
-    }, "Sign out"))));
+    }, "Sign out")), asking && Pin ? /*#__PURE__*/React.createElement(Pin, {
+      title: "Unlock the desk",
+      sub: name,
+      name: name,
+      onOk: onUnlock,
+      onCancel: () => setAsking(false)
+    }) : null);
   }
 
   /* ---- C · operator handover ------------------------------------------ */
@@ -78957,6 +79919,1469 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), " Back to sign-in")));
   }
 
+  /* ====================== DESK SEARCH (the tools bar's Search) ======================
+     Built to the search in the design file: one box for customers, deals,
+     apps and actions. Deals are read with the Ledger's own search
+     (window.CDOS.makeSearch), over the same rows the Ledger shows this
+     person, and only when their dock has the Ledger; customers only when
+     it has Clients. The summary row adds them up with the Ledger's own
+     sumDealHome, so its total is the Ledger's for the same deals.
+     "Needs attention" is the list Home and the bell show, nothing new.
+     Before anything is typed it lists the customers of the newest deals.
+     Not here yet, from the design file: totals by teller and by kind. */
+  function DeskSearch({
+    rows,
+    flags,
+    clients,
+    apps,
+    seeDeals,
+    seeClients,
+    actions,
+    onApp,
+    onClient,
+    onClientDeals,
+    onNewDealFor,
+    onDeals,
+    onClose,
+    attention,
+    onAttention
+  }) {
+    const [q, setQ] = useState('');
+    const [scope, setScope] = useState('all');
+    const [sel, setSel] = useState(0);
+    const SCOPES = [['all', 'All'], ['customer', 'Customers'], ['deal', 'Deals'], ['need', 'Needs attention']];
+    /* The examples are the Ledger search's own, so every one of them reads. */
+    const TRY = (window.CDOS.SEARCH_EXAMPLES || []).slice(0, 5).map(x => x[0]);
+    const inits = nm => String(nm || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+    const amt = (v, c) => v == null || v === '' ? '' : Number(v).toLocaleString(undefined, {
+      maximumFractionDigits: 3
+    }) + (c ? ' ' + c : '');
+    const day = d => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
+      return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric'
+      }) : d || '';
+    };
+    const found = useMemo(() => {
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const has = hay => {
+        const h = String(hay || '').toLowerCase();
+        return words.every(w => h.indexOf(w) > -1);
+      };
+      const search = window.CDOS.makeSearch(q);
+      const want = k => scope === 'all' || scope === k;
+      const live = seeDeals ? rows.filter(r => r.status !== 'void') : [];
+      const deals = seeDeals && words.length ? live.filter(r => search.match(r, (flags || {})[r.id] || {})).sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))) : [];
+      const custs = seeClients && words.length ? Object.keys(clients || {}).filter(n => has(n)) : [];
+      const out = [];
+      /* Before anything is typed: the customers of the newest deals, so the
+         person who was just here is one key away. Only customers on file,
+         and only for someone who has both the Ledger and Clients. */
+      if (!words.length && seeDeals && seeClients && (scope === 'all' || scope === 'customer')) {
+        const seen = [];
+        live.slice().sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))).forEach(r => {
+          if (r.customer && (clients || {})[r.customer] && !seen.includes(r.customer) && seen.length < 5) seen.push(r.customer);
+        });
+        seen.forEach((n, i) => {
+          const c = live.filter(r => r.customer === n).length;
+          out.push({
+            k: 'customer',
+            name: n,
+            title: n,
+            sub: c === 1 ? '1 deal' : c + ' deals',
+            group: i ? '' : 'Recent customers'
+          });
+        });
+      }
+      /* The total is the Ledger's own (window.CDOS.sumDealHome): the home
+         leg of each deal, in the desk's money. A deal with no home leg is
+         counted apart, never guessed. */
+      const home = deskHome() || 'CAD';
+      const vol = deals.length && window.CDOS.sumDealHome ? window.CDOS.sumDealHome(deals, home) : null;
+      const totalText = vol && vol.total != null ? home + ' ' + Number(vol.total).toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }) : '';
+      if (deals.length && want('deal')) out.push({
+        k: 'sum',
+        title: deals.length === 1 ? '1 deal matches' : deals.length + ' deals match',
+        sub: totalText ? totalText + ' paid in' + (vol.unvalued ? ' \u00b7 ' + vol.unvalued + ' with no ' + home + ' leg' : '') : 'See them in the Ledger',
+        total: totalText,
+        unvalued: vol ? vol.unvalued : 0,
+        group: 'Summary'
+      });
+      if (want('customer')) custs.slice(0, 5).forEach((n, i) => {
+        const c = live.filter(r => r.customer === n).length;
+        out.push({
+          k: 'customer',
+          name: n,
+          title: n,
+          sub: seeDeals ? c === 1 ? '1 deal' : c + ' deals' : 'Customer',
+          group: i ? '' : 'Customers'
+        });
+      });
+      if (want('deal')) deals.slice(0, 8).forEach((d, i) => out.push({
+        k: 'deal',
+        d,
+        title: (d.type || 'Deal') + ', ' + amt(d.inAmt, d.inCcy),
+        sub: (d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date),
+        right: d.ref || '',
+        group: i ? '' : 'Deals \u00b7 ' + deals.length,
+        more: i === 7 && deals.length > 8 ? deals.length - 8 : 0
+      }));
+      /* What needs attention is the same list Home and the bell show: one
+         row for each record that needs someone. On its own chip it lists
+         them all before anything is typed. */
+      const needs = (attention || []).filter(c => scope === 'need' && !words.length || words.length && has(c.title + ' ' + c.tag + ' ' + c.body));
+      if (scope === 'need' || scope === 'all' && words.length) needs.slice(0, 8).forEach((c, i) => out.push({
+        k: 'need',
+        c,
+        icon: c.icon,
+        title: c.title,
+        sub: c.tag,
+        group: i ? '' : 'Needs attention \u00b7 ' + needs.length
+      }));
+      if (scope === 'all' && words.length) apps.filter(a => has(a.title + ' app')).slice(0, 6).forEach((a, i) => out.push({
+        k: 'app',
+        id: a.id,
+        icon: a.icon,
+        title: a.title,
+        sub: 'App',
+        group: i ? '' : 'Apps'
+      }));
+      if (scope === 'all') actions.filter(a => has(a.title + ' ' + a.sub + ' action')).forEach((a, i) => out.push({
+        k: 'action',
+        title: a.title,
+        sub: a.sub,
+        run: a.run,
+        group: i ? '' : 'Actions'
+      }));
+      return {
+        list: out,
+        chips: words.length ? search.chips : [],
+        deals,
+        empty: !words.length && scope !== 'need'
+      };
+    }, [q, scope, rows, clients, seeDeals, seeClients, attention]);
+    const list = found.list;
+    const at = Math.min(sel, Math.max(0, list.length - 1));
+    const cur = list[at];
+    const run = r => {
+      if (!r) return;
+      onClose();
+      if (r.k === 'customer') onClient(r.name);else if (r.k === 'deal') onClientDeals(r.d.customer);else if (r.k === 'sum') onDeals(q);else if (r.k === 'app') onApp(r.id);else if (r.k === 'need') onAttention(r.c);else if (r.run) r.run();
+    };
+    const key = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSel(Math.min(list.length - 1, at + 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSel(Math.max(0, at - 1));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        run(cur);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const i = SCOPES.findIndex(x => x[0] === scope);
+        setScope(SCOPES[(i + (e.shiftKey ? SCOPES.length - 1 : 1)) % SCOPES.length][0]);
+        setSel(0);
+      }
+    };
+    const row = (a, b) => /*#__PURE__*/React.createElement("div", {
+      className: "row"
+    }, /*#__PURE__*/React.createElement("span", null, a), /*#__PURE__*/React.createElement("b", null, b));
+    const preview = () => {
+      if (!cur) return /*#__PURE__*/React.createElement("div", {
+        className: "pv-empty"
+      }, "Names, amounts, dates, currencies and apps all work here, in any mix.");
+      if (cur.k === 'customer') {
+        const ds = rows.filter(r => seeDeals && r.status !== 'void' && r.customer === cur.name).slice(-4).reverse();
+        return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+          className: "pv-s"
+        }, /*#__PURE__*/React.createElement("div", {
+          className: "head"
+        }, /*#__PURE__*/React.createElement("span", {
+          className: "av"
+        }, inits(cur.name)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, cur.name), /*#__PURE__*/React.createElement("i", null, cur.sub))), ds.length > 0 && /*#__PURE__*/React.createElement("div", {
+          className: "k"
+        }, "Deals"), ds.map(d => /*#__PURE__*/React.createElement("div", {
+          key: d.id
+        }, row(day(d.date) + ' \u00b7 ' + (d.type || 'Deal'), amt(d.inAmt, d.inCcy))))), /*#__PURE__*/React.createElement("div", {
+          className: "acts"
+        }, /*#__PURE__*/React.createElement("button", {
+          type: "button",
+          className: "pri",
+          onClick: () => run(cur)
+        }, "Open in Clients"), seeDeals && onNewDealFor && /*#__PURE__*/React.createElement("button", {
+          type: "button",
+          onClick: () => {
+            onClose();
+            onNewDealFor(cur.name);
+          }
+        }, "New deal"), seeDeals && /*#__PURE__*/React.createElement("button", {
+          type: "button",
+          onClick: () => {
+            onClose();
+            onClientDeals(cur.name);
+          }
+        }, "All their deals")));
+      }
+      if (cur.k === 'deal') {
+        const d = cur.d;
+        return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+          className: "pv-s"
+        }, /*#__PURE__*/React.createElement("div", {
+          className: "big"
+        }, amt(d.inAmt, d.inCcy)), /*#__PURE__*/React.createElement("div", {
+          className: "bsub"
+        }, d.type || 'Deal'), /*#__PURE__*/React.createElement("div", {
+          className: "k"
+        }, "Details"), row('Customer', d.customer || 'Walk-in'), row('When', day(d.date) + (d.time ? ' \u00b7 ' + d.time : '')), d.outAmt != null && row('Paid out', amt(d.outAmt, d.outCcy)), d.ref && row('Reference', d.ref)), /*#__PURE__*/React.createElement("div", {
+          className: "acts"
+        }, /*#__PURE__*/React.createElement("button", {
+          type: "button",
+          className: "pri",
+          onClick: () => run(cur)
+        }, "Open in Ledger")));
+      }
+      if (cur.k === 'sum') return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+        className: "pv-s"
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "big"
+      }, found.deals.length), /*#__PURE__*/React.createElement("div", {
+        className: "bsub"
+      }, found.deals.length === 1 ? 'deal matches' : 'deals match', found.chips.length ? ' \u00b7 ' + found.chips.join(' \u00b7 ') : ''), cur.total && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+        className: "k"
+      }, "Paid in"), row('Total', cur.total), cur.unvalued > 0 && row('Not in the total', cur.unvalued === 1 ? '1 deal' : cur.unvalued + ' deals')), /*#__PURE__*/React.createElement("div", {
+        className: "k"
+      }, "Newest"), found.deals.slice(0, 4).map(d => /*#__PURE__*/React.createElement("div", {
+        key: d.id
+      }, row((d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), amt(d.inAmt, d.inCcy))))), /*#__PURE__*/React.createElement("div", {
+        className: "acts"
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "pri",
+        onClick: () => run(cur)
+      }, "Open in Ledger")));
+      if (cur.k === 'need') return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+        className: "pv-s"
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "big sm"
+      }, cur.c.title), /*#__PURE__*/React.createElement("div", {
+        className: "bsub"
+      }, cur.c.tag), /*#__PURE__*/React.createElement("p", {
+        className: "pv-body"
+      }, cur.c.body)), /*#__PURE__*/React.createElement("div", {
+        className: "acts"
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "pri",
+        onClick: () => run(cur)
+      }, cur.c.cta)));
+      return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+        className: "pv-s"
+      }, cur.k === 'app' && /*#__PURE__*/React.createElement("div", {
+        className: "appbig"
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: cur.icon,
+        s: 32
+      })), /*#__PURE__*/React.createElement("div", {
+        className: "big sm"
+      }, cur.title), /*#__PURE__*/React.createElement("div", {
+        className: "bsub"
+      }, cur.k === 'app' ? 'App on this desk' : cur.sub)), /*#__PURE__*/React.createElement("div", {
+        className: "acts"
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "pri",
+        onClick: () => run(cur)
+      }, cur.k === 'app' ? 'Open' : 'Go')));
+    };
+    return /*#__PURE__*/React.createElement("div", {
+      className: "spot",
+      role: "dialog",
+      "aria-label": "Search this desk",
+      "data-desk-search": true,
+      onMouseDown: e => {
+        if (e.target === e.currentTarget) onClose();
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "box"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "hd"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "search",
+      s: 22,
+      c: "var(--mute)"
+    }), /*#__PURE__*/React.createElement("input", {
+      type: "text",
+      autoFocus: true,
+      autoComplete: "off",
+      spellCheck: "false",
+      value: q,
+      placeholder: "Search customers, deals, dates, apps",
+      "aria-label": "Search this desk",
+      onChange: e => {
+        setQ(e.target.value);
+        setSel(0);
+      },
+      onKeyDown: key
+    }), /*#__PURE__*/React.createElement("kbd", null, "esc")), /*#__PURE__*/React.createElement("div", {
+      className: "sc",
+      role: "group",
+      "aria-label": "Search in"
+    }, SCOPES.map(x => /*#__PURE__*/React.createElement("button", {
+      key: x[0],
+      type: "button",
+      className: scope === x[0] ? 'on' : '',
+      "aria-pressed": scope === x[0],
+      onClick: () => {
+        setScope(x[0]);
+        setSel(0);
+      }
+    }, x[1]))), /*#__PURE__*/React.createElement("div", {
+      className: "rd"
+    }, found.empty ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, "Try"), TRY.map(x => /*#__PURE__*/React.createElement("button", {
+      key: x,
+      type: "button",
+      onClick: () => {
+        setQ(x);
+        setSel(0);
+      }
+    }, x))) : found.chips.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, "Read as"), found.chips.map((c, i) => /*#__PURE__*/React.createElement("span", {
+      key: i,
+      className: "chip"
+    }, c))) : /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, list.length === 1 ? '1 result' : list.length + ' results')), /*#__PURE__*/React.createElement("div", {
+      className: "bd"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "ls"
+    }, list.length ? list.map((r, i) => /*#__PURE__*/React.createElement("div", {
+      key: i
+    }, r.group && /*#__PURE__*/React.createElement("div", {
+      className: "g"
+    }, r.group), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'r' + (r.k === 'sum' ? ' sumr' : '') + (i === at ? ' on' : ''),
+      onMouseEnter: () => setSel(i),
+      onClick: () => run(r)
+    }, r.k === 'customer' ? /*#__PURE__*/React.createElement("span", {
+      className: "av"
+    }, inits(r.name)) : /*#__PURE__*/React.createElement("span", {
+      className: "ic"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: r.k === 'app' || r.k === 'need' ? r.icon : r.k === 'deal' ? 'swap' : r.k === 'sum' ? 'search' : 'chev',
+      s: 16
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "tx"
+    }, /*#__PURE__*/React.createElement("b", null, r.title), /*#__PURE__*/React.createElement("i", null, r.sub)), r.right && /*#__PURE__*/React.createElement("span", {
+      className: "amt"
+    }, r.right)), r.more > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "more"
+    }, "and ", r.more, " more. Narrow it with a date, an amount or a name."))) : /*#__PURE__*/React.createElement("div", {
+      className: "none"
+    }, scope === 'need' && !q.trim() ? 'Nothing needs you right now.' : found.empty ? 'Type a name, an amount, a date or an app.' : 'Nothing on this desk matches that. Try a name, an amount like \u201cfee > 50\u201d, or a day like \u201ctoday\u201d.')), /*#__PURE__*/React.createElement("div", {
+      className: "pv"
+    }, preview())), /*#__PURE__*/React.createElement("div", {
+      className: "ft"
+    }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, '\u2191'), /*#__PURE__*/React.createElement("kbd", null, '\u2193'), "move"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, "tab"), "narrow"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("kbd", null, '\u21b5'), "open"))));
+  }
+
+  /* ====================== DESK HOME (what the desk shows when no window is open) ======================
+     Built to the Home part of the design file: the date, a greeting, and
+     "Everything on the desk": one card for each thing that needs someone.
+     Every card comes from a record the desk already holds. Nothing here is
+     a sample, and a card goes when its record is dealt with in its app:
+       a report waiting to be filed      one card each, opens its worksheet
+       a rule the desk's settings break  one card
+       a customer on structuring watch   one card each
+       a customer whose deals need ID    one card each
+       customer IDs that lapse in a week one card
+       a cheque returned in the last week one card each
+       a closed day, locked rates        one card each
+     A card only shows when this person can open the app it leads to: what
+     you see follows your role. Compliance cards stay until they are done.
+     The rest (a returned cheque, a closed day, locked rates) can be put
+     off until later today or tomorrow, here or from the bell.
+     Not here, each from the design file, because the desk holds no record
+     to build it from yet: float running low, a till count to sign off, a
+     stale rate board, registration renewal, replies to rate alerts, and
+     signing a card off as done from Home. */
+  /* A small card flies from one place on the desk to another, as the design
+     file draws a deal going on hold and Home's cards going to the bell.
+     Only transform and opacity move; reduced motion skips it. The
+     element it copies is not touched. */
+  function flyTo(fromRect, toEl, label) {
+    try {
+      if (!fromRect || !toEl || window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const to = toEl.getBoundingClientRect();
+      if (!to.width) return;
+      const g = document.createElement('div');
+      g.className = 'cd-fly';
+      g.setAttribute('aria-hidden', 'true');
+      g.textContent = label || '';
+      const w = Math.min(260, Math.max(120, fromRect.width * 0.4));
+      const x0 = fromRect.left + fromRect.width / 2 - w / 2,
+        y0 = fromRect.top + fromRect.height / 2 - 22;
+      g.style.cssText = 'left:' + x0 + 'px;top:' + y0 + 'px;width:' + w + 'px;';
+      document.body.appendChild(g);
+      const dx = to.left + to.width / 2 - (x0 + w / 2),
+        dy = to.top + to.height / 2 - (y0 + 22);
+      const a = g.animate([{
+        transform: 'translate(0,0) scale(1)',
+        opacity: 1
+      }, {
+        transform: 'translate(' + dx * 0.55 + 'px,' + (dy * 0.55 - 40) + 'px) scale(0.6)',
+        opacity: 0.95,
+        offset: 0.6
+      }, {
+        transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0.18)',
+        opacity: 0
+      }], {
+        duration: 620,
+        easing: 'cubic-bezier(.5,0,.2,1)'
+      });
+      a.onfinish = () => {
+        g.remove();
+        toEl.animate && toEl.animate([{
+          transform: 'scale(1)'
+        }, {
+          transform: 'scale(1.12)'
+        }, {
+          transform: 'scale(1)'
+        }], {
+          duration: 300
+        });
+      };
+    } catch (e) {}
+  }
+  window.CDOS.flyTo = flyTo;
+  function buildHomeCards(x) {
+    const out = [];
+    const n = (k, one, many) => k === 1 ? one : k + ' ' + many;
+    const list = names => names.length < 3 ? names.join(' and ') : names.slice(0, 2).join(', ') + ' and ' + (names.length - 2) + ' more';
+    const A = x.alertList || {
+      rpt: [],
+      str: [],
+      kyc: []
+    };
+    A.rpt.forEach(it => out.push({
+      id: 'rpt:' + it.id,
+      tone: 'alert',
+      icon: 'shield',
+      app: 'compliance',
+      open: 'filing',
+      obligation: it.obligation,
+      keep: true,
+      tag: 'Filing · ' + (it.kind || x.largeCode || 'report'),
+      cta: 'Review and file',
+      title: it.kind && it.kind === x.wireCode ? 'A transfer needs a report' : it.agg ? 'Cash deals in 24 hours need a report' : 'File a large cash report',
+      body: (it.customer || 'A customer') + '’s ' + (it.agg ? 'deals added up past' : 'deal ' + it.ref + ' crossed') + ' the reporting line. The filing worksheet is ready for your review.'
+    }));
+    const jv = x.jViol || [];
+    if (jv.length > 0) out.push({
+      id: 'rules',
+      tone: 'alert',
+      icon: 'alert',
+      app: 'compliance',
+      keep: true,
+      tag: jv[0].authority + ' · rules',
+      cta: 'See what is missing',
+      title: n(jv.length, jv[0].label, 'rule settings need attention'),
+      body: jv.length === 1 && jv[0].detail ? jv[0].detail : 'The desk is set up in a way the rules do not allow. Compliance shows each one and where to fix it.'
+    });
+    A.str.forEach(it => out.push({
+      id: 'str:' + it.customer,
+      tone: 'due',
+      icon: 'alert',
+      app: 'compliance',
+      keep: true,
+      tag: 'Compliance · structuring',
+      cta: 'Review',
+      title: it.customer + ' is on structuring watch',
+      body: n(it.count, 'One deal is', 'deals are') + ' adding up toward a reporting line. Review them and record what you decide.'
+    }));
+    A.kyc.forEach(it => out.push({
+      id: 'id:' + it.customer,
+      tone: 'due',
+      icon: 'id',
+      app: 'clients',
+      open: 'client',
+      customer: it.customer,
+      keep: true,
+      tag: 'Clients · KYC',
+      cta: 'Open their file',
+      title: it.customer + ' needs ID on file',
+      body: 'Their deals are large enough to need identification, and what is on file does not cover it.'
+    }));
+    /* IDs that lapse within seven days, counted from the desk's business date. */
+    const day0 = Date.parse((x.today || '') + 'T00:00:00Z');
+    const lapsing = Object.keys(x.clients || {}).filter(name => {
+      const t = Date.parse(((x.clients[name] || {}).idExpiry || '') + 'T00:00:00Z');
+      return !isNaN(t) && !isNaN(day0) && t >= day0 && t - day0 <= 7 * 86400000;
+    });
+    if (lapsing.length > 0) out.push({
+      id: 'idexp',
+      tone: 'due',
+      icon: 'id',
+      app: 'clients',
+      keep: true,
+      open: lapsing.length === 1 ? 'client' : 'app',
+      customer: lapsing[0],
+      tag: 'Clients · KYC',
+      cta: lapsing.length === 1 ? 'Open their file' : 'Open clients',
+      title: n(lapsing.length, 'A client ID expires this week', 'client IDs expire this week'),
+      body: list(lapsing) + (lapsing.length === 1 ? ' has' : ' have') + ' identification that lapses within seven days. Ask for new ID at their next visit.'
+    });
+    (x.cheques || []).forEach(c => {
+      if (c.status !== 'returned') return;
+      const last = (c.timeline || []).filter(t => t.status === 'returned').slice(-1)[0];
+      const t = last ? Date.parse(String(last.ts || '').slice(0, 10) + 'T00:00:00Z') : NaN;
+      if (isNaN(t) || isNaN(day0) || day0 - t > 7 * 86400000 || t > day0 + 86400000) return;
+      out.push({
+        id: 'chq:' + (c.ref || c.id),
+        tone: 'due',
+        icon: 'alert',
+        app: 'cheques',
+        tag: 'Cheques · returned',
+        cta: 'Open cheques',
+        facts: [['Customer', c.customer || c.maker || ''], ['Cheque', c.ref || ''], ['Returned', String(last.ts || '').slice(0, 10)]].filter(f => f[1]),
+        title: 'A cheque came back unpaid',
+        body: (c.customer || c.maker || 'A customer') + '’s cheque ' + (c.ref || '') + ' was returned. Cheques has what was paid out and what to recover.'
+      });
+    });
+    if (x.dayClosed) out.push({
+      id: 'day',
+      tone: 'info',
+      icon: 'tilldrawer',
+      app: 'till',
+      tag: 'Cash drawer',
+      cta: 'Open cash drawer',
+      title: 'The day is closed',
+      body: 'Nothing can be posted until the day is reopened in the Cash Drawer.'
+    });
+    if (x.ratesLocked) out.push({
+      id: 'rates',
+      tone: 'info',
+      icon: 'lock',
+      app: 'rates',
+      tag: 'Rates · locked',
+      cta: 'Open rates',
+      title: 'Rates are locked for this branch',
+      body: 'Nobody can change the board until they are unlocked.'
+    });
+    /* Cash running low: the ledger's position against the reorder points
+       the shop set (Settings, Cash on hand, vault floors), the same test
+       the Rates app's stock tab makes. */
+    const pos = x.position && x.position.byCode;
+    if (pos) Object.keys(x.floors || {}).forEach(code => {
+      const floor = Number((x.floors || {})[code]);
+      const h = pos[code];
+      if (!(floor > 0) || !h || !(h.qty < floor) || code === x.homeCcy) return;
+      const fmt = v => Number(v).toLocaleString(undefined, {
+        maximumFractionDigits: 2
+      });
+      out.push({
+        id: 'float:' + code,
+        tone: 'due',
+        icon: 'coins',
+        app: 'vault',
+        tag: 'Cash \u00b7 running low',
+        cta: 'Open the vault',
+        title: code + ' is running low',
+        body: 'The desk holds ' + fmt(h.qty) + ' ' + code + ', under the reorder point of ' + fmt(floor) + '. Order more before it runs out.',
+        facts: [['Held', fmt(h.qty) + ' ' + code], ['Reorder at', fmt(floor) + ' ' + code], ['In the vault', fmt(h.vault) + ' ' + code], ['In the till', fmt(h.till) + ' ' + code]]
+      });
+    });
+    /* A board left behind: not following the market, not locked, last
+       published over a day ago while the market has been pulled since. */
+    const pubAt = x.board && x.board.publishedAt,
+      mktAt = x.marketAt;
+    if (pubAt && mktAt && !x.ratesLocked && !x.autoPublish && mktAt > pubAt && x.now - pubAt > 86400000) {
+      out.push({
+        id: 'board',
+        tone: 'due',
+        icon: 'percent',
+        app: 'rates',
+        tag: 'Rates \u00b7 board',
+        cta: 'Open rates',
+        title: 'The rate board is out of date',
+        body: 'It was last published ' + (x.dayText ? x.dayText(pubAt) : '') + '. The market has moved since, and customers still see the old rates.',
+        facts: [['Published', x.dayText ? x.dayText(pubAt) : ''], ['Market pulled', x.dayText ? x.dayText(mktAt) : '']].filter(f => f[1])
+      });
+    }
+    /* MSB registration renewal, from the expiry the owner keeps in
+       Settings, Business profile. Sixty days out it shows; a compliance
+       item, so it cannot be put off. */
+    const exp = Date.parse(String(x.msbExpiry || '') + 'T00:00:00Z');
+    if (x.isOwner && !isNaN(exp) && !isNaN(day0) && exp - day0 <= 60 * 86400000) {
+      const left = Math.round((exp - day0) / 86400000);
+      out.push({
+        id: 'reg',
+        tone: 'alert',
+        icon: 'shield',
+        app: 'settings',
+        open: 'settings',
+        tab: 'business',
+        keep: true,
+        tag: 'Registration',
+        cta: 'Open business profile',
+        title: left < 0 ? 'Your MSB registration has expired' : 'Renew your MSB registration',
+        body: left < 0 ? 'The registration on file lapsed ' + (-left === 1 ? 'yesterday' : -left + ' days ago') + '. Renew it with the regulator, then update the date here.' : 'The registration on file runs out ' + (left === 0 ? 'today' : left === 1 ? 'tomorrow' : 'in ' + left + ' days') + '. Renew it with the regulator, then update the date here.',
+        facts: [['Registration', x.msbNumber || ''], ['Expires', x.msbExpiry]].filter(f => f[1])
+      });
+    }
+    /* Two signals, as the design file draws them. Compliance is the
+       triangle: it cannot be put off. Everything else is the bell. */
+    out.forEach(c => {
+      c.ch = c.keep ? 'alert' : 'bell';
+    });
+    return out.filter(c => !x.can || x.can(c.app));
+  }
+  window.CDOS = Object.assign(window.CDOS || {}, {
+    buildHomeCards
+  });
+
+  /* One person's desk layout, read from their profile in the shop's
+     settings, with the defaults the desk has always had. Anything not
+     one of the known choices falls back to its default. */
+  function deskLayoutOf(settings, name) {
+    const d = (((settings || {}).staff || {})[name] || {}).desk || {};
+    const one = (v, list) => list.includes(v) ? v : list[0];
+    return {
+      dock: one(d.dock, ['top', 'left', 'bottom']),
+      tick: one(d.tick, ['half', 'off', 'full']),
+      text: one(d.text, ['m', 'l', 'xl']),
+      shows: one(d.shows, ['spot', 'sell', 'buy']),
+      fold: d.fold !== false,
+      chip: d.chip !== false
+    };
+  }
+  window.CDOS.deskLayoutOf = deskLayoutOf;
+  function DeskHome({
+    who,
+    role,
+    place,
+    now,
+    tz,
+    cards,
+    onOpen,
+    isSkipped,
+    onSkip,
+    onRestore,
+    onSettled
+  }) {
+    const [page, setPage] = useState(0);
+    const dayKey = window.CDOS.deskDay(now, tz);
+    const live = cards.filter(c => !isSkipped(c));
+    const skipped = cards.length - live.length;
+    /* A skipped card slides out to the right, toward the bell, before it
+       leaves the list. */
+    const [leaving, setLeaving] = useState([]);
+    const skipOut = ids => {
+      let reduce = false;
+      try {
+        reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch (e) {}
+      if (reduce) {
+        onSkip(ids, 0);
+        return;
+      }
+      if (ids.length > 1) {
+        /* Skip all: each card flies up into the bell, as the design draws it. */
+        const bell = document.querySelector('.mb-today');
+        ids.forEach((id, i) => {
+          const el = document.querySelector('[data-home-card="' + CSS.escape(id) + '"]');
+          if (el) {
+            const r = el.getBoundingClientRect();
+            const t = el.querySelector('h3');
+            setTimeout(() => flyTo(r, bell, t ? t.textContent : ''), i * 60);
+          }
+        });
+      }
+      setLeaving(ids);
+      setTimeout(() => {
+        setLeaving([]);
+        onSkip(ids, 0);
+      }, 300);
+    };
+    const skippable = live.filter(c => !c.keep);
+    const per = 4;
+    const pages = Math.max(1, Math.ceil(live.length / per));
+    const at = Math.min(page, pages - 1);
+    const shown = live.slice(at * per, at * per + per);
+    /* The first time Home shows in a day it plays the morning intro from
+       the design file: the date, the greeting large, one line on what is
+       waiting, then the cards are dealt. After that the cards are just
+       there. Only opacity and transform move (Head of Design's motion
+       checks on CD-92), and nothing in the intro takes a click. */
+    const [firstOfDay] = useState(() => {
+      try {
+        const mark = who + '|' + dayKey;
+        const seen = sessionStorage.getItem('cdos_home_seen') === mark;
+        sessionStorage.setItem('cdos_home_seen', mark);
+        return !seen;
+      } catch (e) {
+        return false;
+      }
+    });
+    const [first] = useState(() => {
+      try {
+        return firstOfDay && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch (e) {
+        return firstOfDay;
+      }
+    });
+    /* Once the cards have settled on that first showing, the shell is told,
+       so Compliance can show itself for a moment. Leaving Home first
+       cancels it. */
+    useEffect(() => {
+      if (!firstOfDay || !onSettled) return;
+      const t = setTimeout(onSettled, first ? 3700 : 700);
+      return () => clearTimeout(t);
+    }, []);
+    let hour = 12;
+    try {
+      hour = Number(new Intl.DateTimeFormat('en-CA', {
+        hour: 'numeric',
+        hourCycle: 'h23',
+        timeZone: tz
+      }).format(now));
+    } catch (e) {}
+    const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+    let dateLine = '';
+    try {
+      dateLine = now.toLocaleDateString(undefined, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: tz
+      });
+    } catch (e) {}
+    /* "J. Masri" has no first name to greet by, so the whole name is said. */
+    const firstName = String(who || '').split(/\s+/)[0] || '';
+    const greet = firstName.replace(/\./g, '').length > 1 ? firstName : who || '';
+    const scope = (role === 'Owner' ? 'Everything on the desk' : 'What a ' + String(role || 'teller').toLowerCase() + ' handles') + (place ? ' · ' + place : '');
+    const arrow = d => /*#__PURE__*/React.createElement("svg", {
+      viewBox: "0 0 24 24",
+      width: "14",
+      height: "14",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2.4",
+      strokeLinecap: "round",
+      strokeLinejoin: "round"
+    }, /*#__PURE__*/React.createElement("path", {
+      d: d
+    }));
+    return /*#__PURE__*/React.createElement("div", {
+      className: 'dhome' + (first ? ' first' : ''),
+      "data-desk-home": true
+    }, first && /*#__PURE__*/React.createElement("div", {
+      className: "dhome-intro",
+      "data-home-intro": true,
+      "aria-hidden": "true"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dhome-bloom"
+    }), /*#__PURE__*/React.createElement("div", {
+      className: "dhome-hero"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dhome-hero-date"
+    }, /*#__PURE__*/React.createElement("i", null), /*#__PURE__*/React.createElement("span", null, dateLine), /*#__PURE__*/React.createElement("i", null)), /*#__PURE__*/React.createElement("h1", null, /*#__PURE__*/React.createElement("span", null, "Good"), /*#__PURE__*/React.createElement("span", null, part + ','), /*#__PURE__*/React.createElement("span", null, greet + '.')), /*#__PURE__*/React.createElement("i", {
+      className: "dhome-hero-rule"
+    }), /*#__PURE__*/React.createElement("p", null, live.length ? (live.length === 1 ? '1 thing needs you today.' : live.length + ' things need you today.') + ' Everything else is running.' : 'Nothing needs you this ' + part + '. The desk is running.'))), /*#__PURE__*/React.createElement("div", {
+      className: "dhome-in"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dhome-hdr"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dhome-date"
+    }, dateLine), /*#__PURE__*/React.createElement("span", {
+      className: "dhome-greet"
+    }, /*#__PURE__*/React.createElement("b", null, 'Good ' + part + (greet ? ', ' + greet : '')), /*#__PURE__*/React.createElement("i", null, role))), /*#__PURE__*/React.createElement("div", {
+      className: "dhome-scope"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dhome-scope-l"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "d"
+    }), scope), /*#__PURE__*/React.createElement("span", {
+      className: "dhome-rule"
+    }), live.length > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "dhome-range"
+    }, (shown.length > 1 ? at * per + 1 + ' to ' + (at * per + shown.length) : String(at * per + 1)) + ' of ' + live.length), pages > 1 && /*#__PURE__*/React.createElement("span", {
+      className: "dhome-pg"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "aria-label": "Earlier cards",
+      disabled: at === 0,
+      onClick: () => setPage(at - 1)
+    }, arrow('M15 6l-6 6 6 6')), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "aria-label": "More cards",
+      disabled: at >= pages - 1,
+      onClick: () => setPage(at + 1)
+    }, arrow('M9 6l6 6-6 6')))), /*#__PURE__*/React.createElement("div", {
+      className: "dhome-cards"
+    }, shown.map((c, i) => /*#__PURE__*/React.createElement("div", {
+      className: 'dhome-card' + (leaving.includes(c.id) ? ' out' : ''),
+      key: c.id,
+      "data-home-card": c.id,
+      style: {
+        animationDelay: (first ? 2.6 : 0) + (first ? 0.08 : 0.05) * i + 's'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dhome-card-top"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: 'dhome-ico ' + c.tone
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: c.icon,
+      s: 21,
+      c: "#fff"
+    })), /*#__PURE__*/React.createElement("span", {
+      className: 'dhome-tag ' + c.tone
+    }, c.tag)), /*#__PURE__*/React.createElement("h3", {
+      title: c.title
+    }, c.title), /*#__PURE__*/React.createElement("p", {
+      title: c.body
+    }, c.body), /*#__PURE__*/React.createElement("div", {
+      className: "dhome-card-foot"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'dhome-btn' + (c.tone === 'alert' ? ' dark' : ''),
+      onClick: () => onOpen(c)
+    }, c.cta, arrow('M5 12h14M13 6l6 6-6 6')), !c.keep && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "dhome-skip",
+      onClick: () => skipOut([c.id])
+    }, "Skip for today")))), live.length === 0 && /*#__PURE__*/React.createElement("div", {
+      className: "dhome-empty"
+    }, /*#__PURE__*/React.createElement("b", null, skipped ? 'Nothing else needs you today.' : 'Nothing needs you right now.'), /*#__PURE__*/React.createElement("span", null, "The desk is running. Anything held or due lands here."))), (skipped > 0 || skippable.length > 1) && /*#__PURE__*/React.createElement("div", {
+      className: "dhome-foot"
+    }, skipped > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "dhome-skipped"
+    }, skipped === 1 ? '1 skipped for today' : skipped + ' skipped for today', /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: onRestore
+    }, "Undo")), /*#__PURE__*/React.createElement("span", {
+      style: {
+        flex: 1
+      }
+    }), skippable.length > 1 && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "dhome-all",
+      onClick: () => skipOut(skippable.map(c => c.id))
+    }, "Skip all for today"))));
+  }
+
+  /* ====================== TODAY (the bell and its tray) ======================
+     Built to the bell in the design file. Two signals sit in the top bar
+     with a line between them: the triangle is compliance, the bell is
+     everything else. The bell's tray lists the same routine cards Home
+     shows. A row opens in place with what it is and one way in; it can be
+     put off until later today (three hours) or tomorrow. Skipped rows
+     stay in the list, greyed, with when they come back. Compliance is not
+     listed here: it has its own menu under the triangle and cannot be put
+     off. The bell swings once when something new lands on it. */
+  function TodayBell({
+    cards,
+    isSkipped,
+    backAt,
+    dateText,
+    onOpen,
+    onSkip,
+    onRestore,
+    onShowCards
+  }) {
+    const [on, setOn] = useState(false);
+    const [open, setOpen] = useState(null);
+    const ref = useRef(null);
+    useEffect(() => {
+      if (!on) return;
+      const h = e => {
+        if (ref.current && !ref.current.contains(e.target)) setOn(false);
+      };
+      const k = e => {
+        if (e.key === 'Escape') setOn(false);
+      };
+      document.addEventListener('mousedown', h);
+      document.addEventListener('keydown', k);
+      return () => {
+        document.removeEventListener('mousedown', h);
+        document.removeEventListener('keydown', k);
+      };
+    }, [on]);
+    /* Done here today: what a quick decision did, kept for this tab. */
+    const [done, setDone] = useState([]);
+    const [busy, setBusy] = useState(null);
+    const [err, setErr] = useState(null);
+    const runQuick = async c => {
+      if (busy) return;
+      setBusy(c.id);
+      setErr(null);
+      const ok = await c.quick.run().catch(() => false);
+      setBusy(null);
+      if (ok) {
+        setDone(d => d.concat({
+          id: c.id,
+          title: c.title,
+          note: c.quick.done
+        }));
+        setOpen(null);
+      } else setErr(c.id);
+    };
+    const left = cards.filter(c => !isSkipped(c)).length;
+    const seen = useRef(left);
+    const [ring, setRing] = useState(0);
+    useEffect(() => {
+      if (left > seen.current) setRing(n => n + 1);
+      seen.current = left;
+    }, [left]);
+    const rows = cards.slice().sort((p, q) => (isSkipped(p) ? 1 : 0) - (isSkipped(q) ? 1 : 0));
+    const anySkipped = left < cards.length;
+    return /*#__PURE__*/React.createElement("div", {
+      className: "mb-today-wrap",
+      ref: ref
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'mb-op mb-today' + (left > 0 ? ' has' : '') + (on ? ' on-bell' : ''),
+      "aria-expanded": on,
+      "aria-label": "Notifications",
+      title: left > 0 ? left === 1 ? '1 thing waiting today' : left + ' things waiting today' : 'Nothing waiting today',
+      onClick: () => setOn(o => !o)
+    }, /*#__PURE__*/React.createElement("svg", {
+      key: 'r' + ring,
+      className: ring ? 'ring' : '',
+      viewBox: "0 0 24 24",
+      width: "17",
+      height: "17",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "1.8",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true"
+    }, /*#__PURE__*/React.createElement("path", {
+      d: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"
+    }), /*#__PURE__*/React.createElement("path", {
+      d: "M10.3 21a1.94 1.94 0 0 0 3.4 0"
+    })), left > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "mb-today-count",
+      key: 'c' + left
+    }, left)), on && /*#__PURE__*/React.createElement("div", {
+      className: "tray",
+      role: "dialog",
+      "aria-label": "Today",
+      "data-today-tray": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "tray-hd"
+    }, /*#__PURE__*/React.createElement("b", null, "Today"), /*#__PURE__*/React.createElement("span", null, dateText), /*#__PURE__*/React.createElement("i", {
+      style: {
+        flex: 1
+      }
+    }), /*#__PURE__*/React.createElement("em", {
+      className: left ? '' : 'done'
+    }, left ? left + ' left' : cards.length ? 'All done' : 'All clear')), cards.length === 0 && /*#__PURE__*/React.createElement("div", {
+      className: "tray-empty"
+    }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement(Ic, {
+      n: "check",
+      s: 13,
+      c: "#fff"
+    })), /*#__PURE__*/React.createElement("p", null, "Nothing routine today.")), /*#__PURE__*/React.createElement("div", {
+      className: "tray-list"
+    }, rows.map(c => {
+      const sk = isSkipped(c),
+        isOpen = open === c.id && !sk;
+      return /*#__PURE__*/React.createElement("div", {
+        key: c.id,
+        className: 'tray-row' + (isOpen ? ' open' : '') + (sk ? ' later' : ''),
+        "data-tray-row": c.id
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "tray-row-hd",
+        "aria-expanded": isOpen,
+        disabled: sk,
+        onClick: () => setOpen(isOpen ? null : c.id)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "tray-ico"
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: c.icon,
+        s: 14,
+        c: "#fff"
+      })), /*#__PURE__*/React.createElement("span", {
+        className: "tray-tt"
+      }, /*#__PURE__*/React.createElement("b", null, c.title), /*#__PURE__*/React.createElement("i", null, sk ? backAt(c) : c.tag)), /*#__PURE__*/React.createElement("span", {
+        className: "tray-pill"
+      }, sk ? 'Later' : 'Waiting')), isOpen && /*#__PURE__*/React.createElement("div", {
+        className: "tray-body"
+      }, /*#__PURE__*/React.createElement("p", null, c.body), c.facts && c.facts.length > 0 && /*#__PURE__*/React.createElement("div", {
+        className: "tray-facts"
+      }, c.facts.map(f => /*#__PURE__*/React.createElement("div", {
+        key: f[0]
+      }, /*#__PURE__*/React.createElement("i", null, f[0]), /*#__PURE__*/React.createElement("b", null, f[1])))), /*#__PURE__*/React.createElement("div", {
+        className: "tray-acts"
+      }, c.quick && /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "tray-go",
+        disabled: busy === c.id,
+        onClick: () => runQuick(c)
+      }, c.quick.label), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: c.quick ? 'tray-b' : 'tray-go',
+        onClick: () => {
+          setOn(false);
+          onOpen(c);
+        }
+      }, c.cta)), err === c.id && /*#__PURE__*/React.createElement("div", {
+        className: "tray-err",
+        role: "alert"
+      }, "That did not go through. Nothing changed; try it from the app."), /*#__PURE__*/React.createElement("div", {
+        className: "tray-later"
+      }, /*#__PURE__*/React.createElement("i", null, "Remind me"), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        onClick: () => {
+          setOpen(null);
+          onSkip([c.id], 3);
+        }
+      }, "Later today"), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        onClick: () => {
+          setOpen(null);
+          onSkip([c.id], 0);
+        }
+      }, "Tomorrow"))));
+    })), done.length > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "tray-list tray-done",
+      "data-tray-done": true
+    }, done.map(d => /*#__PURE__*/React.createElement("div", {
+      key: d.id + d.note,
+      className: "tray-row done"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "tray-row-hd"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "tray-ico"
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "check",
+      s: 14,
+      c: "#fff"
+    })), /*#__PURE__*/React.createElement("span", {
+      className: "tray-tt"
+    }, /*#__PURE__*/React.createElement("b", null, d.title), /*#__PURE__*/React.createElement("i", null, d.note)), /*#__PURE__*/React.createElement("span", {
+      className: "tray-pill"
+    }, "Done"))))), /*#__PURE__*/React.createElement("div", {
+      className: "tray-ft"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "tray-cards",
+      onClick: () => {
+        setOn(false);
+        onShowCards();
+      }
+    }, "Show as cards"), /*#__PURE__*/React.createElement("i", {
+      style: {
+        flex: 1
+      }
+    }), anySkipped && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "tray-restore",
+      onClick: onRestore
+    }, "Restore skipped"))));
+  }
+
+  /* ====================== DESK TOOLS (the floating bar) ======================
+     Built to the main screen in the design file: a bar at the bottom of the
+     desk that folds to a dot. A deal starts here, with the money tools
+     beside it. It is open by default. The fold is kept for this tab only,
+     in sessionStorage: localStorage keys named cdos_ are saved to the
+     shop's state and handed to every other computer, and one teller
+     folding the bar is not the shop's business.
+     Not here yet: deals on hold (CD-317) and search. */
+  function DeskTools({
+    dayClosed,
+    can,
+    onNewDeal,
+    onContact,
+    onOpen,
+    onSearch,
+    held,
+    onPickUp,
+    onDrop,
+    till,
+    heldKeep
+  }) {
+    /* Cash drawer opens a short menu above the bar, as the design file
+       draws it: the till this desk is on, the things a person does with a
+       drawer, and Open Cash drawer last. Every row is something the desk
+       already does; the menu only gets there faster. */
+    const [tillOpen, setTillOpen] = useState(false);
+    const heldN = (held || []).length;
+    const [heldOpen, setHeldOpen] = useState(false);
+    useEffect(() => {
+      if (!heldN) setHeldOpen(false);
+    }, [heldN]);
+    /* The list closes on Escape or a click anywhere else, like a menu. */
+    useEffect(() => {
+      if (!heldOpen) return undefined;
+      const k = e => {
+        if (e.key === 'Escape') setHeldOpen(false);
+      };
+      const h = e => {
+        if (barRef.current && !barRef.current.contains(e.target)) setHeldOpen(false);
+      };
+      document.addEventListener('keydown', k);
+      document.addEventListener('mousedown', h);
+      return () => {
+        document.removeEventListener('keydown', k);
+        document.removeEventListener('mousedown', h);
+      };
+    }, [heldOpen]);
+    useEffect(() => {
+      if (!tillOpen) return undefined;
+      const k = e => {
+        if (e.key === 'Escape') setTillOpen(false);
+      };
+      const h = e => {
+        if (barRef.current && !barRef.current.contains(e.target)) setTillOpen(false);
+      };
+      document.addEventListener('keydown', k);
+      document.addEventListener('mousedown', h);
+      return () => {
+        document.removeEventListener('keydown', k);
+        document.removeEventListener('mousedown', h);
+      };
+    }, [tillOpen]);
+    const [folded, setFolded] = useState(() => {
+      try {
+        return sessionStorage.getItem('cdos_tools_folded') === '1';
+      } catch (e) {
+        return false;
+      }
+    });
+    const fold = on => {
+      setFolded(on);
+      try {
+        if (on) sessionStorage.setItem('cdos_tools_folded', '1');else sessionStorage.removeItem('cdos_tools_folded');
+      } catch (e) {}
+    };
+    /* Left alone for twelve seconds, the open bar folds itself so it never
+       sits on a window for long. The pointer over it starts the count again.
+       Only a fold the person asked for is kept over a reload. */
+    const barRef = useRef(null);
+    /* The grip moves the bar. Let go and it docks to the nearest edge of
+       the desk: bottom, top, left or right, upright on the sides. Where
+       it sits is kept for this tab, like the fold. */
+    const [dock, setDock] = useState(() => {
+      try {
+        const d = sessionStorage.getItem('cdos_tools_dock');
+        return ['top', 'left', 'right'].includes(d) ? d : 'bottom';
+      } catch (e) {
+        return 'bottom';
+      }
+    });
+    const [drag, setDrag] = useState(null);
+    const startDrag = e => {
+      if (e.button != null && e.button !== 0) return;
+      e.preventDefault();
+      const x0 = e.clientX,
+        y0 = e.clientY;
+      const nearOf = (ev, r) => [['left', ev.clientX - r.left], ['right', r.right - ev.clientX], ['top', ev.clientY - r.top], ['bottom', r.bottom - ev.clientY]].sort((p, q) => p[1] - q[1])[0][0];
+      /* While it moves, a green outline shows the edge it will dock to, as
+         the design file draws it. A small nudge is not a move and shows none. */
+      const move = ev => {
+        const desk = document.getElementById('desktop');
+        const moved = Math.abs(ev.clientX - x0) >= 6 || Math.abs(ev.clientY - y0) >= 6;
+        const r = desk ? desk.getBoundingClientRect() : null;
+        setDrag({
+          dx: ev.clientX - x0,
+          dy: ev.clientY - y0,
+          near: r && moved ? nearOf(ev, r) : null,
+          rect: r ? {
+            l: r.left,
+            t: r.top,
+            r: r.right,
+            b: r.bottom
+          } : null
+        });
+      };
+      const up = ev => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        setDrag(null);
+        const desk = document.getElementById('desktop');
+        if (!desk || Math.abs(ev.clientX - x0) < 6 && Math.abs(ev.clientY - y0) < 6) return;
+        const r = desk.getBoundingClientRect();
+        const near = nearOf(ev, r);
+        setDock(near);
+        try {
+          if (near === 'bottom') sessionStorage.removeItem('cdos_tools_dock');else sessionStorage.setItem('cdos_tools_dock', near);
+        } catch (err) {}
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    };
+    const upright = dock === 'left' || dock === 'right';
+    const target = drag && drag.near && drag.rect ? (() => {
+      const R = drag.rect,
+        pad = 12,
+        w = 58;
+      const at = drag.near === 'bottom' ? {
+        left: R.l + pad,
+        width: R.r - R.l - pad * 2,
+        top: R.b - pad - w,
+        height: w
+      } : drag.near === 'top' ? {
+        left: R.l + pad,
+        width: R.r - R.l - pad * 2,
+        top: R.t + pad,
+        height: w
+      } : drag.near === 'left' ? {
+        left: R.l + pad,
+        width: w,
+        top: R.t + pad,
+        height: R.b - R.t - pad * 2
+      } : {
+        left: R.r - pad - w,
+        width: w,
+        top: R.t + pad,
+        height: R.b - R.t - pad * 2
+      };
+      return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+        className: "fb-target",
+        "data-dock-target": drag.near,
+        "aria-hidden": "true",
+        style: at
+      }), document.body);
+    })() : null;
+    const lift = drag ? {
+      transition: 'none',
+      animation: 'none',
+      transform: upright ? 'translate(' + drag.dx + 'px, calc(-50% + ' + drag.dy + 'px))' : 'translate(calc(-50% + ' + drag.dx + 'px), ' + drag.dy + 'px)'
+    } : undefined;
+    useEffect(() => {
+      /* An open list or menu keeps the bar open. */
+      if (folded || heldOpen || tillOpen) return undefined;
+      let t = setTimeout(() => setFolded(true), 12000);
+      const again = () => {
+        clearTimeout(t);
+        t = setTimeout(() => setFolded(true), 12000);
+      };
+      const el = barRef.current;
+      if (el) {
+        el.addEventListener('pointermove', again);
+        el.addEventListener('pointerdown', again);
+        el.addEventListener('focusin', again);
+      }
+      return () => {
+        clearTimeout(t);
+        if (el) {
+          el.removeEventListener('pointermove', again);
+          el.removeEventListener('pointerdown', again);
+          el.removeEventListener('focusin', again);
+        }
+      };
+    }, [folded, heldOpen, tillOpen]);
+    /* The name a screen reader and a test use stays the same; only the
+       hover text changes when the day is closed. */
+    const tool = (label, icon, onClick, cls, hover) => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'fb' + (cls ? ' ' + cls : ''),
+      title: hover || label,
+      "aria-label": label,
+      onClick: onClick
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: icon,
+      s: 18
+    }));
+    if (folded) return /*#__PURE__*/React.createElement("div", {
+      className: 'fbar folded' + (upright ? ' v' : ''),
+      "data-desk-tools": "folded",
+      "data-dock": dock
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "peek",
+      title: heldN ? heldN === 1 ? 'Tools · 1 deal on hold' : 'Tools · ' + heldN + ' deals on hold' : 'Tools',
+      "aria-label": "Open the tools bar",
+      onClick: () => fold(false)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dotc"
+    }), heldN > 0 && /*#__PURE__*/React.createElement("span", {
+      className: "peek-n",
+      "data-held-count": true
+    }, heldN)));
+    return /*#__PURE__*/React.createElement("div", {
+      ref: barRef,
+      className: 'fbar' + (upright ? ' v' : '') + (drag ? ' dragging' : ''),
+      "data-desk-tools": "open",
+      "data-dock": dock,
+      style: lift,
+      role: "toolbar",
+      "aria-label": "Desk tools",
+      "aria-orientation": upright ? 'vertical' : 'horizontal'
+    }, target, /*#__PURE__*/React.createElement("span", {
+      className: "grip",
+      title: "Move",
+      "aria-hidden": "true",
+      onPointerDown: startDrag
+    }, /*#__PURE__*/React.createElement("svg", {
+      viewBox: "0 0 12 20",
+      width: "8",
+      height: "14",
+      fill: "currentColor"
+    }, /*#__PURE__*/React.createElement("circle", {
+      cx: "3",
+      cy: "4",
+      r: "1.4"
+    }), /*#__PURE__*/React.createElement("circle", {
+      cx: "9",
+      cy: "4",
+      r: "1.4"
+    }), /*#__PURE__*/React.createElement("circle", {
+      cx: "3",
+      cy: "10",
+      r: "1.4"
+    }), /*#__PURE__*/React.createElement("circle", {
+      cx: "9",
+      cy: "10",
+      r: "1.4"
+    }), /*#__PURE__*/React.createElement("circle", {
+      cx: "3",
+      cy: "16",
+      r: "1.4"
+    }), /*#__PURE__*/React.createElement("circle", {
+      cx: "9",
+      cy: "16",
+      r: "1.4"
+    }))), /*#__PURE__*/React.createElement("div", {
+      className: "money"
+    }, tool('New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''), dayClosed ? 'Day is closed. Reopen to post' : ''), tool('Add a verified contact', 'id', onContact), heldN > 0 && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'fb fbhold' + (heldOpen ? ' on' : ''),
+      "aria-expanded": heldOpen,
+      "aria-label": heldN === 1 ? '1 deal on hold' : heldN + ' deals on hold',
+      title: "Deals on hold",
+      onClick: () => setHeldOpen(o => !o)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, /*#__PURE__*/React.createElement("b", null, heldN), "\xA0on hold"))), heldOpen && heldN > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "fb-held",
+      role: "dialog",
+      "aria-label": "Deals on hold",
+      "data-held-list": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "fb-held-hd"
+    }, /*#__PURE__*/React.createElement("b", null, "On hold"), /*#__PURE__*/React.createElement("span", null, heldN === 1 ? '1 deal' : heldN + ' deals')), /*#__PURE__*/React.createElement("div", {
+      className: "fb-held-list"
+    }, held.map(h => /*#__PURE__*/React.createElement("div", {
+      key: h.id,
+      className: "fb-held-row",
+      "data-held-row": true
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "hav"
+    }, h.customer ? String(h.customer).split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase() : '··'), /*#__PURE__*/React.createElement("span", {
+      className: "hm"
+    }, /*#__PURE__*/React.createElement("b", null, h.customer || 'No customer yet'), /*#__PURE__*/React.createElement("small", null, h.label)), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "hgo",
+      onClick: () => {
+        setHeldOpen(false);
+        onPickUp(h.id);
+      }
+    }, "Pick up"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "hx",
+      "aria-label": 'Drop the deal for ' + (h.customer || 'no customer yet'),
+      title: "Drop this deal",
+      onClick: () => onDrop(h.id)
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "x",
+      s: 13
+    }))))), /*#__PURE__*/React.createElement("div", {
+      className: "fb-held-note"
+    }, "Nothing moves in the till until a deal is posted. ", heldKeep ? 'Each one is kept for ' + (heldKeep % 10080 === 0 ? heldKeep / 10080 === 1 ? 'a week' : heldKeep / 10080 + ' weeks' : heldKeep % 1440 === 0 ? heldKeep / 1440 === 1 ? 'a day' : heldKeep / 1440 + ' days' : heldKeep + ' minutes') + ', then it goes.' : 'Kept on this computer until you sign out.', " Picked up, it is priced afresh.")), /*#__PURE__*/React.createElement("span", {
+      className: "fsep big"
+    }), can('till') && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'fb' + (tillOpen ? ' on' : ''),
+      title: "Cash drawer",
+      "aria-label": "Cash drawer",
+      "aria-haspopup": "true",
+      "aria-expanded": tillOpen,
+      onClick: () => {
+        setHeldOpen(false);
+        if (till && till.rows.length) setTillOpen(o => !o);else onOpen('till');
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "tilldrawer",
+      s: 18
+    })), tillOpen && till && /*#__PURE__*/React.createElement("div", {
+      className: "fb-held fb-till",
+      role: "menu",
+      "aria-label": "Cash drawer",
+      "data-till-menu": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "fb-held-hd"
+    }, /*#__PURE__*/React.createElement("b", null, till.name || 'Cash drawer'), till.place && /*#__PURE__*/React.createElement("span", null, till.place)), till.rows.map(r => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      role: "menuitem",
+      key: r.label,
+      className: "fb-it",
+      onClick: () => {
+        setTillOpen(false);
+        r.run();
+      }
+    }, r.label, r.hint && /*#__PURE__*/React.createElement("small", null, r.hint))), /*#__PURE__*/React.createElement("div", {
+      className: "fb-sep"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      role: "menuitem",
+      className: "fb-it open",
+      onClick: () => {
+        setTillOpen(false);
+        onOpen('till');
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "tilldrawer",
+      s: 15
+    }), "Open Cash drawer")), tool('Calculator', 'calcmono', () => onOpen('calc')), /*#__PURE__*/React.createElement("span", {
+      className: "fsep"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "fb fbsearch",
+      title: "Search (Ctrl K)",
+      "aria-label": "Search",
+      onClick: onSearch
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "search",
+      s: 14
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "lb"
+    }, "SEARCH")), can('assistant') && /*#__PURE__*/React.createElement("span", {
+      className: "fsep"
+    }), can('assistant') && tool('Ask the desk', 'aispark', () => onOpen('assistant')), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "fold",
+      title: "Fold",
+      "aria-label": "Fold the tools bar",
+      onClick: () => fold(true)
+    }, /*#__PURE__*/React.createElement("svg", {
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "2.6",
+      strokeLinecap: "round"
+    }, /*#__PURE__*/React.createElement("path", {
+      d: "M6 6l12 12M18 6L6 18"
+    }))));
+  }
+
   /* ====================== STATION SWITCHER (header) ======================
      You sign in to ONE store, so the header shows that branch and lets you
      hop between the TILLS at THIS location only. Changing store means signing
@@ -78982,9 +81407,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     me,
     gate,
     ledgerScope,
-    onSelectLedgerTill
+    onSelectLedgerTill,
+    onHandover,
+    onOpenDrawer,
+    chip,
+    openRef
   }) {
     const [open, setOpen] = useState(false);
+    if (openRef) openRef.current = () => setOpen(true);
     const [pending, setPending] = useState(null); // option key awaiting confirmation
     const [err, setErr] = useState('');
     const ref = useRef(null);
@@ -79043,61 +81473,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       });
     };
     const pendingOption = pending ? options.find(o => o.key === pending) : null;
-    return /*#__PURE__*/React.createElement("div", {
-      ref: ref,
-      style: {
-        position: 'relative'
-      }
-    }, /*#__PURE__*/React.createElement("button", {
-      onClick: () => canSwitch && setOpen(o => !o),
-      title: canSwitch ? 'Switch till at this location' : lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station',
-      style: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        background: open ? 'var(--cd-hover)' : 'transparent',
-        border: 0,
-        padding: '2px 6px',
-        margin: '0 -6px',
-        borderRadius: 7,
-        cursor: canSwitch ? 'pointer' : 'default',
-        color: 'inherit'
-      }
-    }, /*#__PURE__*/React.createElement("span", {
-      style: {
-        width: 6,
-        height: 6,
-        borderRadius: 999,
-        background: ab && ab.status === 'open' ? CD.green : CD.faint,
-        flex: 'none'
-      }
-    }), /*#__PURE__*/React.createElement("span", {
-      style: {
-        fontSize: 12,
-        fontWeight: 600,
-        color: 'inherit',
-        whiteSpace: 'nowrap'
-      }
-    }, ab ? ab.name : 'Station'), at && /*#__PURE__*/React.createElement("span", {
-      style: {
-        fontSize: 11,
-        color: CD.faint,
-        whiteSpace: 'nowrap'
-      }
-    }, "\xB7 ", at.name.replace(/\s+—.*/, '')), canSwitch && /*#__PURE__*/React.createElement("span", {
-      style: {
-        display: 'inline-flex',
-        transform: 'rotate(90deg)'
-      }
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "chev",
-      s: 11,
-      c: CD.faint
-    }))), open && canSwitch && /*#__PURE__*/React.createElement("div", {
+    const listOf = pos => /*#__PURE__*/React.createElement("div", {
+      "data-till-list": true,
       style: {
         position: 'absolute',
         top: '100%',
         left: 0,
+        ...pos,
         marginTop: 7,
         width: 250,
         background: 'var(--cd-panel)',
@@ -79149,7 +81531,73 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       n: "check",
       s: 13,
       c: CD.ink
-    }))), /*#__PURE__*/React.createElement("div", {
+    }))), onHandover && at || onOpenDrawer ? /*#__PURE__*/React.createElement("div", {
+      "data-till-actions": true,
+      style: {
+        borderTop: `1px solid ${CD.lineSoft}`,
+        padding: '4px 0'
+      }
+    }, onHandover && at && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-till-handover": true,
+      onClick: () => {
+        setOpen(false);
+        onHandover();
+      },
+      style: {
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '8px 12px',
+        background: 'transparent',
+        border: 0,
+        cursor: 'pointer',
+        textAlign: 'left',
+        fontSize: 12,
+        color: CD.ink
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "users",
+      s: 13,
+      c: CD.mute
+    }), " Hand ", at.name.replace(/\s+—.*/, ''), " over", /*#__PURE__*/React.createElement("span", {
+      style: {
+        marginLeft: 'auto',
+        color: CD.faint,
+        fontSize: 10.5
+      }
+    }, "PIN")), onOpenDrawer && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "data-till-open": true,
+      onClick: () => {
+        setOpen(false);
+        onOpenDrawer();
+      },
+      style: {
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '8px 12px',
+        background: 'transparent',
+        border: 0,
+        cursor: 'pointer',
+        textAlign: 'left',
+        fontSize: 12,
+        color: CD.ink
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "plus",
+      s: 13,
+      c: CD.mute
+    }), " Open a till", /*#__PURE__*/React.createElement("span", {
+      style: {
+        marginLeft: 'auto',
+        color: CD.faint,
+        fontSize: 10.5
+      }
+    }, "Cash drawer"))) : null, /*#__PURE__*/React.createElement("div", {
       style: {
         padding: '8px 12px',
         borderTop: `1px solid ${CD.lineSoft}`,
@@ -79163,7 +81611,122 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       n: "logout",
       s: 11,
       c: CD.faint
-    }), " To change store, sign out & back in.")), err && /*#__PURE__*/React.createElement("div", {
+    }), " To change store, sign out & back in."));
+    const confirmOf = () => window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, {
+      branch: {
+        name: onLedger && ledgerScope.active && ledgerScope.active.branchName || ab && ab.name
+      },
+      till: {
+        name: pendingOption.name,
+        operator: pendingOption.occupant
+      },
+      me,
+      onClose: () => setPending(null),
+      onConfirm: confirmPick
+    });
+    /* `chip`: the same switcher as the till in the top bar, beside the bell,
+       shown when the second bar no longer says which till this is (the
+       ticker at full length, or More room). Same list, same rules; only the
+       trigger and the side the list opens from change. */
+    if (chip) {
+      if (!at) return null;
+      return /*#__PURE__*/React.createElement("div", {
+        ref: ref,
+        className: "mb-till",
+        "data-till-chip": true,
+        style: {
+          position: 'relative',
+          padding: 0
+        }
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        onClick: () => canSwitch && setOpen(o => !o),
+        "aria-haspopup": canSwitch ? 'menu' : undefined,
+        "aria-expanded": canSwitch ? open : undefined,
+        title: canSwitch ? 'Switch till' : lockTill ? 'Your assigned till — ask a manager to move you' : ab ? ab.name : 'Your station',
+        style: {
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 7,
+          height: 30,
+          padding: '0 6px',
+          border: 0,
+          borderRadius: 8,
+          background: open ? 'var(--hair)' : 'transparent',
+          font: 'inherit',
+          color: 'inherit',
+          cursor: canSwitch ? 'pointer' : 'default'
+        }
+      }, /*#__PURE__*/React.createElement("i", {
+        className: "d"
+      }), at.name.replace(/\s+—.*/, ''), canSwitch && /*#__PURE__*/React.createElement("span", {
+        style: {
+          display: 'inline-flex',
+          transform: open ? 'rotate(-90deg)' : 'rotate(90deg)'
+        }
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: "chev",
+        s: 10,
+        c: CD.faint
+      }))), open && canSwitch && listOf({
+        right: 0,
+        left: 'auto'
+      }), pendingOption && confirmOf());
+    }
+    return /*#__PURE__*/React.createElement("div", {
+      ref: ref,
+      style: {
+        position: 'relative'
+      }
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => canSwitch && setOpen(o => !o),
+      title: canSwitch ? 'Switch till at this location' : lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station',
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        background: open ? 'var(--cd-hover)' : 'transparent',
+        border: 0,
+        padding: '2px 6px',
+        margin: '0 -6px',
+        borderRadius: 7,
+        cursor: canSwitch ? 'pointer' : 'default',
+        color: 'inherit'
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      style: {
+        width: 6,
+        height: 6,
+        borderRadius: 999,
+        background: ab && ab.status === 'open' ? CD.green : CD.faint,
+        flex: 'none'
+      }
+    }), /*#__PURE__*/React.createElement("span", {
+      "data-station-place": true,
+      style: {
+        fontSize: 12,
+        fontWeight: at ? 500 : 600,
+        color: at ? CD.mute : 'inherit',
+        whiteSpace: 'nowrap'
+      }
+    }, ab ? ab.name : 'Station'), at && /*#__PURE__*/React.createElement("span", {
+      "data-station-till": true,
+      style: {
+        fontSize: 12,
+        fontWeight: 700,
+        color: 'inherit',
+        whiteSpace: 'nowrap'
+      }
+    }, "\xB7 ", at.name.replace(/\s+—.*/, '')), canSwitch && /*#__PURE__*/React.createElement("span", {
+      style: {
+        display: 'inline-flex',
+        transform: 'rotate(90deg)'
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "chev",
+      s: 11,
+      c: CD.faint
+    }))), open && canSwitch && listOf({}), err && /*#__PURE__*/React.createElement("div", {
       style: {
         position: 'absolute',
         top: '100%',
@@ -79179,18 +81742,115 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         zIndex: 9999
       },
       onClick: () => setErr('')
-    }, err), pendingOption && window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, {
-      branch: {
-        name: onLedger && ledgerScope.active && ledgerScope.active.branchName || ab && ab.name
-      },
-      till: {
-        name: pendingOption.name,
-        operator: pendingOption.occupant
-      },
-      me,
-      onClose: () => setPending(null),
-      onConfirm: confirmPick
-    }));
+    }, err), pendingOption && confirmOf());
+  }
+
+  /* ====================== LOCATIONS (the owner) ======================
+     The design file's "places": for the owner the logo and the shop name
+     open Locations, a small map with a pin per branch (green and pulsing
+     where you are) and a row per branch with its address, the tills open
+     and who is on. Everyone else gets Tills at this branch from the same
+     click. Going to another branch is what the app already does for a
+     change of location: one location per sign-in, so it asks, then signs
+     you out to choose it when you sign back in.
+     No branch record carries a map position, so the map is a plan of the
+     network, not a street map: pins keep their order and spacing, and the
+     map says it is not to scale. */
+  const LOC_SPOTS = [[62, 62], [46, 24], [20, 56], [82, 30], [34, 82], [78, 80], [14, 22], [56, 44]];
+  function LocationsPop({
+    branches,
+    station,
+    onClose,
+    onGo,
+    onTills
+  }) {
+    const ref = useRef(null);
+    useEffect(() => {
+      const away = e => {
+        if (ref.current && !ref.current.contains(e.target) && !(e.target.closest && e.target.closest('.tenant-brand'))) onClose();
+      };
+      const esc = e => {
+        if (e.key === 'Escape') onClose();
+      };
+      document.addEventListener('mousedown', away);
+      document.addEventListener('keydown', esc);
+      return () => {
+        document.removeEventListener('mousedown', away);
+        document.removeEventListener('keydown', esc);
+      };
+    }, []);
+    const list = branches || [];
+    const openTills = b => (b.tills || []).filter(t => t.status !== 'closed');
+    const whoOn = b => openTills(b).map(t => t.operator || t.teller).filter(Boolean);
+    const place = b => String(b.city || '').replace(/^[^—]*—\s*/, '') || b.code || '';
+    const lineOf = b => {
+      if (b.status === 'closed') return 'Closed';
+      const n = openTills(b).length,
+        w = whoOn(b);
+      return n + (n === 1 ? ' till open' : ' tills open') + (w.length ? ' · ' + (w.length > 2 ? w.length + ' on' : w.join(', ')) : '');
+    };
+    const here = list.find(b => b.id === station.branchId);
+    return /*#__PURE__*/React.createElement("div", {
+      ref: ref,
+      className: "loc-pop",
+      "data-locations": true,
+      role: "dialog",
+      "aria-label": "Locations"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "loc-th"
+    }, /*#__PURE__*/React.createElement("b", null, "Locations"), /*#__PURE__*/React.createElement("small", null, list.filter(b => b.status !== 'closed').length, " open")), /*#__PURE__*/React.createElement("div", {
+      className: "loc-map",
+      "data-loc-map": true
+    }, /*#__PURE__*/React.createElement("svg", {
+      viewBox: "0 0 100 60",
+      preserveAspectRatio: "none",
+      "aria-hidden": "true"
+    }, /*#__PURE__*/React.createElement("path", {
+      d: "M0 44 C 18 40, 30 50, 52 46 S 86 38, 100 42",
+      className: "loc-water"
+    }), /*#__PURE__*/React.createElement("path", {
+      d: "M0 18 L100 22 M0 34 L100 30 M24 0 L28 60 M58 0 L54 60 M80 0 L84 60",
+      className: "loc-road"
+    }), /*#__PURE__*/React.createElement("path", {
+      d: "M8 0 L44 60 M100 8 L64 60",
+      className: "loc-road thin"
+    })), list.map((b, i) => {
+      const [x, y] = LOC_SPOTS[i % LOC_SPOTS.length];
+      const on = b.id === station.branchId;
+      return /*#__PURE__*/React.createElement("button", {
+        key: b.id,
+        type: "button",
+        className: 'loc-pin' + (on ? ' here' : '') + (b.status === 'closed' ? ' shut' : ''),
+        "data-loc-pin": b.id,
+        style: {
+          left: x + '%',
+          top: y + '%'
+        },
+        title: b.name + (place(b) ? ' · ' + place(b) : ''),
+        onClick: () => on ? onTills() : onGo(b)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "pd"
+      }, /*#__PURE__*/React.createElement("i", null)), /*#__PURE__*/React.createElement("span", {
+        className: "pl"
+      }, b.name));
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "loc-scale"
+    }, "Not to scale")), list.map(b => {
+      const on = b.id === station.branchId;
+      return /*#__PURE__*/React.createElement("button", {
+        key: b.id,
+        type: "button",
+        className: 'loc-row' + (on ? ' on' : ''),
+        "data-loc-row": b.id,
+        onClick: () => on ? onTills() : onGo(b)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: 'lav' + (on ? '' : ' off')
+      }, (b.code || b.name || '?').slice(0, 1).toUpperCase()), /*#__PURE__*/React.createElement("span", {
+        className: "ltwo"
+      }, /*#__PURE__*/React.createElement("span", null, b.name), /*#__PURE__*/React.createElement("i", null, [place(b), lineOf(b)].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement("small", null, on ? 'here' : b.status === 'closed' ? 'closed' : 'go'));
+    }), /*#__PURE__*/React.createElement("div", {
+      className: "loc-note"
+    }, "Signed in at ", here ? here.name : 'this location', ". Going to another location signs you out; you choose it when you sign back in."));
   }
 
   /* ====================== LIVE RATE TICKER ====================== */
@@ -79287,8 +81947,50 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   function Ticker({
     locked,
     cfg,
-    book
+    book,
+    canLock,
+    onSetLock,
+    onOpenRates,
+    lockUntil,
+    shows,
+    onShows,
+    feedLine,
+    timeText
   }) {
+    /* The badge is the control, as the design file draws it. It rolls
+       quietly between how rates update (HOURLY, or LOCKED) and what the
+       ticker is showing, and a click opens what the desk can do about
+       rates today: who may hold them at the last pull does it here, and
+       margins are one click away. The ticker shows the spot rate; our own
+       buy and sell rates on the ticker are not built, so they are not
+       offered. */
+    const [menu, setMenu] = useState(false);
+    const [flip, setFlip] = useState(false);
+    const wrapRef = useRef(null);
+    useEffect(() => {
+      let reduce = false;
+      try {
+        reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch (e) {}
+      if (reduce) return undefined;
+      const t = setTimeout(() => setFlip(f => !f), flip ? 3200 : 7000);
+      return () => clearTimeout(t);
+    }, [flip]);
+    useEffect(() => {
+      if (!menu) return undefined;
+      const h = e => {
+        if (wrapRef.current && !wrapRef.current.contains(e.target)) setMenu(false);
+      };
+      const k = e => {
+        if (e.key === 'Escape') setMenu(false);
+      };
+      document.addEventListener('mousedown', h);
+      document.addEventListener('keydown', k);
+      return () => {
+        document.removeEventListener('mousedown', h);
+        document.removeEventListener('keydown', k);
+      };
+    }, [menu]);
     const c0 = cfg || {
       speed: 'medium',
       direction: 'left',
@@ -79355,13 +82057,47 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     if (!shown.length) return /*#__PURE__*/React.createElement("div", {
       className: "mb-ticker-wrap"
     });
+    /* What the ticker shows: the board's mid (spot), or the shop's own sell
+       or buy rate, priced the way the Rates app prices a published row
+       (window.CDOS.ratesBoard.deskPair over the row's spread or the board's
+       margin). Sell and buy need a published board in this shop's own
+       currency; without one, only spot is offered. */
+    const B = window.CDOS.ratesBoard;
+    const boardCfg = (() => {
+      try {
+        const r = JSON.parse(localStorage.getItem('yorkfx_rates_v1') || 'null');
+        return r && r.rows && r.buyMargin != null ? r : null;
+      } catch (e) {
+        return null;
+      }
+    })();
+    const canPrice = !foreign && !!boardCfg && !!(B && B.deskPair);
+    const want = canPrice && (shows === 'sell' || shows === 'buy') ? shows : 'spot';
+    const SHOWS = {
+      spot: ['SPOT RATE', 'the spot rate', 'Mid-market, straight from the Rate Board. No margin on it.'],
+      sell: ['WE SELL', 'our sell rate', 'What a customer pays for one unit: the published rate with your margin on it.'],
+      buy: ['WE BUY', 'our buy rate', 'What you pay out for one unit: the published rate less your margin.']
+    };
+    const pairOf = it => {
+      const r = boardCfg && boardCfg.rows[it.code];
+      if (!r || !(r.mid > 0)) return null;
+      const pct = m => (r.spread != null ? r.spread : m) * 100;
+      return B.deskPair(r.mid, pct(boardCfg.buyMargin), pct(boardCfg.sellMargin));
+    };
+    const say = 'Rates ' + (locked ? 'held at the last pull' : 'update hourly') + ', showing ' + SHOWS[want][1] + '. Change';
     const SPEED = {
       slow: 5.2,
       medium: 3.4,
       fast: 2.0
     };
     const dur = Math.max(20, shown.length * (SPEED[c0.speed] || 3.4));
-    const price = it => !foreign && c0.metric === 'perCad' ? tkMid(1 / it.mid) : tkMid(it.mid);
+    const price = it => {
+      if (want !== 'spot') {
+        const p = pairOf(it);
+        return p ? tkMid(p[want]) : '\u00b7';
+      }
+      return !foreign && c0.metric === 'perCad' ? tkMid(1 / it.mid) : tkMid(it.mid);
+    };
     const showChg = foreign ? !!(tape && tape.priced && c0.showChange) : c0.showChange;
     const cell = (it, i, k) => /*#__PURE__*/React.createElement("span", {
       className: "tk-item",
@@ -79376,16 +82112,89 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: 'tk-chg ' + (it.chg >= 0 ? 'up' : 'down')
     }, it.chg >= 0 ? '▲' : '▼', Math.abs(it.chg).toFixed(2), "%"));
     return /*#__PURE__*/React.createElement("div", {
-      className: 'mb-ticker-wrap' + (locked ? ' locked' : ''),
-      title: locked ? 'Rates locked — held at last pull' : 'Spot rates from the Rate Board — updated hourly'
-    }, /*#__PURE__*/React.createElement("span", {
-      className: 'tk-badge' + (locked ? ' locked' : '')
+      ref: wrapRef,
+      className: 'mb-ticker-wrap' + (locked ? ' locked' : '')
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'tk-badge' + (locked ? ' locked' : '') + (menu ? ' open' : ''),
+      title: say,
+      "aria-label": say,
+      "aria-haspopup": "true",
+      "aria-expanded": menu,
+      "data-rate-badge": true,
+      onClick: () => setMenu(o => !o)
     }, locked ? /*#__PURE__*/React.createElement(Ic, {
       n: "lock",
       s: 10
     }) : /*#__PURE__*/React.createElement("span", {
       className: "tk-pulse"
-    }), locked ? 'LOCKED' : 'HOURLY'), /*#__PURE__*/React.createElement("div", {
+    }), /*#__PURE__*/React.createElement("span", {
+      className: 'tk-roll' + (flip ? ' flip' : '')
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "tk-word a"
+    }, locked ? 'LOCKED' : 'HOURLY'), /*#__PURE__*/React.createElement("span", {
+      className: "tk-word b",
+      "aria-hidden": "true"
+    }, SHOWS[want][0]))), menu && /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu mb-menu-solid rate-menu",
+      role: "menu",
+      "aria-label": "Rates on this desk",
+      "data-rate-menu": true
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "rm-hd"
+    }, "Rates on this desk"), /*#__PURE__*/React.createElement("div", {
+      className: "rm-lab"
+    }, "The ticker shows"), /*#__PURE__*/React.createElement("div", {
+      className: "dm-seg rm-seg",
+      role: "group",
+      "aria-label": "The ticker shows"
+    }, ['spot', 'sell', 'buy'].map(v => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      key: v,
+      "aria-pressed": want === v,
+      className: want === v ? 'on' : '',
+      disabled: v !== 'spot' && !canPrice,
+      onClick: () => onShows(v)
+    }, v === 'spot' ? 'Spot' : v === 'sell' ? 'We sell' : 'We buy'))), /*#__PURE__*/React.createElement("div", {
+      className: "rm-note"
+    }, SHOWS[want][2], !canPrice ? ' Sell and buy show once a board is published in this shop\u2019s own currency.' : '', " Kept for you."), /*#__PURE__*/React.createElement("div", {
+      className: "rm-lab"
+    }, "Updates"), [['open', 'Hourly, from the Rate Board', null], ['hold', 'Hold at the last pull', null], ['hour', 'Lock for a busy hour', 60]].map(([k, label, mins]) => {
+      const on = k === 'open' ? !locked : k === 'hold' ? locked && !lockUntil : locked && !!lockUntil;
+      return /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        key: k,
+        role: "menuitemradio",
+        "aria-checked": on,
+        disabled: !canLock || on && k !== 'hour',
+        className: 'mb-menu-row rm-opt' + (on ? ' on' : ''),
+        onClick: () => onSetLock(k !== 'open', mins)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, label), /*#__PURE__*/React.createElement("small", null, on ? k === 'hour' && lockUntil ? 'until ' + timeText(lockUntil) : 'now' : k === 'hour' ? '60 min' : ''));
+    }), !canLock && /*#__PURE__*/React.createElement("div", {
+      className: "rm-note"
+    }, "Only the owner and managers can hold rates."), feedLine && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), /*#__PURE__*/React.createElement("div", {
+      className: "rm-prov",
+      "data-rate-feed": true
+    }, /*#__PURE__*/React.createElement("span", null, "Provider"), /*#__PURE__*/React.createElement("b", null, feedLine.provider), /*#__PURE__*/React.createElement("i", null, feedLine.text))), /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      role: "menuitem",
+      className: "mb-menu-row",
+      onClick: () => {
+        setMenu(false);
+        onOpenRates();
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "percent",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Open Pricing & Rates"), /*#__PURE__*/React.createElement("small", null, "margins"))), /*#__PURE__*/React.createElement("div", {
       className: "mb-ticker"
     }, /*#__PURE__*/React.createElement("div", {
       className: "mb-ticker-track",
@@ -80578,6 +83387,18 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const [receipt, setReceipt] = useState(null);
     const [addContactOpen, setAddContactOpen] = useState(false); // quick "add a verified contact" flow, launched from the edge-rail
     const [ledgerClient, setLedgerClient] = useState(null);
+    const [searchOpen, setSearchOpen] = useState(false); // the tools bar's Search
+    const [ledgerSearch, setLedgerSearch] = useState(null); // {q, n}: words the search hands to the Ledger
+    useEffect(() => {
+      const h = e => {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key).toLowerCase() === 'k') {
+          e.preventDefault();
+          setSearchOpen(o => !o);
+        }
+      };
+      document.addEventListener('keydown', h);
+      return () => document.removeEventListener('keydown', h);
+    }, []);
     const [newDealSignal, setNewDealSignal] = useState(null); // {n} — request the Ledger to open a fresh New-Transaction modal
     const [reportOpen, setReportOpen] = useState(null); // {id, n} — open the Reports app focused on a specific report
     const openReport = id => {
@@ -80801,7 +83622,35 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
     });
     const [opMenu, setOpMenu] = useState(false);
-    const [deskLocked, setDeskLocked] = useState(false); // B · session lock (PIN unlock)
+    /* B · session lock (PIN unlock). The lock is kept under the name of
+       the person who set it, so a reload comes back locked and nobody
+       else inherits it. Sign out and a switch to another person clear it.
+       It sits in sessionStorage beside the sign-in marker: localStorage
+       keys named cdos_ are saved to the shop's state on the server and
+       handed to every other computer, and a lock belongs to this one. */
+    const [deskLock, setDeskLock] = useState(() => {
+      try {
+        return sessionStorage.getItem('cdos_desk_locked') || '';
+      } catch (e) {
+        return '';
+      }
+    });
+    /* The lock is also the server's (CD-319): Lock desk marks the session,
+       and until this person's right PIN the server refuses its work. The
+       PIN check clears that mark, so unlocking needs no second call here.
+       Without a server (a preview) the screen still locks. */
+    const setDeskLocked = on => {
+      const who = on ? me.name : '';
+      setDeskLock(who);
+      try {
+        if (who) sessionStorage.setItem('cdos_desk_locked', who);else sessionStorage.removeItem('cdos_desk_locked');
+      } catch (e) {}
+      if (on && srvUserRef.current) fetch('/api/desk/lock', {
+        method: 'POST',
+        credentials: 'same-origin'
+      }).catch(() => {});
+    };
+    const deskLocked = !!deskLock && deskLock === me.name;
     const [handover, setHandover] = useState(false); // C · operator handover
     const opMenuRef = useRef(null);
     useEffect(() => {
@@ -80822,6 +83671,176 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       document.addEventListener('mousedown', h);
       return () => document.removeEventListener('mousedown', h);
     }, [bellMenu]);
+    /* What has been put off on Home or in the Today tray. Kept for this
+       tab under the person and the desk's date, so it is per computer, it
+       is not part of the shop's saved state, and the next day or the next
+       person starts with everything showing. 0 means the rest of the day;
+       a time means back then. */
+    const homeDay = window.CDOS.deskDay(clock, settings.timezone || 'America/Toronto');
+    const readHomeSkips = () => {
+      try {
+        const v = JSON.parse(sessionStorage.getItem('cdos_home_skipped') || 'null');
+        if (!v || v.who !== me.name || v.day !== homeDay || !v.ids) return {};
+        if (Array.isArray(v.ids)) {
+          const o = {};
+          v.ids.forEach(id => {
+            o[id] = 0;
+          });
+          return o;
+        }
+        return typeof v.ids === 'object' ? v.ids : {};
+      } catch (e) {
+        return {};
+      }
+    };
+    const [homeSkips, setHomeSkipsState] = useState(readHomeSkips);
+    useEffect(() => {
+      setHomeSkipsState(readHomeSkips());
+    }, [me.name, homeDay]);
+    const saveHomeSkips = ids => {
+      setHomeSkipsState(ids);
+      try {
+        if (Object.keys(ids).length) sessionStorage.setItem('cdos_home_skipped', JSON.stringify({
+          who: me.name,
+          day: homeDay,
+          ids
+        }));else sessionStorage.removeItem('cdos_home_skipped');
+      } catch (e) {}
+    };
+    const homeSkipped = c => !c.keep && Object.prototype.hasOwnProperty.call(homeSkips, c.id) && (homeSkips[c.id] === 0 || homeSkips[c.id] > clock.getTime());
+    const skipHome = (ids, hours) => {
+      const o = {
+        ...homeSkips
+      };
+      ids.forEach(id => {
+        o[id] = hours ? clock.getTime() + hours * 3600000 : 0;
+      });
+      saveHomeSkips(o);
+    };
+    const homeBackAt = c => homeSkips[c.id] ? 'Back at ' + window.CDOS.deskTime(new Date(homeSkips[c.id]), settings.timeFormat, settings.timezone || 'America/Toronto') : 'Back tomorrow morning';
+    /* The CurrencyDesk mark is a button, as the design file draws it: the
+       wordmark shows for a few seconds, folds into the mark, and a click
+       opens it back up with the desk menu (Home, the App Store, More
+       room). Closing the menu folds it again. */
+    /* New deal is a pop-up over the desk, and a started deal that is left
+       goes on hold: its form stays as it stands, out of sight, until it
+       is picked up. Each entry is one mounted form. Held deals live in
+       this tab only: they are not on the server yet (CD-317), so a reload
+       or a sign-out drops them, and sign-out says so first. */
+    const [dealPops, setDealPops] = useState([]);
+    const [tillTab, setTillTab] = useState(null); // {tab, n}: the tools bar asks the Cash Drawer for a tab
+    const [dropAsk, setDropAsk] = useState(false);
+    const [deskMenu, setDeskMenu] = useState(false);
+    const [deskDrop, setDeskDrop] = useState(null);
+    useEffect(() => {
+      if (!deskMenu) setDeskDrop(null);
+    }, [deskMenu]);
+    const [brandFolded, setBrandFolded] = useState(false);
+    const brandRef = useRef(null);
+    /* Desk layout: where the dock sits, how long the rate ticker runs, how
+       big the words are, whether the logo folds and whether the till shows
+       beside the clock. Kept for each person in their own profile inside
+       the shop's settings (settings.staff[name].desk), so it follows them
+       to any till and two people on one computer each get their own. More
+       room is not kept: it lasts until the desk is left. */
+    const lay = window.CDOS.deskLayoutOf(settings, me.name);
+    const setLay = (k, v) => setSettings(s0 => {
+      const st = s0.staff || {};
+      const mine = st[me.name] || {};
+      return {
+        ...s0,
+        staff: {
+          ...st,
+          [me.name]: {
+            ...mine,
+            desk: {
+              ...(mine.desk || {}),
+              [k]: v
+            }
+          }
+        }
+      };
+    });
+    useEffect(() => {
+      if (stage !== 'desktop' || deskMenu || !lay.fold) {
+        setBrandFolded(false);
+        return;
+      }
+      const t = setTimeout(() => setBrandFolded(true), 4200);
+      return () => clearTimeout(t);
+    }, [stage, deskMenu, lay.fold]);
+    /* A dock down the left hangs beside the desktop, so it needs to know
+       where the desktop starts; and every open window follows the desk
+       when the desk changes shape. */
+    useEffect(() => {
+      const os = document.getElementById('os'),
+        d = document.getElementById('desktop');
+      if (os && d) os.style.setProperty('--desk-top', d.offsetTop + 'px');
+    });
+    const layFirst = useRef(true);
+    useEffect(() => {
+      /* Not on the first paint: nothing has changed shape yet. */
+      if (layFirst.current) {
+        layFirst.current = false;
+        return undefined;
+      }
+      const t = setTimeout(() => {
+        try {
+          window.dispatchEvent(new Event('resize'));
+        } catch (e) {}
+      }, 60);
+      return () => clearTimeout(t);
+    }, [lay.dock, lay.tick, lay.text, chromeCollapsed]);
+    useEffect(() => {
+      if (!deskMenu) return;
+      const h = e => {
+        if (brandRef.current && !brandRef.current.contains(e.target)) setDeskMenu(false);
+      };
+      const k = e => {
+        if (e.key === 'Escape') setDeskMenu(false);
+      };
+      document.addEventListener('mousedown', h);
+      document.addEventListener('keydown', k);
+      return () => {
+        document.removeEventListener('mousedown', h);
+        document.removeEventListener('keydown', k);
+      };
+    }, [deskMenu]);
+    /* What Home reads from the server beyond the shell's own state: the
+       ledger's position (for cash running low), the board and its
+       publish time, and when the market was last pulled. Read on the
+       desktop, again every five minutes. A read that fails leaves its
+       card out; it never guesses. */
+    const [homeFeeds, setHomeFeeds] = useState({});
+    useEffect(() => {
+      if (stage !== 'desktop' || !srvUser) return undefined;
+      let stop = false;
+      const get = u => fetch(u, {
+        credentials: 'same-origin'
+      }).then(r => r.ok ? r.json() : null).catch(() => null);
+      const pull = async () => {
+        const [pos, rates, market] = await Promise.all([get('/api/ledger/position'), get('/api/rates'), get('/api/rates/market')]);
+        if (stop) return;
+        const read = window.CDOS.ratesReadPosition;
+        setHomeFeeds({
+          position: pos && read ? read(pos) : null,
+          board: rates && rates.board ? {
+            publishedAt: rates.board.publishedAt
+          } : null,
+          autoPublish: !!(rates && rates.autoPublish),
+          marketAt: market && market.fetchedAt ? market.fetchedAt : null,
+          provider: market && market.provider ? market.provider : null
+        });
+      };
+      pull();
+      const t = setInterval(pull, 300000);
+      return () => {
+        stop = true;
+        clearInterval(t);
+      };
+    }, [stage, srvUser]);
+    const peekTimer = useRef(null);
+    useEffect(() => () => clearTimeout(peekTimer.current), []);
     const [acctMenu, setAcctMenu] = useState(false);
     const acctRef = useRef(null);
     useEffect(() => {
@@ -80973,12 +83992,40 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
       setCashVersion(v => v + 1);
     };
+    /* Switching and handing over start with the person at the desk
+       proving who they are: their own PIN, then the list of people, then
+       the next person's PIN. The list is not shown to someone who only
+       walked up to an open desk. The lock screen is the one way in that
+       skips this step, because the person who locked it is not there. */
+    const [peopleOk, setPeopleOk] = useState(false);
+    useEffect(() => {
+      if (!acctMenu) setPeopleOk(false);
+    }, [acctMenu, me.name]);
+    /* Locations (the owner) or Tills at this branch (everyone else), from
+       the logo and the shop name in the tenant bar. */
+    const [placesOpen, setPlacesOpen] = useState(false);
+    const [placeAsk, setPlaceAsk] = useState(null);
+    const tillsOpenRef = useRef(null);
+    const openPlaces = () => {
+      if (stage === 'signup-welcome') return;
+      if (me.role === 'Owner') {
+        setPlacesOpen(o => !o);
+        return;
+      }
+      tillsOpenRef.current && tillsOpenRef.current();
+    };
+    const proveMe = then => askPin({
+      title: 'Confirm it’s you',
+      sub: 'Step 1 of 2 · your PIN',
+      name: me.name,
+      onOk: then
+    });
     const switchTo = s => {
       setAcctMenu(false);
       if (s.name === me.name) return;
       askPin({
         title: 'Switch account',
-        sub: 'Enter ' + s.name + '’s PIN to continue',
+        sub: 'Step 2 of 2 · enter ' + s.name + '’s PIN',
         name: s.name,
         staffId: s.code,
         purpose: 'switch',
@@ -81103,6 +84150,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         setStagingOn(false);
         setStage(cur => cur === 'lock' || cur === 'signup' || cur === 'verify' ? cur : 'lock');
       };
+      /* The server says this session is locked: a reload, or another tab
+         that locked it. Show the lock screen, not the desk. */
+      const adoptLock = name => {
+        if (!alive || !name) return;
+        setDeskLock(name);
+        try {
+          sessionStorage.setItem('cdos_desk_locked', name);
+        } catch (e) {}
+      };
       const check = () => {
         if (typeof fetch !== 'function') return;
         fetch('/api/auth/me', {
@@ -81123,6 +84179,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
              the read-only figures, with no inputs. */
           if (stageRef.current !== 'desktop') return;
           const u = d.user;
+          if (d.deskLocked === true) adoptLock(u.name || u.id);
           const role = SRV2OS[u.role] || 'Cashier';
           const name = u.name || u.id;
           const cur = meRef.current;
@@ -81200,6 +84257,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setStage('signup-welcome');
             return;
           }
+          if (d.deskLocked === true) adoptLock(rec.name);
           routeAfterAuth(rec);
         }).catch(() => {});
       };
@@ -81787,18 +84845,157 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, [stage]);
 
     // quick-access operations (top-right cohesive section)
-    const quickNewDeal = () => {
+    const myHeld = dealPops.filter(p => p.held && p.by === me.name);
+    const dealOpen = dealPops.some(p => !p.held && p.by === me.name);
+    const dealLabel = h => {
+      /* The amount as typed, with separators when it is a plain number. No
+         arithmetic is done on it: it is a label. */
+      const typed = String(h.amount || '').replace(/,/g, '');
+      const num = /^(\d+)(\.\d+)?$/.exec(typed);
+      const shown = num ? num[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (num[2] || '') : String(h.amount || '');
+      const exchange = !h.type || h.type === 'Currency Exchange';
+      if (!shown) return exchange ? 'No amount yet' : h.type + ' \u00b7 no amount yet';
+      return h.from + ' ' + shown + (exchange ? h.to ? ' for ' + h.to : '' : ' \u00b7 ' + h.type);
+    };
+    /* The server keeps each hold (GET/POST/DELETE /api/held-deals), so a
+       hold survives a reload and ends by itself when the shop's keep time
+       runs out. The open form stays in this tab as well, so picking it up
+       here brings it back exactly as it was; after a reload it comes back
+       with what the server kept (customer, type, currencies, amount) and
+       is priced afresh. */
+    const [heldKeep, setHeldKeep] = useState(null);
+    const heldApi = (method, url, body) => fetch(url, {
+      method,
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json'
+      },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(r => r.ok ? r.json().catch(() => ({})) : null).catch(() => null);
+    const dealShape = sum => {
+      const deal = {
+        type: sum.type || 'Currency Exchange'
+      };
+      if (/^[A-Z]{3}$/.test(sum.from || '')) deal.from = sum.from;
+      if (/^[A-Z]{3}$/.test(sum.to || '')) deal.to = sum.to;
+      if (/^[0-9][0-9,]*(\.[0-9]+)?$/.test(String(sum.amount || ''))) deal.amount = String(sum.amount);
+      return deal;
+    };
+    useEffect(() => {
+      if (stage !== 'desktop' || !srvUser || window.innerWidth <= 430) return undefined;
+      let stop = false;
+      const pull = async () => {
+        const got = await heldApi('GET', '/api/held-deals');
+        if (stop || !got) return;
+        setHeldKeep(got.keepMinutes || null);
+        const ids = new Set((got.deals || []).map(d => d.id));
+        setDealPops(ps => {
+          /* A hold the server no longer has (its time ran out, or it ended
+             elsewhere) leaves this tab too. */
+          const kept = ps.filter(p => !(p.held && p.serverId && !ids.has(p.serverId)));
+          const have = new Set(kept.map(p => p.serverId).filter(Boolean));
+          const back = (got.deals || []).filter(d => !have.has(d.id)).map(d => ({
+            id: 'deal' + d.id,
+            by: me.name,
+            serverId: d.id,
+            prefill: d.customer || '',
+            prefillDeal: d.deal,
+            held: {
+              customer: d.customer || '',
+              type: d.deal.type,
+              amount: d.deal.amount || '',
+              from: d.deal.from || '',
+              to: d.deal.to || '',
+              at: d.heldAt
+            }
+          }));
+          return kept.concat(back);
+        });
+      };
+      pull();
+      const t = setInterval(pull, 300000);
+      return () => {
+        stop = true;
+        clearInterval(t);
+      };
+    }, [stage, srvUser && srvUser.staffId]);
+    const holdDeal = (id, sum) => {
+      const form = document.querySelector('.cd-tx-overlay.desk-pop .cd-tx');
+      const from = form ? form.getBoundingClientRect() : null;
+      setDealPops(ps => ps.map(p => p.id === id ? {
+        ...p,
+        held: {
+          ...sum,
+          at: Date.now()
+        }
+      } : p));
+      if (srvUser) heldApi('POST', '/api/held-deals', {
+        ...(sum.customer ? {
+          customer: String(sum.customer).slice(0, 200)
+        } : {}),
+        deal: dealShape(sum)
+      }).then(r => {
+        if (r && r.deal) setDealPops(ps => ps.map(p => p.id === id ? {
+          ...p,
+          serverId: r.deal.id
+        } : p));
+      });
+      log('Deal put on hold', (sum.customer || 'No customer yet') + ' · ' + dealLabel(sum));
+      /* The tools bar comes back once the form is gone; the card flies to it. */
+      requestAnimationFrame(() => requestAnimationFrame(() => flyTo(from, document.querySelector('[data-desk-tools] .fbhold') || document.querySelector('[data-desk-tools]'), (sum.customer || 'Deal') + ' \u00b7 on hold')));
+    };
+    const pickUpDeal = id => {
+      const p = dealPops.find(x => x.id === id);
+      if (!p || dealOpen) return;
+      if (p.serverId) heldApi('DELETE', '/api/held-deals/' + encodeURIComponent(p.serverId), {
+        reason: 'picked_up'
+      });
+      setDealPops(ps => ps.map(x => x.id === id ? {
+        ...x,
+        held: null,
+        serverId: null
+      } : x));
+      log('Held deal picked up', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
+    };
+    const dropDeal = (id, why) => {
+      const p = dealPops.find(x => x.id === id);
+      if (p && p.held && p.serverId) heldApi('DELETE', '/api/held-deals/' + encodeURIComponent(p.serverId), {
+        reason: 'dropped'
+      });
+      setDealPops(ps => ps.filter(x => x.id !== id));
+      if (p && p.held && why) log('Held deal dropped', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
+    };
+    const refreshLedgerFromServer = async () => {
+      if (!srvUser || !window.CDOS.Backend) return;
+      const serverRows = await window.CDOS.Backend.loadLedger();
+      setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
+      await syncTillFromServer();
+    };
+    const quickNewDeal = forName => {
+      /* A button hands its click event here; only a name is a name. */
+      const prefill = typeof forName === 'string' ? forName : '';
       if (day.closed) {
         openApp('till');
         log('New transaction blocked', 'Day is closed — reopen to post');
         return;
       }
-      setLedgerClient(null);
-      openApp('ledger');
-      // timestamped intent so a freshly-mounted Ledger also opens the modal
-      setNewDealSignal({
-        n: Date.now()
-      });
+      /* A phone keeps the Ledger's own sheet. */
+      if (window.innerWidth <= 430) {
+        setLedgerClient(null);
+        openApp('ledger');
+        // timestamped intent so a freshly-mounted Ledger also opens the modal
+        setNewDealSignal({
+          n: Date.now()
+        });
+        return;
+      }
+      if (dealOpen || myHeld.length >= 8) return;
+      setDealPops(ps => ps.concat({
+        id: 'deal' + Date.now(),
+        held: null,
+        by: me.name,
+        prefill
+      }));
     };
     /* Lock rates is the branch's, kept by the server (PUT /api/rates/lock,
        Rates v2.5): while it is on nobody publishes the board and the
@@ -81807,6 +85004,101 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
        while it is on, and tells the Rates app (a storage event) when it
        changes here. */
     const canLock = !!srvUser && ['branch_manager', 'administrator'].includes(srvUser.role);
+    /* Lock with an end time (Lock for a busy hour): the server ends it by
+       itself; the desk drops its own hold when the time passes and reads
+       the server again. */
+    const [lockUntil, setLockUntil] = useState(null);
+    useEffect(() => {
+      if (!lockUntil) return undefined;
+      const t = setTimeout(() => {
+        setLockUntil(null);
+        fetch('/api/rates', {
+          credentials: 'same-origin'
+        }).then(r => r.ok ? r.json() : null).then(b => {
+          if (b && b.locked !== undefined) {
+            holdRates(!!b.locked, true);
+            setLockUntil(b.locked && b.locked.until ? b.locked.until : null);
+          }
+        }).catch(() => {});
+      }, Math.max(1000, lockUntil - Date.now() + 1500));
+      return () => clearTimeout(t);
+    }, [lockUntil]);
+    const setRatesLock = async (want, minutes) => {
+      if (!canLock) {
+        log('Rates not ' + (want ? 'locked' : 'unlocked'), 'Only the owner and managers can lock rates');
+        return;
+      }
+      let res = null;
+      try {
+        res = await fetch('/api/rates/lock', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: {
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify(minutes && want ? {
+            locked: true,
+            minutes
+          } : {
+            locked: want
+          })
+        });
+      } catch (e) {
+        log('Rates not ' + (want ? 'locked' : 'unlocked'), 'The server could not be reached');
+        return;
+      }
+      if (!res.ok) {
+        log('Rates not ' + (want ? 'locked' : 'unlocked'), 'The server answered ' + res.status);
+        return;
+      }
+      const body = await res.json().catch(() => ({}));
+      setLockUntil(body.locked && body.locked.until ? body.locked.until : null);
+      if (want !== locked) holdRates(want);else if (minutes) log('Rates locked', 'For ' + minutes + ' minutes');
+    };
+    /* Quick decisions in the bell's tray, as the design draws them: one
+       piece of work done from the row. Only where the desk already does
+       that work and this person may do it: unlocking rates, and putting
+       the board back on the market (PUT /api/rates/auto-publish). Each
+       says what happened and stays in the tray, struck through. */
+    const quickFor = c => {
+      if (c.id === 'rates' && canLock) return {
+        label: 'Unlock rates',
+        done: 'Rates unlocked. The board follows the Rate Board again.',
+        run: async () => {
+          await setRatesLock(false);
+          return true;
+        }
+      };
+      if (c.id === 'board' && canLock) return {
+        label: 'Follow the market',
+        done: 'The board now follows the market and publishes at the next pull.',
+        run: async () => {
+          let ok = false;
+          try {
+            const r = await fetch('/api/rates/auto-publish', {
+              method: 'PUT',
+              credentials: 'same-origin',
+              headers: {
+                'content-type': 'application/json'
+              },
+              body: JSON.stringify({
+                on: true
+              })
+            });
+            ok = r.ok;
+          } catch (e) {}
+          if (ok) {
+            setHomeFeeds(f => ({
+              ...f,
+              autoPublish: true
+            }));
+            log('Rates follow the market', 'Auto-publish on, from the bell');
+          }
+          return ok;
+        }
+      };
+      return null;
+    };
     const toggleLock = async () => {
       const next = !locked;
       if (!canLock) {
@@ -81877,7 +85169,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       fetch('/api/rates', {
         credentials: 'same-origin'
       }).then(r => r.ok ? r.json() : null).then(b => {
-        if (b && b.locked !== undefined) holdRates(!!b.locked, true);
+        if (b && b.locked !== undefined) {
+          holdRates(!!b.locked, true);
+          setLockUntil(b.locked && b.locked.until ? b.locked.until : null);
+        }
       }).catch(e => console.warn('[desk] the rates lock could not be read', e));
     }, [srvUser && srvUser.staffId]);
     // alerts → open the Ledger pre-filtered to the most urgent flag bucket
@@ -82204,18 +85499,41 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         sessionStorage.setItem('yorkfx_staff_user', user || 'staff');
       } catch (e) {}
       setStage('desktop');
-      /* With the desktop, not a moment later. A deferred open used to land
-         on top of whatever had just been clicked: the Ledger arrived about
-         60ms after sign-in and covered it. */
-      openApp(planAllows('ledger') ? 'ledger' : 'rates');
+      /* A desktop lands on Home, as the design file draws the main screen:
+         the greeting and what needs the person, with the apps one click
+         away on the dock. A phone has no Home yet (CD-95), so it still
+         opens the Ledger, with the desktop and not a moment later: a
+         deferred open used to land on top of whatever had just been
+         clicked. */
+      if (window.innerWidth <= 430) openApp(planAllows('ledger') ? 'ledger' : 'rates');
     }
     function logout() {
+      /* The cookie is httpOnly, so clearing this browser does not end the
+         session. Flush while it can still save, then revoke it. keepalive
+         sends the revoke if the tab closes. A save that never returns must
+         not leave the session open, so the revoke also runs on a timer. */
+      let sent = false;
+      const revoke = () => {
+        if (sent) return;
+        sent = true;
+        try {
+          fetch('/api/auth/logout', {
+            method: 'POST',
+            credentials: 'same-origin',
+            keepalive: true
+          });
+        } catch (e) {}
+      };
+      try {
+        const ending = window.CDOS_PERSIST && window.CDOS_PERSIST.end();
+        if (ending && typeof ending.then === 'function') ending.then(revoke, revoke);else revoke();
+      } catch (e) {
+        revoke();
+      }
+      setTimeout(revoke, 2500);
       setStagingOn(false);
       try {
         sessionStorage.removeItem(AUTH_KEY);
-      } catch (e) {}
-      try {
-        window.CDOS_PERSIST.end();
       } catch (e) {}
       hydratedRef.current = false;
       srvUserRef.current = null;
@@ -82419,6 +85737,56 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       return out.filter(permsOk);
     })();
     orderedRef.current = orderedApps;
+    /* Home's cards are built by a plain function of what the desk already
+       holds, so a test can hand it records and read the cards back. */
+    const homeCards = buildHomeCards({
+      alertList,
+      jViol,
+      clients,
+      cheques,
+      dayClosed: !!day.closed,
+      ratesLocked: !!locked,
+      position: homeFeeds.position,
+      floors: settings.vaultFloors,
+      homeCcy: deskHome(),
+      board: homeFeeds.board,
+      autoPublish: homeFeeds.autoPublish,
+      marketAt: homeFeeds.marketAt,
+      now: clock.getTime(),
+      dayText: t => {
+        try {
+          return new Date(t).toLocaleDateString(undefined, {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            timeZone: settings.timezone || 'America/Toronto'
+          });
+        } catch (e) {
+          return new Date(t).toLocaleDateString();
+        }
+      },
+      msbExpiry: settings.msbExpiry,
+      msbNumber: settings.msbNumber,
+      isOwner: me.role === 'Owner' || srvUser && srvUser.role === 'administrator',
+      today: window.CDOS.deskDay(clock, settings.timezone || 'America/Toronto'),
+      wireCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).wireCode,
+      largeCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).largeCode,
+      can: id => orderedApps.includes(id) && planAllows(id)
+    });
+    /* On the first landing of the day, once Home's cards have settled,
+       Compliance opens itself for five seconds so nothing red waits
+       unseen, then tucks away. It stays if the pointer is on it. */
+    const peekCompliance = () => {
+      if (alerts.str + alerts.id + alerts.rpt + jViol.length <= 0) return;
+      setBellMenu(true);
+      clearTimeout(peekTimer.current);
+      peekTimer.current = setTimeout(() => {
+        if (!(bellRef.current && bellRef.current.matches(':hover'))) setBellMenu(false);
+      }, 5000);
+    };
+    const openHomeCard = c => {
+      if (c.open === 'filing') openComplianceFiling(c.obligation);else if (c.open === 'client') openClientProfile(c.customer);else if (c.open === 'settings') openSettingsTab(c.tab || 'business');else openApp(c.app);
+    };
     // the dock only ever shows installed apps; removed ones live in the store now
     const visibleApps = orderedApps.filter(id => (!hiddenApps.includes(id) || removingApps.includes(id)) && planAllows(id));
 
@@ -82475,6 +85843,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setReceipt,
             client: (ledgerParams[id] || {}).client || null,
             setClient: () => {},
+            onNewDeal: quickNewDeal,
             openLedgerForClient,
             openLedgerForRefs,
             openClientProfile,
@@ -82513,7 +85882,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setReceipt,
             client: ledgerClient,
             setClient: setLedgerClient,
+            onNewDeal: quickNewDeal,
             newSignal: newDealSignal,
+            searchSignal: ledgerSearch,
             onNewConsumed: () => setNewDealSignal(null),
             openLedgerForClient,
             openLedgerForRefs,
@@ -82649,6 +86020,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             settings: settings,
             onMoveCash: setMoveCash,
             onOpenVault: () => openApp('vault'),
+            openTab: tillTab,
             moves: branchMoves,
             serverBacked: !!srvUser,
             cashVersion: cashVersion,
@@ -82707,6 +86079,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             settings,
             setSettings,
             me,
+            moreRoom: chromeCollapsed,
+            setMoreRoom: setChromeCollapsed,
             serverRole: srvUser && srvUser.role,
             serverStaffId: srvUser && srvUser.staffId,
             log,
@@ -82723,7 +86097,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
             setClients,
             onOpenLedger: () => openApp('ledger'),
             askPin,
-            reqPin
+            reqPin,
+            station,
+            onSignOut: logout
           });
         case 'calc':
           return /*#__PURE__*/React.createElement(Calc, {
@@ -82853,31 +86229,78 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "mb-menu-lbl"
     }, "Account settings")), /*#__PURE__*/React.createElement("div", {
       className: "mb-menu-div"
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "mb-menu-cap"
-    }, "Switch account"), (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => /*#__PURE__*/React.createElement("button", {
-      key: s.name,
-      className: 'mb-menu-row' + (s.name === me.name ? ' active' : ''),
-      onClick: () => switchTo(s)
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "mb-menu-dot"
-    }, inits(s.name)), /*#__PURE__*/React.createElement("span", {
+    }), !peopleOk && /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      onClick: () => {
+        setAcctMenu(false);
+        proveMe(() => {
+          setPeopleOk(true);
+          setAcctMenu(true);
+        });
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "users",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
       className: "mb-menu-lbl"
-    }, s.name, " ", /*#__PURE__*/React.createElement("i", null, "\xB7 ", s.role)), s.name === me.name && /*#__PURE__*/React.createElement(Ic, {
-      n: "chev",
-      s: 13
-    })))));
+    }, "Switch person")), peopleOk && /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-cap"
+    }, "Switch account"), peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => {
+      /* Where a person is comes from the ledger's open till sessions
+         and nothing else. No session, no till shown: the desk does
+         not guess who is on a drawer. */
+      const ids = [s.code, s.staffId, s.name].filter(Boolean).map(x => String(x).toLowerCase());
+      const occ = w => String((window.CDOS.Backend && window.CDOS.Backend.tillOccupant ? window.CDOS.Backend.tillOccupant(w.session) : '') || '').toLowerCase();
+      const on = (ledgerScope && ledgerScope.workspaces || []).find(w => {
+        const o = occ(w);
+        return o && ids.includes(o);
+      });
+      return /*#__PURE__*/React.createElement("button", {
+        key: s.name,
+        className: 'mb-menu-row' + (s.name === me.name ? ' active' : ''),
+        "data-who": s.name,
+        onClick: () => switchTo(s)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-dot"
+      }, inits(s.name)), /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, s.name, " ", /*#__PURE__*/React.createElement("i", null, "\xB7 ", s.role)), on && /*#__PURE__*/React.createElement("small", {
+        className: "mb-who-at",
+        "data-who-till": true
+      }, /*#__PURE__*/React.createElement("i", {
+        className: "d"
+      }), String(on.tillId || '')), s.name === me.name && /*#__PURE__*/React.createElement(Ic, {
+        n: "chev",
+        s: 13
+      }));
+    }), (me.role === 'Owner' || me.role === 'Manager') && /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), (me.role === 'Owner' || me.role === 'Manager') && /*#__PURE__*/React.createElement("button", {
+      className: "mb-menu-row",
+      "data-who-add": true,
+      onClick: () => {
+        openSettingsTab('employees');
+        setAcctMenu(false);
+      }
+    }, /*#__PURE__*/React.createElement(Ic, {
+      n: "plus",
+      s: 16
+    }), " ", /*#__PURE__*/React.createElement("span", {
+      className: "mb-menu-lbl"
+    }, "Add someone to today ", /*#__PURE__*/React.createElement("i", null, "\xB7 Employees")))));
     return /*#__PURE__*/React.createElement("div", {
       id: "os",
+      className: [lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', dealOpen ? 'deal-open' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' '),
+      style: {
+        '--ts': lay.text === 'xl' ? 1.18 : lay.text === 'l' ? 1.09 : 1
+      },
       inert: stage === 'signup-welcome' ? '' : undefined,
       "data-signup-welcome": stage === 'signup-welcome' ? 'true' : undefined
-    }, deskLocked && ReactDOM.createPortal(/*#__PURE__*/React.createElement(LockDesk, {
+    }, deskLocked && !handover && ReactDOM.createPortal(/*#__PURE__*/React.createElement(LockDesk, {
       operator: me,
+      time: window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto'),
       onUnlock: () => setDeskLocked(false),
-      onSwitch: () => {
-        setDeskLocked(false);
-        setHandover(true);
-      },
+      onSwitch: () => setHandover(true),
       onSignout: () => {
         setDeskLocked(false);
         logout();
@@ -82888,6 +86311,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onCancel: () => setHandover(false),
       onConfirm: (op, switched) => {
         setHandover(false);
+        setDeskLocked(false);
         finishSwitch(switched, 'handover');
         log && log('operator.handover', {
           to: op.name
@@ -82896,12 +86320,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), document.body), /*#__PURE__*/React.createElement("div", {
       id: "menubar"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "mb-brand",
-      title: chromeCollapsed ? 'Show the app row' : 'Hide the bars for more room',
-      style: {
-        cursor: 'pointer'
-      },
-      onClick: () => setChromeCollapsed(c => !c)
+      className: "mb-brand-wrap",
+      ref: brandRef
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'mb-brand' + (brandFolded ? ' folded' : '') + (deskMenu ? ' open' : ''),
+      title: "Home and layout",
+      "aria-label": "CurrencyDesk OS: home and layout",
+      "aria-haspopup": "true",
+      "aria-expanded": deskMenu,
+      onClick: () => setDeskMenu(o => !o)
     }, /*#__PURE__*/React.createElement("svg", {
       viewBox: "12 22 172 96",
       style: {
@@ -82939,12 +86367,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       r: "6.5",
       fill: "var(--cd-green)"
     })), /*#__PURE__*/React.createElement("span", {
-      style: {
-        display: 'flex',
-        alignItems: 'baseline',
-        gap: 5
-      },
-      "aria-label": "CurrencyDesk OS"
+      className: "mb-word",
+      "aria-hidden": "true"
     }, /*#__PURE__*/React.createElement("span", {
       style: {
         fontSize: 13.5,
@@ -82961,7 +86385,159 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         transform: 'translateY(-4px)',
         display: 'inline-block'
       }
-    }, "OS"))), /*#__PURE__*/React.createElement("span", {
+    }, "OS"))), deskMenu && (() => {
+      const ab = branches.find(b => b.id === station.branchId);
+      const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+      const place = ab ? ab.name : '';
+      const storeOn = editApps || wins.some(w => w.id === 'store');
+      return /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu mb-menu-solid desk-menu",
+        role: "menu",
+        "aria-label": "Home and layout",
+        "data-desk-menu": true
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "dm-shop"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "dm-av"
+      }, (place || settings.operatingName || 'D').charAt(0).toUpperCase()), /*#__PURE__*/React.createElement("span", {
+        className: "dm-two"
+      }, /*#__PURE__*/React.createElement("b", null, settings.operatingName || settings.bizName || 'This desk'), /*#__PURE__*/React.createElement("i", null, [place, at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')))), /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu-div"
+      }), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitem",
+        className: "mb-menu-row",
+        onClick: () => {
+          setDeskMenu(false);
+          setWins(ws => ws.map(w => w.min ? w : {
+            ...w,
+            min: true
+          }));
+        }
+      }, /*#__PURE__*/React.createElement("svg", {
+        viewBox: "0 0 24 24",
+        width: "16",
+        height: "16",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: "2",
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        "aria-hidden": "true"
+      }, /*#__PURE__*/React.createElement("path", {
+        d: "M3 10.5 12 3l9 7.5"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M5 9.5V21h14V9.5"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M10 21v-6h4v6"
+      })), /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, "Home"), /*#__PURE__*/React.createElement("small", null, "desktop")), /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu-div"
+      }), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitem",
+        className: "mb-menu-row",
+        onClick: () => {
+          setDeskMenu(false);
+          toggleStore();
+        }
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: storeOn ? 'check' : 'storefront',
+        s: 16
+      }), " ", /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, storeOn ? 'Done arranging' : 'App Store'), /*#__PURE__*/React.createElement("small", null, storeOn ? 'close' : 'add & remove')), /*#__PURE__*/React.createElement("div", {
+        className: "mb-menu-div"
+      }), [['dock', 'Dock', {
+        top: 'Top',
+        left: 'Left',
+        bottom: 'Bottom'
+      }, 'grid4'], ['tick', 'Rate ticker', {
+        off: 'Off',
+        half: 'Half',
+        full: 'Full length'
+      }, 'swap'], ['text', 'Text size', {
+        m: 'Standard',
+        l: 'Large',
+        xl: 'Larger'
+      }, 'scroll']].map(([k, label, opts, icon]) => /*#__PURE__*/React.createElement(React.Fragment, {
+        key: k
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitem",
+        className: 'mb-menu-row dm-dd' + (deskDrop === k ? ' open' : ''),
+        "aria-expanded": deskDrop === k,
+        onClick: () => setDeskDrop(d => d === k ? null : k)
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: icon,
+        s: 16
+      }), " ", /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, label), /*#__PURE__*/React.createElement("small", null, opts[lay[k]]), /*#__PURE__*/React.createElement("span", {
+        className: "dm-chv",
+        "aria-hidden": "true"
+      }, /*#__PURE__*/React.createElement(Ic, {
+        n: "chev",
+        s: 11
+      }))), deskDrop === k && /*#__PURE__*/React.createElement("div", {
+        className: 'dm-seg' + (k === 'dock' ? ' pics' : ''),
+        role: "group",
+        "aria-label": label
+      }, Object.keys(opts).map(v => /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        key: v,
+        "aria-pressed": lay[k] === v,
+        className: lay[k] === v ? 'on' : '',
+        onClick: () => {
+          if (chromeCollapsed && !(k === 'tick' && v === 'off')) setChromeCollapsed(false);
+          setLay(k, v);
+        }
+      }, k === 'dock' && /*#__PURE__*/React.createElement("span", {
+        className: 'dm-mini ' + v,
+        "aria-hidden": "true"
+      }), opts[v]))), deskDrop === k && k === 'tick' && lay.tick !== 'off' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+        className: "dm-lab"
+      }, "Shows"), /*#__PURE__*/React.createElement("div", {
+        className: "dm-seg",
+        role: "group",
+        "aria-label": "Shows"
+      }, [['spot', 'Spot'], ['sell', 'We sell'], ['buy', 'We buy']].map(([v, l]) => /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        key: v,
+        "aria-pressed": lay.shows === v,
+        className: lay.shows === v ? 'on' : '',
+        onClick: () => setLay('shows', v)
+      }, l)))))), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        role: "menuitemcheckbox",
+        "aria-checked": chromeCollapsed,
+        className: "mb-menu-row",
+        onClick: () => setChromeCollapsed(c => !c)
+      }, /*#__PURE__*/React.createElement("svg", {
+        viewBox: "0 0 24 24",
+        width: "16",
+        height: "16",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: "2",
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        "aria-hidden": "true"
+      }, /*#__PURE__*/React.createElement("path", {
+        d: "M8 3H5a2 2 0 0 0-2 2v3"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M21 8V5a2 2 0 0 0-2-2h-3"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M3 16v3a2 2 0 0 0 2 2h3"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M16 21h3a2 2 0 0 0 2-2v-3"
+      })), /*#__PURE__*/React.createElement("span", {
+        className: "mb-menu-lbl"
+      }, "More room"), /*#__PURE__*/React.createElement("small", null, chromeCollapsed ? 'on \u00b7 bars hidden' : 'off')), /*#__PURE__*/React.createElement("div", {
+        className: "dm-note"
+      }, "Kept for each person. The same choices sit in Settings."));
+    })()), /*#__PURE__*/React.createElement("span", {
       className: "mb-sep"
     }), /*#__PURE__*/React.createElement("span", {
       className: "mb-active"
@@ -83138,29 +86714,61 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         setBellMenu(false);
         openApp('compliance');
       }
-    }, "+", alertList.kyc.length - 3, " more \u2192"))))), /*#__PURE__*/React.createElement("button", {
-      className: 'mb-op' + (day.closed ? ' mb-op-off' : ''),
+    }, "+", alertList.kyc.length - 3, " more \u2192"))))), /*#__PURE__*/React.createElement("span", {
+      className: "mb-sig-sep",
+      "aria-hidden": "true"
+    }), /*#__PURE__*/React.createElement(TodayBell, {
+      cards: homeCards.filter(c => c.ch === 'bell').map(c => ({
+        ...c,
+        quick: quickFor(c)
+      })),
+      isSkipped: homeSkipped,
+      backAt: homeBackAt,
+      dateText: (() => {
+        const o = {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short'
+        };
+        try {
+          return clock.toLocaleDateString(undefined, {
+            ...o,
+            timeZone: settings.timezone || 'America/Toronto'
+          });
+        } catch (e) {
+          return clock.toLocaleDateString(undefined, o);
+        }
+      })(),
+      onOpen: openHomeCard,
+      onSkip: skipHome,
+      onRestore: () => saveHomeSkips({}),
+      onShowCards: () => setWins(ws => ws.map(w => w.min ? w : {
+        ...w,
+        min: true
+      }))
+    }), /*#__PURE__*/React.createElement("button", {
+      className: 'mb-op mb-op-tool' + (day.closed ? ' mb-op-off' : ''),
       title: day.closed ? 'Day is closed — reopen to post' : 'New transaction',
       onClick: quickNewDeal
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "plus",
       s: 17
     })), /*#__PURE__*/React.createElement("button", {
-      className: "mb-op",
+      className: "mb-op mb-op-tool",
       title: "Calculator",
       onClick: () => openApp('calc')
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "calcmono",
       s: 17
     })), /*#__PURE__*/React.createElement("button", {
-      className: 'mb-op' + (locked ? ' on' : ''),
+      className: 'mb-op mb-op-tool' + (locked ? ' on' : ''),
       title: locked ? 'Unlock rates for this branch' : 'Lock rates for this branch',
       onClick: toggleLock
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "lock",
       s: 17
     })), /*#__PURE__*/React.createElement("button", {
-      className: "mb-op",
+      className: "mb-op mb-op-tool",
       title: "Settings",
       onClick: () => openApp('settings')
     }, /*#__PURE__*/React.createElement(Ic, {
@@ -83168,7 +86776,29 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 17
     })), /*#__PURE__*/React.createElement("span", {
       className: "mb-op-div"
-    }), /*#__PURE__*/React.createElement("span", {
+    }), (() => {
+      /* With the ticker at full length, or with More room on, the second
+         bar no longer says which till this is, so the till goes up beside
+         the clock. The stylesheet shows it only then. */
+      if (stage === 'signup-welcome') return null;
+      return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(StationSwitcher, {
+        chip: true,
+        branches: branches,
+        station: station,
+        setStation: setStation,
+        log: log,
+        me: me,
+        gate: tillGate,
+        lockTill: (ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner',
+        ledgerScope: ledgerScope,
+        onSelectLedgerTill: selectLedgerTill,
+        onHandover: () => proveMe(() => setHandover(true)),
+        onOpenDrawer: () => openApp('till')
+      }), /*#__PURE__*/React.createElement("span", {
+        className: "mb-till-div",
+        "aria-hidden": "true"
+      }));
+    })(), /*#__PURE__*/React.createElement("span", {
       className: "mb-clock"
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "clock",
@@ -83194,7 +86824,20 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     })), opMenu && /*#__PURE__*/React.createElement("div", {
       className: "mb-menu mb-menu-solid",
       role: "menu"
-    }, canSettings && /*#__PURE__*/React.createElement("button", {
+    }, (() => {
+      const ab = branches.find(b => b.id === station.branchId);
+      const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+      return /*#__PURE__*/React.createElement("div", {
+        className: "pm-who",
+        "data-power-who": true
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "dm-av round"
+      }, String(me.name || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase()), /*#__PURE__*/React.createElement("span", {
+        className: "dm-two"
+      }, /*#__PURE__*/React.createElement("b", null, me.name), /*#__PURE__*/React.createElement("i", null, [me.role, ab ? ab.name : '', at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 '))));
+    })(), /*#__PURE__*/React.createElement("div", {
+      className: "mb-menu-div"
+    }), canSettings && /*#__PURE__*/React.createElement("button", {
       className: "mb-menu-row",
       onClick: () => {
         openApp('settings');
@@ -83257,7 +86900,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "mb-menu-row",
       onClick: () => {
         setOpMenu(false);
-        setHandover(true);
+        proveMe(() => setHandover(true));
       }
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "users",
@@ -83270,7 +86913,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "mb-menu-row danger",
       onClick: () => {
         setOpMenu(false);
-        logout();
+        if (myHeld.some(p => !p.serverId)) setDropAsk(true);else logout();
       }
     }, /*#__PURE__*/React.createElement(Ic, {
       n: "logout",
@@ -83296,28 +86939,56 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       id: "tenantbar",
       className: chromeCollapsed ? 'collapsed' : ''
     }, /*#__PURE__*/React.createElement("div", {
-      className: "tenant-brand"
+      className: "tenant-brand",
+      style: {
+        position: 'relative'
+      }
     }, /*#__PURE__*/React.createElement("div", {
       className: "tenant-logo",
-      title: "Business logo \u2014 set in Settings \u2192 Business profile"
+      role: "button",
+      tabIndex: 0,
+      "data-open-places": true,
+      onClick: openPlaces,
+      onKeyDown: e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openPlaces();
+        }
+      },
+      title: me.role === 'Owner' ? 'Locations' : 'Tills at this branch',
+      style: {
+        cursor: stage === 'signup-welcome' ? 'default' : 'pointer'
+      }
     }, settings.logo ? /*#__PURE__*/React.createElement("img", {
       src: settings.logo,
       alt: "logo",
       style: {
         maxWidth: 40,
-        maxHeight: 26,
+        maxHeight: 34,
         objectFit: 'contain'
       }
-    }) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Ic, {
+    }) : /*#__PURE__*/React.createElement(Ic, {
       n: "building",
-      s: 17,
-      c: CD.faint
-    }), /*#__PURE__*/React.createElement("span", {
-      className: "tenant-logo-hint"
-    }, "Your logo"))), /*#__PURE__*/React.createElement("div", {
+      s: 23,
+      c: CD.mute
+    })), /*#__PURE__*/React.createElement("div", {
       className: "tenant-meta"
     }, /*#__PURE__*/React.createElement("span", {
-      className: "tenant-name"
+      className: "tenant-name",
+      role: "button",
+      tabIndex: 0,
+      "data-open-places": true,
+      onClick: openPlaces,
+      onKeyDown: e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openPlaces();
+        }
+      },
+      title: me.role === 'Owner' ? 'Locations' : 'Tills at this branch',
+      style: {
+        cursor: stage === 'signup-welcome' ? 'default' : 'pointer'
+      }
     }, settings.operatingName || settings.bizName || 'Exchange house'), stage === 'signup-welcome' ? /*#__PURE__*/React.createElement("span", null, "Open \xB7 setting up") : /*#__PURE__*/React.createElement(StationSwitcher, {
       branches: branches,
       station: station,
@@ -83327,13 +86998,50 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       gate: tillGate,
       lockTill: (ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner',
       ledgerScope: ledgerScope,
-      onSelectLedgerTill: selectLedgerTill
-    }))), /*#__PURE__*/React.createElement("div", {
+      onSelectLedgerTill: selectLedgerTill,
+      onHandover: () => proveMe(() => setHandover(true)),
+      onOpenDrawer: () => openApp('till'),
+      openRef: tillsOpenRef
+    })), placesOpen && /*#__PURE__*/React.createElement(LocationsPop, {
+      branches: branches,
+      station: station,
+      onClose: () => setPlacesOpen(false),
+      onTills: () => {
+        setPlacesOpen(false);
+        setTimeout(() => tillsOpenRef.current && tillsOpenRef.current(), 0);
+      },
+      onGo: b => {
+        setPlacesOpen(false);
+        setPlaceAsk(b);
+      }
+    }), placeAsk && window.CDOS.ChangeLocationAsk && React.createElement(window.CDOS.ChangeLocationAsk, {
+      here: (() => {
+        const hb = branches.find(b => b.id === station.branchId);
+        return hb ? hb.name : 'this location';
+      })(),
+      onCancel: () => setPlaceAsk(null),
+      onSignOut: () => {
+        log && log('Change of location asked', placeAsk.name);
+        setPlaceAsk(null);
+        logout();
+      }
+    })), /*#__PURE__*/React.createElement("div", {
       className: "tenant-right"
     }, stage !== 'signup-welcome' && /*#__PURE__*/React.createElement(Ticker, {
       locked: locked,
       cfg: tickerCfg,
-      book: lockedBook
+      book: lockedBook,
+      canLock: canLock,
+      onSetLock: setRatesLock,
+      lockUntil: lockUntil,
+      shows: lay.shows,
+      onShows: v => setLay('shows', v),
+      timeText: t => window.CDOS.deskTime(new Date(t), settings.timeFormat, settings.timezone || 'America/Toronto'),
+      feedLine: homeFeeds.marketAt ? {
+        provider: homeFeeds.provider ? String(homeFeeds.provider).replace(/^./, c => c.toUpperCase()) : 'Rate Board feed',
+        text: 'last pull ' + window.CDOS.deskTime(new Date(homeFeeds.marketAt), settings.timeFormat, settings.timezone || 'America/Toronto') + (homeFeeds.autoPublish ? ' \u00b7 the board follows it' : ' \u00b7 the board does not follow it')
+      } : null,
+      onOpenRates: () => openApp(planAllows('pricing') ? 'pricing' : 'rates')
     }))), /*#__PURE__*/React.createElement("header", {
       className: "phone-head",
       style: {
@@ -83415,30 +87123,6 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), /*#__PURE__*/React.createElement("div", {
       className: "appbar-spacer"
     })), /*#__PURE__*/React.createElement("div", {
-      className: 'edge-rail' + (chromeCollapsed ? ' collapsed' : '')
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "rail-cell rail-menu"
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "rail-cell rail-tenant"
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "rail-cell rail-app"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "rail-trio"
-    }, /*#__PURE__*/React.createElement("button", {
-      className: 'mb-op rail-store' + (editApps || wins.some(w => w.id === 'store') ? ' on' : ''),
-      title: editApps || wins.some(w => w.id === 'store') ? 'Done — close store & finish editing' : 'App Store — add, remove & upgrade apps',
-      onClick: toggleStore
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: editApps || wins.some(w => w.id === 'store') ? 'check' : 'storefront',
-      s: 17
-    })), /*#__PURE__*/React.createElement("button", {
-      className: "mb-op",
-      title: "Add a verified contact",
-      onClick: () => setAddContactOpen(true)
-    }, /*#__PURE__*/React.createElement(Ic, {
-      n: "id",
-      s: 17
-    }))))), /*#__PURE__*/React.createElement("div", {
       id: "desktop"
     }, stage === 'signup-welcome' && signupHomeRef.current ? /*#__PURE__*/React.createElement(window.CDOS.SignupHome, {
       tenant: signupHomeRef.current,
@@ -83447,7 +87131,19 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "desk-watermark"
     }, /*#__PURE__*/React.createElement("div", {
       className: "big"
-    }, "CD\xB7OS"), "the operating system for exchange houses"), wins.map(w => w.min ? null : /*#__PURE__*/React.createElement(Win, {
+    }, "CD\xB7OS"), "the operating system for exchange houses"), stage !== 'signup-welcome' && !wins.some(w => !w.min) && /*#__PURE__*/React.createElement(DeskHome, {
+      who: me.name,
+      role: me.role,
+      now: clock,
+      tz: settings.timezone || 'America/Toronto',
+      place: (branches.find(b => b.id === station.branchId) || {}).name || '',
+      cards: homeCards,
+      onOpen: openHomeCard,
+      isSkipped: homeSkipped,
+      onSkip: skipHome,
+      onRestore: () => saveHomeSkips({}),
+      onSettled: peekCompliance
+    }), wins.map(w => w.min ? null : /*#__PURE__*/React.createElement(Win, {
       key: w.id,
       win: w,
       meta: metaFor(w),
@@ -83462,7 +87158,152 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       onRestore: restoreWin,
       onSnap: snapWin,
       onAdd: duplicateWin
-    }, renderApp(w.id))), phoneMore && /*#__PURE__*/React.createElement("div", {
+    }, renderApp(w.id))), stage !== 'signup-welcome' && /*#__PURE__*/React.createElement(DeskTools, {
+      dayClosed: !!day.closed,
+      can: id => orderedApps.includes(id) && planAllows(id),
+      onNewDeal: quickNewDeal,
+      onContact: () => setAddContactOpen(true),
+      onOpen: openApp,
+      onSearch: () => setSearchOpen(true),
+      held: myHeld.map(p => ({
+        id: p.id,
+        customer: p.held.customer,
+        label: dealLabel(p.held)
+      })),
+      heldKeep: heldKeep,
+      onPickUp: pickUpDeal,
+      onDrop: id => dropDeal(id, true),
+      till: (() => {
+        const ab = branches.find(b => b.id === station.branchId);
+        const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+        const toTab = tab => () => {
+          setTillTab({
+            tab,
+            n: Date.now()
+          });
+          openApp('till');
+        };
+        const rows2 = [{
+          label: 'Count the drawer',
+          run: toTab('count')
+        }];
+        if (ab && at) rows2.push({
+          label: 'Move cash from the vault',
+          hint: 'float',
+          run: () => setMoveCash({
+            kind: 'issue',
+            bId: ab.id,
+            tId: at.id
+          })
+        });
+        rows2.push({
+          label: 'Hand over to another teller',
+          hint: 'PIN',
+          run: () => proveMe(() => setHandover(true))
+        });
+        if (can('canCloseDay')) rows2.push({
+          label: day.closed ? 'Reopen or review the day' : 'Reconcile and close the day',
+          run: toTab('reconcile')
+        });
+        return {
+          name: at ? at.name.replace(/\s+\u2014.*/, '') : '',
+          place: ab ? ab.name : '',
+          rows: rows2
+        };
+      })()
+    }), stage === 'desktop' && window.CDOS.TxModal && dealPops.map(p => React.createElement(window.CDOS.TxModal, {
+      key: p.id,
+      rows,
+      clients,
+      setClients,
+      setRows,
+      settings,
+      me,
+      log,
+      rateVersion,
+      cheques,
+      setCheques,
+      chequeSchedule,
+      onOpenCheques: () => {
+        setChequeCaptureSig(Date.now());
+        openApp('cheques');
+      },
+      serverBacked: !!srvUser,
+      onServerPosted: refreshLedgerFromServer,
+      prefillClient: p.prefill || undefined,
+      prefillDeal: p.prefillDeal || undefined,
+      deskPop: true,
+      parked: !!p.held || p.by !== me.name,
+      onHold: sum => holdDeal(p.id, sum),
+      onClose: () => dropDeal(p.id),
+      onDone: txId => {
+        dropDeal(p.id);
+        openTransaction(txId);
+      }
+    })), dropAsk && /*#__PURE__*/React.createElement("div", {
+      className: "cd-ask-scrim",
+      role: "presentation",
+      onMouseDown: () => setDropAsk(false)
+    }, /*#__PURE__*/React.createElement("div", {
+      role: "alertdialog",
+      "aria-label": "Deals on hold",
+      className: "cd-ask",
+      onMouseDown: e => e.stopPropagation(),
+      "data-held-ask": true
+    }, /*#__PURE__*/React.createElement("b", null, (n => n === 1 ? 'One deal on hold was not saved' : n + ' deals on hold were not saved')(myHeld.filter(p => !p.serverId).length)), /*#__PURE__*/React.createElement("p", null, "The desk could not keep ", myHeld.filter(p => !p.serverId).length === 1 ? 'it' : 'them', " on the server, so signing out drops ", myHeld.filter(p => !p.serverId).length === 1 ? 'it' : 'them', ". Nothing was posted and no cash moved."), /*#__PURE__*/React.createElement("div", {
+      className: "cd-ask-row"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "cd-ask-no",
+      onClick: () => setDropAsk(false)
+    }, "Stay"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "cd-ask-yes",
+      onClick: () => {
+        setDropAsk(false);
+        myHeld.filter(p => !p.serverId).forEach(p => dropDeal(p.id, true));
+        logout();
+      }
+    }, "Sign out anyway")))), searchOpen && stage !== 'signup-welcome' && !deskLocked && /*#__PURE__*/React.createElement(DeskSearch, {
+      rows: rows,
+      flags: flags,
+      clients: clients,
+      seeDeals: orderedApps.includes('ledger') && planAllows('ledger'),
+      seeClients: orderedApps.includes('clients') && planAllows('clients'),
+      apps: visibleApps.map(id => ({
+        id,
+        title: (APPMETA[baseApp(id)] || {}).title || id,
+        icon: (APPMETA[baseApp(id)] || {}).icon || 'grid4'
+      })),
+      actions: [{
+        title: 'New deal',
+        sub: 'Start an exchange or a transfer',
+        run: quickNewDeal
+      }, {
+        title: 'Add a verified contact',
+        sub: 'Put a customer and their ID on file',
+        run: () => setAddContactOpen(true)
+      }, {
+        title: 'Lock the desk',
+        sub: 'Your PIN brings it back',
+        run: () => setDeskLocked(true)
+      }],
+      onApp: openApp,
+      onClient: openClientProfile,
+      onClientDeals: openLedgerForClient,
+      onNewDealFor: quickNewDeal,
+      attention: homeCards,
+      onAttention: openHomeCard,
+      onDeals: words => {
+        setLedgerClient(null);
+        setLedgerSearch({
+          q: words,
+          n: Date.now()
+        });
+        openApp('ledger');
+      },
+      onClose: () => setSearchOpen(false)
+    }), phoneMore && /*#__PURE__*/React.createElement("div", {
       id: "phone-more",
       role: "dialog",
       "aria-label": "More"

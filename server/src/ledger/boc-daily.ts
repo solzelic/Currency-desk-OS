@@ -1,79 +1,126 @@
 /* The Bank of Canada's daily rate for a currency, as the gate reads it
-   (CD-146, GitHub #631). Beside nbs-middle.ts, and shaped like it.
+   (CD-146, GitHub #631).
 
-   The latest published rate is the rate in effect (Compliance, 3 Nov).
-   It is flagged stale when its date is older than the last business
-   day in Toronto: the feed failed, or the bank stopped publishing that
-   currency. The caller decides what a stale rate means; this says only
-   that it is. The last business day is the last weekday; a rate dated
-   the day before a bank holiday reads as stale the day after it, which
-   is a known limit and errs toward saying so.
+   The rate in effect is the latest one whose publication time (that
+   date at 16:30 America/Toronto) is at or before the deal's own time.
+   It is late when it is 6 or more calendar days old, or when the last
+   pull failed. A weekend or a bank holiday is not late: the longest
+   ordinary gap is 5 days.
 
-   A book not kept in dollars has no Bank of Canada rate. The dollar
-   itself is one. Missing table or row comes back null, and the caller
-   fails closed. Nothing here reads market_rates, which is the board. */
+   RUB, SAR and VND are dropped after the Bank's last date, and so is
+   a series the last pull found 6 or more days behind the newest date
+   in that pull. A newer observation clears that. A book not kept in
+   dollars has no Bank of Canada rate. The dollar itself is one.
+   Nothing here reads market_rates, which is the board. */
 import Decimal from "decimal.js";
 import type pg from "pg";
+import { bocExplicitlyDropped, bocRateIsStale } from "../rates/boc-calendar.js";
 
-export type BocDaily = {
-  /** Canadian dollars per 1 unit of the currency. */
-  rate: Decimal;
-  /** The bank's date for the rate, YYYY-MM-DD. */
-  rateDate: string;
-  /** When the row was stored, not when the bank published it. */
+export type BocStatus = "rate" | "dropped" | "never_published" | "no_data";
+
+export type BocRead = {
+  status: BocStatus;
+  /** Set when status is "rate". */
+  rate: Decimal | null;
+  rateDate: string | null;
   rateAt: Date | null;
-  /** Older than the last business day in Toronto. */
-  stale: boolean;
-  source: "boc_daily";
+  /** The feed is old, or the last pull failed. Never set on a dropped series. */
+  late: boolean;
 };
 
 function missingTable(error: unknown): boolean {
   return (error as { code?: string }).code === "42P01";
 }
 
+const EMPTY: BocRead = { status: "no_data", rate: null, rateDate: null, rateAt: null, late: false };
+
+export type BocFeedView = { lastPulled: string | null; newestDate: string | null; ok: boolean | null };
+
+/** The last pull, from the table. Null when the table is not there. */
+export async function readBocFeed(pool: pg.Pool): Promise<BocFeedView | null> {
+  try {
+    const found = await pool.query(
+      `SELECT last_fetched_at, last_ok, newest_rate_date::text AS newest FROM boc_feed WHERE id = 1`,
+    );
+    const row = found.rows[0] as { last_fetched_at?: Date | string | null; last_ok?: boolean | null; newest?: string | null } | undefined;
+    if (!row) return { lastPulled: null, newestDate: null, ok: null };
+    const pulled = row.last_fetched_at == null ? null : new Date(row.last_fetched_at);
+    return {
+      lastPulled: pulled && !Number.isNaN(pulled.getTime()) ? pulled.toISOString() : null,
+      newestDate: row.newest ? String(row.newest).slice(0, 10) : null,
+      ok: typeof row.last_ok === "boolean" ? row.last_ok : null,
+    };
+  } catch (error) {
+    if (missingTable(error)) return null;
+    throw error;
+  }
+}
+
 export async function bocHomePerUnit(
   client: pg.PoolClient,
   unit: string,
   home: string,
-): Promise<BocDaily | null> {
+  dealTime: Date = new Date(),
+): Promise<BocRead | null> {
   const currency = unit.trim().toUpperCase();
   if (home.trim().toUpperCase() !== "CAD" || !/^[A-Z]{3}$/.test(currency)) return null;
   if (currency === "CAD") {
-    const today = await client.query("SELECT (timezone('America/Toronto', now()))::date::text AS d");
-    return { rate: new Decimal(1), rateDate: String(today.rows[0]?.d ?? ""), rateAt: null, stale: false, source: "boc_daily" };
+    return { status: "rate", rate: new Decimal(1), rateDate: null, rateAt: null, late: false };
   }
-  let row: { rate_date?: unknown; cad_per_unit?: unknown; fetched_at?: unknown; stale?: unknown } | undefined;
   try {
-    /* The last business day: yesterday, or Friday from a Saturday, a
-       Sunday or a Monday (DOW: 0 is Sunday). */
     const found = await client.query(
-      `WITH toronto AS (SELECT (timezone('America/Toronto', now()))::date AS today)
-       SELECT rate_date::text AS rate_date, cad_per_unit, fetched_at,
-              rate_date < (SELECT today - CASE EXTRACT(DOW FROM today)::int WHEN 1 THEN 3 WHEN 0 THEN 2 ELSE 1 END FROM toronto) AS stale
+      `SELECT rate_date::text AS rate_date, cad_per_unit, fetched_at
          FROM boc_daily_rates
         WHERE currency = $1
+          AND (rate_date + time '16:30') AT TIME ZONE 'America/Toronto' <= $2::timestamptz
         ORDER BY rate_date DESC
         LIMIT 1`,
+      [currency, dealTime],
+    );
+    const row = found.rows[0] as { rate_date?: string; cad_per_unit?: unknown; fetched_at?: unknown } | undefined;
+    let rate: Decimal | null = null;
+    const rateDate = row?.rate_date ? String(row.rate_date).slice(0, 10) : null;
+    if (row && row.cad_per_unit != null && row.cad_per_unit !== "") {
+      try {
+        const parsed = new Decimal(String(row.cad_per_unit));
+        if (parsed.isFinite() && parsed.gt(0)) rate = parsed;
+      } catch {
+        rate = null;
+      }
+    }
+    const usable = rate && rateDate ? { rate, rateDate } : null;
+
+    const series = await client.query(
+      `SELECT dropped, latest_rate_date::text AS latest FROM boc_series WHERE currency = $1`,
       [currency],
     );
-    row = found.rows[0];
+    const mark = series.rows[0] as { dropped?: unknown; latest?: string } | undefined;
+    const markedDropped = mark?.dropped === true;
+    const markedLatest = mark?.latest ? String(mark.latest).slice(0, 10) : null;
+    /* A newer rate than the one that was marked dropped clears the mark. */
+    const feedDropped = markedDropped && (!usable || (markedLatest != null && usable.rateDate <= markedLatest));
+
+    const feed = await client.query(`SELECT last_ok FROM boc_feed WHERE id = 1`);
+    const lastOk = feed.rowCount ? (feed.rows[0] as { last_ok?: unknown }).last_ok : null;
+
+    if (bocExplicitlyDropped(currency, usable?.rateDate ?? null) || feedDropped) {
+      return { status: "dropped", rate: null, rateDate: null, rateAt: null, late: false };
+    }
+    if (!usable) {
+      const any = await client.query(`SELECT EXISTS (SELECT 1 FROM boc_daily_rates) AS any`);
+      const loaded = (any.rows[0] as { any?: unknown } | undefined)?.any === true;
+      return { status: loaded ? "never_published" : "no_data", rate: null, rateDate: null, rateAt: null, late: false };
+    }
+    const fetched = row?.fetched_at instanceof Date ? row.fetched_at : new Date(String(row?.fetched_at ?? ""));
+    return {
+      status: "rate",
+      rate: usable.rate,
+      rateDate: usable.rateDate,
+      rateAt: Number.isNaN(fetched.getTime()) ? null : fetched,
+      late: bocRateIsStale(usable.rateDate, dealTime) || lastOk === false,
+    };
   } catch (error) {
     if (!missingTable(error)) throw error;
-    return null;
-  }
-  if (!row || row.cad_per_unit == null || row.cad_per_unit === "") return null;
-  try {
-    const rate = new Decimal(String(row.cad_per_unit));
-    if (!rate.isFinite() || !rate.gt(0)) return null;
-    const rateAt = row.fetched_at instanceof Date ? row.fetched_at : new Date(String(row.fetched_at));
-    return {
-      rate,
-      rateDate: String(row.rate_date),
-      rateAt: Number.isNaN(rateAt.getTime()) ? null : rateAt,
-      stale: row.stale === true,
-      source: "boc_daily",
-    };
-  } catch {
-    return null;
+    return EMPTY;
   }
 }

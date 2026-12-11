@@ -20,13 +20,15 @@ import { seedOwner } from "./platform/team.js";
 import { buildApp } from "./app.js";
 import { ratesSyncIntervalMs, warnRatesSyncMinutes } from "./rates/sync-interval.js";
 import { startRatesSync } from "./rates/sync-schedule.js";
-import { BOC_SYNC_MS, startBocSync } from "./rates/boc.js";
+import { BOC_SYNC_MS, bocSyncEnabled, fetchBocDailyRates, startBocSync } from "./rates/boc.js";
 import { ledgerPoolFor } from "./ledger/routes.js";
-import { noteRatesOff } from "./monitoring/signals.js";
+import { noteBoc, noteRatesOff } from "./monitoring/signals.js";
+import { notifyBocFeed } from "./monitoring/boc-alert.js";
 import { recordServerError } from "./monitoring/errors.js";
 import { startSanctionsFetch } from "./screening/fetch.js";
 import { siteDomainRefreshIntervalMs, startSiteDomainRefresh } from "./sites.js";
 import { applyResetStaffPassword } from "./auth/break-glass.js";
+import { attachPoolErrorHandler, setPoolErrorLog } from "./db/pool-error.js";
 import { runStagingPinReset } from "./staging/pin-reset.js";
 
 
@@ -110,6 +112,7 @@ if (shouldPopulateDemoDesk()) {
   } else {
     const { default: pg } = await import("pg");
     const pool = new pg.Pool({ connectionString: ledgerUrl });
+    attachPoolErrorHandler(pool);
     try {
       const result = await populateDemoDesk(pool, handle.db);
       if (result.status === "skipped") {
@@ -134,10 +137,12 @@ if (shouldPopulateDemoDesk()) {
     const { default: pg } = await import("pg");
     // a database that does not answer within 5 s fails the reset (one log line), not boot
     const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000 });
+    attachPoolErrorHandler(pool);
     try { await runStagingPinReset(pool); } finally { await pool.end(); }
   }
 
   const app = await buildApp(handle.db);
+  setPoolErrorLog(app.log);
   // buildApp loaded the custom-domain map once. A shop save reloads it on
   // this process. This safety pass covers another instance or a direct
   // database edit. The gap is 30 minutes to 24 hours
@@ -166,12 +171,19 @@ export async function listenServer(app: FastifyInstance, db: Db, pool: import("p
   } else {
     noteRatesOff();
   }
-  /* The Bank of Canada's daily rate (CD-146), on the same switch: the
-     compliance rate for the dollar lines, pulled four times a day and
-     kept by date. Only a server with a ledger has the table. */
-  if (process.env.RATES_SYNC !== "off") {
+  /* The Bank of Canada's daily rate (CD-146). Off on live unless
+     BOC_SYNC is exactly "on". Staging (STAGING exactly "1") runs it.
+     Boot, every six hours, and once a day at 17:00 Toronto. */
+  if (bocSyncEnabled()) {
     const ledger = ledgerPoolFor(app);
-    if (ledger) startBocSync(ledger, BOC_SYNC_MS);
+    if (ledger) {
+      startBocSync(ledger, BOC_SYNC_MS, fetchBocDailyRates, {
+        onPull: (result) => {
+          noteBoc(result.ok && !result.dateGap);
+          if (result.alert) void notifyBocFeed(db, result.ok ? "date_gap" : "failed");
+        },
+      });
+    }
   }
   /* A failure outside any request: a timer, a background pull, a promise
      nobody awaited. The monitor is told and changes nothing: the process

@@ -36,6 +36,7 @@ import { StructuringWatchService } from "./structuring-watch.js";
 import { LedgerReportingService } from "./reporting.js";
 import { ObligationService } from "./obligations.js";
 import { guardCustomerMoney, TELLER_HOLD_MESSAGE } from "../screening/gate.js";
+import { attachPoolErrorHandler } from "../db/pool-error.js";
 
 /* ============================================================
    A CURRENCY ON A MONEY ROUTE
@@ -334,6 +335,7 @@ export function ledgerPoolFor(app: FastifyInstance): pg.Pool | undefined {
 
 export function registerLedgerRoutes(app: FastifyInstance, db: Db, databaseUrl: string) {
   const pool = new pg.Pool({ connectionString: databaseUrl });
+  attachPoolErrorHandler(pool);
   async function screenMoney(actor: LedgerActor, customerId: string, post: () => Promise<unknown>): Promise<unknown> {
     const plan = await guardCustomerMoney(pool, actor, customerId);
     if (plan.hold) throw new LedgerError("NEEDS_REVIEW", TELLER_HOLD_MESSAGE);
@@ -394,7 +396,7 @@ export function registerLedgerRoutes(app: FastifyInstance, db: Db, databaseUrl: 
     const status =
       error.code === "AUTHENTICATION_REQUIRED" || error.code === "WRONG_PIN" ? 401
         : error.code === "PIN_LOCKED" ? 429
-        : error.code === "AUTHORIZATION_DENIED" || error.code === "SCOPE_DENIED" || error.code === "HANDOVER_APPROVAL_REQUIRED" ? 403
+        : error.code === "AUTHORIZATION_DENIED" || error.code === "SCOPE_DENIED" || error.code === "HANDOVER_APPROVAL_REQUIRED" || error.code === "SELF_APPROVAL" ? 403
           : error.code === "CUSTOMER_NOT_FOUND" ||
               error.code === "TRANSACTION_NOT_FOUND" ||
               error.code === "LEGAL_ENTITY_NOT_FOUND" ||

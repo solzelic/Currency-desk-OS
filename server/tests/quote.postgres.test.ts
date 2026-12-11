@@ -13,6 +13,7 @@ import {
   type LedgerActor,
 } from "../src/ledger/service.js";
 import { DEMO, seed } from "../src/seed.js";
+import { financialState } from "./financial-state.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const postgres = url ? describe : describe.skip;
@@ -210,22 +211,28 @@ postgres("quote service against real PostgreSQL", () => {
       return res.json() as { marketMid: string; outputAmount: string; threshold: { home: string | null; overEveryLine: boolean; source: string | null; stale: boolean; rateDate: string | null } | null };
     };
     await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
+    await pool.query("DELETE FROM boc_feed");
     try {
       // the bank publishes nothing for the currency: the board mid, and it says so
       const board = await ask("USD", "CAD", "1000.00", "customer_sell_foreign");
-      expect(board.threshold).toMatchObject({ source: "board_no_boc", stale: false, rateDate: null, overEveryLine: false });
+      expect(board.threshold).toMatchObject({ source: "no_boc", stale: false, overEveryLine: false });
       expect(Number(board.threshold!.home)).toBeCloseTo(1000 * Number(board.marketMid), 2);
 
       // the bank's rate is on file: the lines are measured at it, and the price does not move
-      await pool.query("INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES ((timezone('America/Toronto', now()))::date, 'USD', 1.9000)");
+      await pool.query(`INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES (
+        (CASE WHEN (timezone('America/Toronto', now()))::time >= time '16:30'
+              THEN (timezone('America/Toronto', now()))::date
+              ELSE (timezone('America/Toronto', now()))::date - 1 END), 'USD', 1.9000)`);
       const bank = await ask("USD", "CAD", "1000.00", "customer_sell_foreign");
-      expect(bank.threshold).toMatchObject({ home: "1900.00", source: "boc_daily", stale: false, overEveryLine: false });
+      expect(bank.threshold).toMatchObject({ home: "1900.00", source: "boc", stale: false, overEveryLine: false });
       expect(bank.threshold!.rateDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(bank.outputAmount).toBe(board.outputAmount);
 
-      // dollars in: the amount is the amount
+      // dollars in, foreign out: the identification figure is the higher leg.
+      // USD paid out at the bank's 1.9000 is above the CAD 1,000 handed over.
       const dollars = await ask("CAD", "USD", "1000.00", "customer_buy_foreign");
-      expect(dollars.threshold).toMatchObject({ home: "1000.00", source: null, stale: false });
+      expect(dollars.threshold).toMatchObject({ source: "boc", stale: false, overEveryLine: false });
+      expect(Number(dollars.threshold!.home)).toBeGreaterThan(1000);
     } finally {
       await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
     }
@@ -234,7 +241,10 @@ postgres("quote service against real PostgreSQL", () => {
   it("posts a frozen quote with the lines measured at the Bank of Canada's rate, and the price at the board", async () => {
     const bankRate = async (value: string | null) => {
       await pool.query("DELETE FROM boc_daily_rates WHERE currency = 'USD'");
-      if (value) await pool.query("INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES ((timezone('America/Toronto', now()))::date, 'USD', $1)", [value]);
+      if (value) await pool.query(`INSERT INTO boc_daily_rates (rate_date, currency, cad_per_unit) VALUES (
+        (CASE WHEN (timezone('America/Toronto', now()))::time >= time '16:30'
+              THEN (timezone('America/Toronto', now()))::date
+              ELSE (timezone('America/Toronto', now()))::date - 1 END), 'USD', $1)`, [value]);
     };
     const quote = async () => {
       const res = await app.inject({ method: "POST", url: "/api/quotes", cookies: await cookie(), payload: { ...body, from: "USD", to: "CAD", inputAmount: "1000.00", feeCad: "0.00", direction: "customer_sell_foreign" } });
@@ -265,7 +275,7 @@ postgres("quote service against real PostgreSQL", () => {
       expect(new Decimal(row.out).eq(made.outputAmount)).toBe(true);
       expect(new Decimal(row.cash).toFixed(2)).toBe("3200.00");
       expect(new Decimal(row.rate).toFixed(4)).toBe("3.2000");
-      expect(row).toMatchObject({ source: "boc_daily", stale: false });
+      expect(row).toMatchObject({ source: "boc", stale: false });
       expect(row.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
       // no bank rate: the board mid, named as such, and the same figure the quote froze
@@ -274,7 +284,8 @@ postgres("quote service against real PostgreSQL", () => {
       const boardPosted = await post(boardQuote.quoteId, "boc-quote-board");
       expect(boardPosted.statusCode, boardPosted.body).toBe(201);
       const boardRow = (await pool.query("SELECT cash_in_home::text AS cash, compliance_threshold_rate_source AS source, compliance_threshold_rate_date AS day FROM ledger_transactions WHERE quote_id=$1", [boardQuote.quoteId])).rows[0];
-      expect(boardRow).toMatchObject({ source: "board_no_boc", day: null });
+      expect(boardRow).toMatchObject({ source: "no_boc" });
+      expect(boardRow.day).not.toBeNull();
       expect(new Decimal(boardRow.cash).toFixed(2)).toBe(new Decimal(1000).mul(boardQuote.marketMid).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2));
     } finally {
       await bankRate(null);
@@ -366,6 +377,98 @@ postgres("quote service against real PostgreSQL", () => {
     expect(refused.statusCode).toBe(400);
     expect(refused.json().message).toMatch(/no minor unit/);
   });
+  describe("fractional JPY route refusal (#553)", () => {
+    beforeEach(async () => {
+      await pool.query(
+        `UPDATE rate_boards SET board_rows = board_rows ||
+          '{"JPY":{"mid":0.01,"show":true}}'::jsonb WHERE id='board-1'`,
+      );
+      await pool.query(
+        "INSERT INTO ledger_till_balances VALUES ($1,$2,$3,$4,'till-01','JPY',200000)",
+        [DEMO.tenantId, DEMO.legalEntityId, DEMO.branchId, DEMO.workspaceId],
+      );
+    });
+
+    const sellYen = {
+      ...body, from: "JPY", to: "CAD", inputAmount: "1500",
+      feeCad: "0.00", direction: "customer_sell_foreign",
+    };
+
+    it("returns 400 without financial writes when quote creation receives JPY 1500.7", async () => {
+      const cookies = await cookie();
+      const before = await financialState(pool);
+      expect(before.ledger_till_balances).not.toHaveLength(0);
+      const refused = await app.inject({
+        method: "POST", url: "/api/quotes", cookies,
+        payload: { ...sellYen, inputAmount: "1500.7" },
+      });
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.json().code).toBe("INVALID_REQUEST");
+      expect(refused.json().message).toBe(
+        "Amount is not a whole number of JPY. JPY has no minor unit.",
+      );
+      expect(await financialState(pool)).toEqual(before);
+
+      const whole = await app.inject({
+        method: "POST", url: "/api/quotes", cookies, payload: sellYen,
+      });
+      expect(whole.statusCode, whole.body).toBe(201);
+      const saved = await pool.query(
+        "SELECT input_amount,status FROM quotes WHERE quote_id=$1", [whole.json().quoteId],
+      );
+      expect(saved.rows).toEqual([{ input_amount: "1500.00", status: "active" }]);
+    });
+
+    it.each([
+      { direction: "customer_sell_foreign", column: "input_amount", field: "Amount", request: sellYen },
+      { direction: "customer_buy_foreign", column: "output_amount", field: "Payout",
+        request: { ...body, to: "JPY", inputAmount: "15.46", feeCad: "0.00" } },
+    ])("returns 400 without financial writes for frozen $direction JPY 1500.7", async ({ column, field, request }) => {
+      const cookies = await cookie();
+      const created = await app.inject({ method: "POST", url: "/api/quotes", cookies, payload: request });
+      expect(created.statusCode, created.body).toBe(201);
+      const validId = created.json().quoteId;
+      const original = await pool.query("SELECT * FROM quotes WHERE quote_id=$1", [validId]);
+      expect(original.rows[0][column]).toBe("1500.00");
+
+      /* The HTTP post accepts a quote ID, not amounts. Exercise the ledger's
+         independent frozen-term guard with a persisted legacy/bad quote.
+         Clone a real quote and change ONLY its ID and the JPY amount. INSERT
+         keeps the immutability trigger enabled; no valid quote is rewritten. */
+      const invalidId = `${validId}-fractional`;
+      await pool.query(
+        `INSERT INTO quotes SELECT (jsonb_populate_record(NULL::quotes,
+          to_jsonb(q) || $2::jsonb)).* FROM quotes q WHERE quote_id=$1`,
+        [validId, JSON.stringify({ quote_id: invalidId, [column]: "1500.7" })],
+      );
+      const before = await financialState(pool);
+      const refused = await app.inject({
+        method: "POST", url: `/api/quotes/${invalidId}/post`, cookies,
+        payload: postBody(`fractional-${column}`),
+      });
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.json().code).toBe("INVALID_REQUEST");
+      expect(refused.json().message).toBe(
+        `${field} is not a whole number of JPY. JPY has no minor unit.`,
+      );
+      expect(await financialState(pool)).toEqual(before);
+
+      // Same session, customer, board, till and terms, with whole JPY.
+      const whole = await app.inject({
+        method: "POST", url: `/api/quotes/${validId}/post`, cookies,
+        payload: postBody(`fractional-${column}`),
+      });
+      expect(whole.statusCode, whole.body).toBe(201);
+      const saved = await pool.query(
+        "SELECT input_amount,output_amount FROM ledger_transactions WHERE quote_id=$1", [validId],
+      );
+      expect(saved.rows).toHaveLength(1);
+      expect(saved.rows[0][column]).toBe("1500.00");
+      const posted = await pool.query("SELECT status FROM quotes WHERE quote_id=$1", [validId]);
+      expect(posted.rows).toEqual([{ status: "posted" }]);
+    });
+  });
+
   it("creates a customer-sell quote using We Buy and preserves old board terms", async () => {
     const created = await app.inject({
       method: "POST",

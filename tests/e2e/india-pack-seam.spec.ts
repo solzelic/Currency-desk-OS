@@ -7,7 +7,7 @@
    ============================================================ */
 import { createRequire } from "node:module";
 import path from "node:path";
-import { test, expect, hasLedger, landOnDesktop, rendered, codeFor, logSize } from "./fixtures";
+import { test, expect, hasLedger, landOnDesktop, rendered, codeFor, logSize, openSettings } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 test.skip(!hasLedger, "needs SEAM_DATABASE_URL — the embedded database has no ledger");
@@ -38,7 +38,7 @@ test.afterAll(async () => {
 });
 
 async function openComplianceSettings(page: Page) {
-  await page.getByText(/^Settings$/i).first().click();
+  await openSettings(page);
   await page
     .locator('div[style*="width: 212px"]')
     .getByText(/Compliance & jurisdiction/i)

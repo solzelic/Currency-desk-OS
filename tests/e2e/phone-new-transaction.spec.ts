@@ -426,7 +426,7 @@ test("a teller can fill new transaction on a phone", async ({ page }) => {
     expect(swapBox!.width, `swap hit at ${width}`).toBeGreaterThanOrEqual(44);
     expect(swapBox!.height, `swap hit at ${width}`).toBeGreaterThanOrEqual(44);
     expect(Math.abs((swapBox!.y + swapBox!.height / 2) - (rateLine.y + rateLine.height / 2)), `swap centred at ${width}`).toBeLessThanOrEqual(4);
-    const override = page.getByRole("button", { name: /^Override$/ });
+    const override = page.getByRole("button", { name: /^(Override|Change the rate)$/ });
     await override.scrollIntoViewIfNeeded();
     const overrideBox = await override.boundingBox();
     expect(overrideBox!.width, `override hit at ${width}`).toBeGreaterThanOrEqual(44);
@@ -564,7 +564,11 @@ test("new transaction stays two columns on a desk", async ({ page }) => {
   const side = page.locator(".cd-tx-side");
   await expect(side).toContainText(/We (buy|sell)/);
   expect(await side.evaluate((el) => getComputedStyle(el).textTransform), "desk badge").toBe("uppercase");
-  expect(await page.locator(".cd-tx-receive").evaluate((el) => getComputedStyle(el).color), "desk receive").toBe("rgb(31, 138, 76)");
+  /* v2.8 over the desk: what the customer gets is green once it is
+     quoted, and muted while it is not set. */
+  const receive = page.locator(".cd-tx-receive");
+  const quoted = /\d/.test((await receive.textContent()) || "");
+  expect(await receive.evaluate((el) => getComputedStyle(el).color), "desk receive").toBe(quoted ? "rgb(31, 138, 76)" : "rgb(189, 188, 179)");
   expect(await page.locator(".cd-tx-ticket-get").evaluate((el) => getComputedStyle(el).color), "desk ticket").toBe("rgb(127, 209, 163)");
   await page.evaluate(() => {
     const ccy = window.CDOS.CCY as string[];
@@ -582,7 +586,7 @@ test("new transaction stays two columns on a desk", async ({ page }) => {
     if (btn instanceof HTMLElement) btn.click();
   });
   await page.locator(".cd-money input").first().fill("1000000");
-  await page.getByRole("button", { name: /^Override$/ }).click();
+  await page.getByRole("button", { name: /^(Override|Change the rate)$/ }).click();
   await page.locator(".cd-tx-rate").fill("0.0007254");
   await expect(page.locator(".cd-tx-rate-line .cd-tx-rate-shown")).toHaveText("1 KRW = 0.0007254 USD");
   await expect(page.locator(".cd-tx-ticket")).toContainText("1 KRW = 0.0007254 USD");

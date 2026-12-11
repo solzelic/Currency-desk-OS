@@ -19,8 +19,22 @@ async function visibleAccount(page: Page) {
   return button;
 }
 
+/* The person at the desk proves who they are before the list of people
+   shows: their own PIN, set here the way a person sets it. */
+const MY_PIN = "3141";
+async function ensureMyPin(page: Page) {
+  const verify = await page.request.post("/api/staff/pin/verify", { data: { pin: MY_PIN } });
+  if (verify.ok()) return;
+  const set = await page.request.post("/api/staff/pin", { data: { pin: MY_PIN } });
+  expect(set.ok(), await set.text()).toBe(true);
+}
+
 async function openSwitchList(page: Page) {
+  await ensureMyPin(page);
   await (await visibleAccount(page)).click();
+  await page.locator(".acct-menu:visible").getByRole("button", { name: "Switch person" }).click();
+  await expect(page.getByText("Step 1 of 2 · your PIN", { exact: true })).toBeVisible();
+  for (const digit of MY_PIN) await page.getByRole("button", { name: digit, exact: true }).click();
   const menu = page.locator(".acct-menu:visible");
   await expect(menu.getByText("Switch account", { exact: true })).toBeVisible();
   await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));

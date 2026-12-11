@@ -12,6 +12,7 @@ import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglit
 import { drizzle as drizzlePg, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { runMigrations, type Migration } from "./migrations.js";
+import { attachPoolErrorHandler } from "./pool-error.js";
 import * as schema from "./schema.js";
 
 export type Db = PgliteDatabase<typeof schema> | NodePgDatabase<typeof schema>;
@@ -460,6 +461,23 @@ ALTER TABLE branches ADD COLUMN IF NOT EXISTS airside_or_casino boolean NOT NULL
 ALTER TABLE branches ADD COLUMN IF NOT EXISTS auto_publish_rates boolean NOT NULL DEFAULT false;
 -- Rates v2.5 Lock rates. Migration 067 on Postgres. Null is unlocked.
 ALTER TABLE branches ADD COLUMN IF NOT EXISTS rates_locked_at timestamptz;
+ALTER TABLE branches ADD COLUMN IF NOT EXISTS rates_locked_until timestamptz;
+CREATE TABLE IF NOT EXISTS held_deals (
+  id text PRIMARY KEY,
+  tenant_id text NOT NULL,
+  legal_entity_id text NOT NULL,
+  branch_id text NOT NULL,
+  held_by text NOT NULL,
+  customer text,
+  deal jsonb NOT NULL DEFAULT '{}'::jsonb,
+  held_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz,
+  released_at timestamptz,
+  released_by text,
+  release_reason text
+);
+CREATE INDEX IF NOT EXISTS held_deals_open_idx ON held_deals (tenant_id, branch_id, held_by) WHERE released_at IS NULL;
+ALTER TABLE legal_entities ADD COLUMN IF NOT EXISTS held_deal_keep_minutes integer;
 ALTER TABLE branches ADD COLUMN IF NOT EXISTS rates_locked_by text;
 CREATE INDEX IF NOT EXISTS branches_entity_idx ON branches(legal_entity_id);
 CREATE TABLE IF NOT EXISTS workspaces (
@@ -537,6 +555,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS platform_mfa_at timestamptz;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS step_up_at timestamptz;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS desk_locked_at timestamptz;
 CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS staff_identities (
   id text PRIMARY KEY,
@@ -886,6 +905,7 @@ export async function provisionPostgres(
   configuredMigrations?: readonly Migration[],
 ) {
   const pool = new pg.Pool({ connectionString });
+  attachPoolErrorHandler(pool);
   const typeExists = await pool.query(`SELECT 1 FROM pg_type WHERE typname = 'staff_role'`);
   if (typeExists.rows.length === 0) await pool.query(ENUM_DDL);
   await pool.query(DDL);
