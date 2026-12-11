@@ -28,6 +28,7 @@ import { LedgerError, type LedgerActor } from "../ledger/service.js";
 import { isRetryable, LEDGER_BUSY_MESSAGE } from "../ledger/retry.js";
 import { ClientRecordService } from "./records.js";
 import { AcceptedIdTypeService, OWNER_ONLY } from "./accepted-id-types.js";
+import { attachPoolErrorHandler } from "../db/pool-error.js";
 
 /* An ISO calendar day or nothing. Deliberately not `z.coerce.date()`:
    "1985-13-45" is not a date and a customer record is not the place to
@@ -138,6 +139,7 @@ type Resolution =
 
 export function registerClientRoutes(app: FastifyInstance, db: Db, databaseUrl: string) {
   const pool = new pg.Pool({ connectionString: databaseUrl });
+  attachPoolErrorHandler(pool);
   const records = new ClientRecordService(pool);
   const acceptedIds = new AcceptedIdTypeService(pool);
   app.addHook("onClose", async () => { await pool.end(); });
