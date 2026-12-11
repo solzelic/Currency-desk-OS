@@ -135,6 +135,10 @@ export const migrations: readonly Migration[] = [
   ["091_held_deals", "src/db/migrations/091_held_deals.sql"],
   ["092_session_desk_lock", "src/db/migrations/092_session_desk_lock.sql"],
   ["093_onboarding_scrub_secrets", "src/db/migrations/093_onboarding_scrub_secrets.sql"],
+  /* 100 is the optional shop reporting zone (CD-108). 093 to 099 are held by
+     open PRs; the runner records each ID, so an earlier one arriving later
+     still applies. */
+  ["100_legal_entity_timezone", "src/db/migrations/100_legal_entity_timezone.sql"],
 
   /* 095 keeps the Bank of Canada's daily rate by date. 096 freezes it on a deal:
      the bank's date, the stale flag, and the sources a Canadian line can name.
