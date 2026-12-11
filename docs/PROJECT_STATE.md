@@ -1,3 +1,12 @@
+## Browser test screenshots are kept from every run (CD-98, #586, part of CD-205, 11 December 2026)
+
+- `tests/e2e/idv-counter.spec.ts` wrote its screenshots to
+  `/opt/cursor/artifacts`, a folder that exists on one machine only. They
+  now go to `test-results/idv-counter-shots` (or `SCREENSHOT_DIR`).
+- The browser job uploads `playwright-report/` and `test-results/` on every
+  run, not only a failed one, so a green run's screenshots can be checked.
+- `server/tests/e2e-shot-paths.test.ts` keeps both true.
+
 ## The board rate field no longer says "Rate unavailable" before an amount (11 December 2026)
 
 On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.

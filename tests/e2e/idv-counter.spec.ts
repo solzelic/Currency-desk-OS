@@ -19,7 +19,9 @@ const { Client } = requireFromServer("pg") as { Client: new (config: { connectio
 } };
 
 const SECRET = "seam-webhook-secret";
-const ARTIFACTS = "/opt/cursor/artifacts";
+/* Screenshots land in the run's own output folder, which CI uploads, not a
+   path that exists on one machine only (CD-98, #586). SCREENSHOT_DIR moves them. */
+const ARTIFACTS = process.env.SCREENSHOT_DIR || path.join("test-results", "idv-counter-shots");
 const pngjs = requireFromServer("pngjs") as { PNG: any };
 let stub: Server | null = null;
 let inquiryId = "";
