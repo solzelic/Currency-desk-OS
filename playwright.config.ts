@@ -94,6 +94,9 @@ export default defineConfig({
       SIGNUP_TEST_SEED: "1",
       WEBAUTHN_RP_ID: "localhost",
       WEBAUTHN_ORIGINS: `http://localhost:${PORT}`,
+      /* Exercise the production default inside every test. The shared
+         fixture clears earlier tests' history, not this test's limit. */
+      SIGNUP_IP_MAX: "8",
     },
   },
 
