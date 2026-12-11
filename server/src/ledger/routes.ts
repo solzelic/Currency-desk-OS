@@ -5,12 +5,14 @@ import pg from "pg";
 import { z } from "zod";
 import type { Db } from "../db/index.js";
 import { schema } from "../db/index.js";
+import { audit } from "../audit.js";
 import { hasBackendPermission } from "../auth/permissions.js";
 import { resolveSession, SESSION_COOKIE, setSessionWorkspace } from "../auth/sessions.js";
 import { resolveWorkspaceForUser } from "../auth/workspace-scope.js";
 import { tenantPlan } from "../routes/tenant.js";
 import { consumeStepUp } from "../routes/step-up.js";
 import { LedgerError, LedgerService, type LedgerActor } from "./service.js";
+import { assertTransfersAvailable } from "./transfers-gate.js";
 import { ensureLedgerPrincipal } from "./principal.js";
 import {
   LedgerProvisioningService,
@@ -1544,24 +1546,54 @@ export function registerLedgerRoutes(app: FastifyInstance, db: Db, databaseUrl: 
     path: string,
     body: { safeParse(value: unknown): { success: true; data: T } | { success: false } },
     post: (actor: LedgerActor, input: T) => Promise<unknown>,
+    /* NoInfer: the gate only reads the retry key, so it must not narrow
+       the input type the route's own body schema decides. */
+    gate?: (actor: LedgerActor, input: NoInfer<T>) => Promise<void>,
   ) {
     app.post(path, async (req, reply) => {
       const parsed = body.safeParse(req.body);
       if (!parsed.success) return reply.code(400).send({ code: "INVALID_REQUEST" });
       try {
         const actor = await actorOrReply(req, reply);
+        if (!actor) return undefined;
+        /* A gate refuses before screening, idempotency or any write (CD-111). */
+        if (gate) await gate(actor, parsed.data);
         const input = parsed.data as T & { customerId: string };
-        return actor ? reply.code(201).send(await screenMoney(actor, input.customerId, () => post(actor, parsed.data))) : undefined;
+        return reply.code(201).send(await screenMoney(actor, input.customerId, () => post(actor, parsed.data)));
       } catch (error) {
         return failure(reply, error);
       }
     });
   }
 
+  /* Transfers are off for a real shop (CD-111): refused and audited
+     before sanctions screening, and before the posting service reads
+     idempotency or writes money. Each refused retry gets its own audit
+     event, not a financial replay. Settling or writing off an obligation
+     below is not gated. */
+  const transfersGate = (direction: "send" | "receive") =>
+    async (actor: LedgerActor, input: { idempotencyKey: string }): Promise<void> => {
+      try {
+        await assertTransfersAvailable(db, actor.tenantId);
+      } catch (error) {
+        if (error instanceof LedgerError && error.code === "TRANSFERS_NOT_AVAILABLE") {
+          // Scope is authenticated; only the schema-bounded retry key is
+          // caller supplied. Never copy customer, beneficiary or money fields.
+          // An audit failure propagates and can never reach the posting call.
+          await audit(db, {
+            tenantId: actor.tenantId, legalEntityId: actor.legalEntityId,
+            branchId: actor.branchId, actorId: actor.userId,
+            action: "transfer.refused_real_shop",
+            detail: { route: `/api/ledger/remittances/${direction}`, idempotencyKey: input.idempotencyKey },
+          });
+        }
+        throw error;
+      }
+    };
   obligationPost("/api/ledger/remittances/send", remittanceSendBody, (actor, input) =>
-    obligations.remittanceSend(actor, input));
+    obligations.remittanceSend(actor, input), transfersGate("send"));
   obligationPost("/api/ledger/remittances/receive", remittanceReceiveBody, (actor, input) =>
-    obligations.remittanceReceive(actor, input));
+    obligations.remittanceReceive(actor, input), transfersGate("receive"));
   obligationPost("/api/ledger/bill-payments", billPaymentBody, (actor, input) =>
     obligations.billPayment(actor, input));
   obligationPost("/api/ledger/money-orders", moneyOrderBody, (actor, input) =>
