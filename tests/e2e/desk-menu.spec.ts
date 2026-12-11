@@ -2,12 +2,14 @@ import { test, expect, signInAtDesk } from "./fixtures";
 
 /* The CurrencyDesk mark is a button. Built to the menubar in the design
    file: the wordmark folds into the mark after a few seconds, and a
-   click opens the desk menu with Home, the App Store and More room. */
+   click opens the desk menu with Settings, the App Store and More room.
+   Settings took Home's place on 11 December (Jakob); a person who may not
+   open Settings still sees Home there. */
 
 test("the wordmark folds into the mark, and the mark opens the desk menu", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAtDesk(page, "j.masri");
-  const brand = page.getByRole("button", { name: "CurrencyDesk OS: home and layout" });
+  const brand = page.getByRole("button", { name: /^CurrencyDesk OS: (settings|home) and layout$/ });
   await expect(brand).toBeVisible();
   await expect(brand).toHaveClass(/folded/, { timeout: 10_000 });
   /* Folded means the word takes no room; the mark is still there. */
@@ -18,24 +20,23 @@ test("the wordmark folds into the mark, and the mark opens the desk menu", async
   const menu = page.locator("[data-desk-menu]");
   await expect(menu).toBeVisible();
   await expect(brand).not.toHaveClass(/folded/);
-  for (const name of ["Home", "App Store"]) await expect(menu.getByRole("menuitem", { name: new RegExp("^" + name) })).toBeVisible();
+  for (const name of ["Settings", "App Store"]) await expect(menu.getByRole("menuitem", { name: new RegExp("^" + name) })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Home/ })).toHaveCount(0);
   await expect(menu.getByRole("menuitemcheckbox", { name: /^More room/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(brand).toHaveClass(/folded/, { timeout: 10_000 });
 });
 
-test("Home in the menu clears the desk to Home, and More room hides the lower bars and brings them back", async ({ page }) => {
+test("Settings in the menu opens Settings, and More room hides the lower bars and brings them back", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAtDesk(page, "j.masri");
-  await expect(page.locator("#desktop .win.show").first()).toBeVisible();
-  const brand = page.getByRole("button", { name: "CurrencyDesk OS: home and layout" });
+  const brand = page.getByRole("button", { name: "CurrencyDesk OS: settings and layout" });
   await brand.click();
   const menu = page.locator("[data-desk-menu]");
-  await menu.getByRole("menuitem", { name: /^Home/ }).click();
+  await menu.getByRole("menuitem", { name: /^Settings/ }).click();
   await expect(menu).toHaveCount(0);
-  await expect(page.locator("#desktop .win.show")).toHaveCount(0);
-  await expect(page.locator("[data-desk-home]")).toBeVisible();
+  await expect(page.locator(".win.show .win-title", { hasText: "Settings" })).toBeVisible();
 
   await brand.click();
   const room = menu.getByRole("menuitemcheckbox", { name: /^More room/ });
@@ -53,7 +54,7 @@ test("the App Store opens from the menu, a desktop has no right edge rail, and t
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAtDesk(page, "j.masri");
   await expect(page.locator(".edge-rail")).toBeHidden();
-  const brand = page.getByRole("button", { name: "CurrencyDesk OS: home and layout" });
+  const brand = page.getByRole("button", { name: /^CurrencyDesk OS: (settings|home) and layout$/ });
   await brand.click();
   await page.locator("[data-desk-menu]").getByRole("menuitem", { name: /^App Store/ }).click();
   await expect(page.locator("#appbar")).toHaveClass(/editing/);
