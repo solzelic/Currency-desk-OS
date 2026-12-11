@@ -38,7 +38,12 @@ export const AUDIT_TRAIL_MAX_LIMIT = 500;
 /* The keys of `detail` a reader may see, in the order they are shown.
    A key that is not here is never sent. */
 const DETAIL_KEYS = [
-  "staffId", "role", "branchName", "reason", "via", "kind", "provider",
+  "staffId", "role", "branchName",
+  /* CD-14: a deal's fee change, against that deal: the deal, who made
+     it, who changed the fee, the fee from and to with the discount, and
+     what the post was told. Each value is written as words. */
+  "transactionRef", "dealBy", "feeChangedBy", "feeChange", "feeWarning", "feeApprovedBy",
+  "reason", "via", "kind", "provider",
   "plan", "status", "factor", "currencies", "count", "was", "now",
 ] as const;
 
@@ -103,6 +108,8 @@ const LABELS: Record<string, string> = {
   "desk.currencies.change": "Currencies changed",
   "desk.id_types.change": "Accepted ID types changed",
   "deal.margin_below_floor": "Deal posted below the margin floor",
+  "deal.fee_changed": "Deal fee changed",
+  "deal.fee_change_refused": "Deal fee change refused, for compliance review",
 };
 
 export function auditLabel(action: string): string {

@@ -10,6 +10,8 @@ import { assertTradeable, fixedIn, roundTo } from "../ledger/currencies.js";
 import { canadaExchangeLines } from "../ledger/canada-threshold.js";
 import { withSerializationRetry } from "../ledger/retry.js";
 import {
+  cashWithFee,
+  FeeBelowLineError,
   LedgerError,
   LedgerService,
   requireInstalledPack,
@@ -20,6 +22,7 @@ import { redactDeskEarnings } from "../ledger/earnings-redaction.js";
 import { calculateQuoteTerms, cashierQuoteMessage, type QuoteDirection } from "./terms.js";
 import { RATES_SYNC_HEADROOM_SECONDS, ratesSyncIntervalMs } from "../rates/sync-interval.js";
 import { dealMarginPct, enforceOf, floorFor, readDeskSettings } from "../rates/guardrails.js";
+import { FEE_APPROVE_ACTION, FEE_APPROVER_ROLES, feeCheck, pricingFeeOf, type FeeCheck } from "../rates/deal-fee.js";
 import { holdForCustomer, TELLER_HOLD_MESSAGE } from "../screening/gate.js";
 
 Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
@@ -35,9 +38,30 @@ export type QuoteRequest = {
   from: Currency;
   to: Currency;
   inputAmount: string;
-  feeCad: string;
+  /* CD-14: the fee the teller charges. Left out, it is the shop's pricing
+     fee, which the server works out from the owner's settings. */
+  feeCad?: string;
+  /* Why the fee differs from the pricing fee, if the teller said. */
+  feeReason?: string;
   direction: QuoteDirection;
   supersedesQuoteId?: string;
+};
+
+/* CD-14: what the quote service needs from the staff side (the app
+   database) to judge a supervisor's approval of a fee cut. The route
+   wires these to staff_users and the CD-140 step-up tokens; the ledger
+   pool may be another database. */
+export type FeeStaff = {
+  /* Spends a step-up token for one action on one target (consumeStepUp).
+     staffId is the token owner's internal staff id. */
+  spendStepUp: (args: { token: string; action: string; target: string; tenantId: string; byStaffId: string }) =>
+    Promise<{ ok: true; staffId: string } | { ok: false; reason: string }>;
+  /* A staff member's code and role, by internal id, on this tenant. */
+  lookup: (tenantId: string, id: string) => Promise<{ staffCode: string; role: string } | null>;
+};
+const NO_FEE_STAFF: FeeStaff = {
+  spendStepUp: async () => ({ ok: false, reason: "unknown" }),
+  lookup: async () => null,
 };
 const scope = (a: LedgerActor) => [
   a.tenantId,
@@ -121,7 +145,32 @@ export class QuoteService {
     private readonly pool: pg.Pool,
     private readonly ledger = new LedgerService(pool),
     private readonly staffPublished: (tenantId: string, staffId: string) => Promise<boolean> = async () => false,
+    private readonly feeStaff: FeeStaff = NO_FEE_STAFF,
   ) {}
+  /* The owner's settings, from the desk document. */
+  private async deskSettings(client: pg.PoolClient, tenantId: string) {
+    const stored = await client.query("SELECT state->'cdos_settings' AS settings FROM tenant_state WHERE tenant_id=$1", [tenantId]);
+    return readDeskSettings(stored.rows[0]?.settings ?? null);
+  }
+  /* CD-14. The shop's pricing fee for a deal of this size (the home value
+     of what the customer hands over, at the board, as the browser sized
+     it), and the fee charged: the teller's when they sent one, else the
+     pricing fee. */
+  private feeTerms(settings: Record<string, unknown>, inputHome: Decimal, sent: string | undefined, typed: Decimal) {
+    const pricing = pricingFeeOf(settings, inputHome);
+    const charged = sent === undefined ? pricing : typed.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    return { pricing, charged, check: feeCheck(settings, pricing, charged) };
+  }
+  /* A staff member's code, for the audit line; the internal id when the
+     lookup has nothing. */
+  private async staffCode(tenantId: string, id: string | null | undefined): Promise<string | null> {
+    if (!id) return null;
+    try {
+      return (await this.feeStaff.lookup(tenantId, id))?.staffCode ?? id;
+    } catch {
+      return id;
+    }
+  }
   /** True only when the lookup says this publisher is staff on this tenant. */
   private async staffPublish(board: { tenant_id?: string | null; published_by?: string | null }): Promise<boolean> {
     const tenantId = typeof board.tenant_id === "string" ? board.tenant_id : "";
@@ -218,6 +267,14 @@ export class QuoteService {
       customerRate,
       buyOrSellSide: q.buy_or_sell_side,
       feeCad: q.fee_cad,
+      /* CD-14: the shop's pricing fee beside the fee charged. Null on a
+         quote saved before the server kept it. */
+      pricingFeeCad: q.pricing_fee_cad ?? null,
+      feeChangeReason: q.fee_change_reason ?? null,
+      /* The amount and the fee together, for a customer paying in the home
+         currency ("Customer gives CAD 203.00 (incl. fee 3.00)"). The
+         browser shows it; it does not add money up itself. */
+      inputWithFee: fixed(new Decimal(q.input_amount).add(q.fee_cad)),
       spreadCad,
       rateBoardPublicationId: q.rate_board_publication_id,
       marketSnapshotId: q.market_snapshot_id,
@@ -268,7 +325,7 @@ export class QuoteService {
         const cross = shape === "customer_cross";
         const paid = leg(cross || shape === "customer_sell_foreign" ? request.from : request.to, shape === "customer_buy_foreign");
         const bought = cross ? leg(request.to, true) : paid;
-        terms = calculateQuoteTerms({ direction: shape, from: request.from, to: request.to, inputAmount: request.inputAmount, feeCad: request.feeCad, homeCurrency: home, marketMid: paid.mid, margin: paid.margin, ...(cross ? { fromMid: paid.mid, toMid: bought.mid, outMargin: bought.margin } : {}) });
+        terms = calculateQuoteTerms({ direction: shape, from: request.from, to: request.to, inputAmount: request.inputAmount, feeCad: request.feeCad ?? "0", homeCurrency: home, marketMid: paid.mid, margin: paid.margin, ...(cross ? { fromMid: paid.mid, toMid: bought.mid, outMargin: bought.margin } : {}) });
       } catch (error) {
         if (error instanceof LedgerError) throw error;
         throw new LedgerError("INVALID_REQUEST", cashierQuoteMessage(error));
@@ -285,12 +342,21 @@ export class QuoteService {
         to: { currency: request.to, amount: terms.outputAmount, boardMid: foreignMid(request.to) },
         reportLine: null,
       });
+      /* CD-14: the server's pricing fee, and the fee charged. */
+      const fees = this.feeTerms(await this.deskSettings(client, actor.tenantId), terms.inputCad, request.feeCad, terms.fee);
+      /* The dollar lines count the cash handed over, fee included (see
+         cashWithFee in the ledger). */
+      const withFee = line ? cashWithFee(line, line.cashInHome ?? terms.inputCad, fees.charged) : null;
       await client.query("COMMIT");
       return {
-        ...this.forReader(role, { from: request.from, to: request.to, inputAmount: fixedIn(terms.input, request.from), outputAmount: fixedIn(terms.outputAmount, request.to), customerRate: fixed(terms.customerRate, 12), feeCad: fixed(terms.fee), spreadCad: fixed(terms.spreadCad), marketMid: fixed(terms.mid, 12), buyOrSellSide: terms.buyOrSellSide }, true),
-        threshold: line
+        ...this.forReader(role, { from: request.from, to: request.to, inputAmount: fixedIn(terms.input, request.from), outputAmount: fixedIn(terms.outputAmount, request.to), customerRate: fixed(terms.customerRate, 12), feeCad: fixed(fees.charged), spreadCad: fixed(terms.spreadCad), marketMid: fixed(terms.mid, 12), buyOrSellSide: terms.buyOrSellSide }, true),
+        pricingFeeCad: fixed(fees.pricing),
+        inputWithFee: fixed(terms.input.add(fees.charged)),
+        fee: fees.check,
+        threshold: line && withFee
           ? {
-              home: line.idHome.gte("1e15") ? null : fixed(line.idHome),
+              home: withFee.idHome.gte("1e15") ? null : fixed(withFee.idHome),
+              cashHome: fixed(withFee.cashHome),
               overEveryLine: line.incoming.overEveryLine || line.outgoing.overEveryLine,
               source: line.recorded.source,
               stale: line.recorded.stale,
@@ -401,7 +467,7 @@ export class QuoteService {
             from: request.from,
             to: request.to,
             inputAmount: request.inputAmount,
-            feeCad: request.feeCad,
+            feeCad: request.feeCad ?? "0",
             /* Unused by a cross, but the shape of the input demands a rate.
                The incoming side is the one the deal is valued on. */
             marketMid: String(fromRow.mid),
@@ -423,7 +489,7 @@ export class QuoteService {
             from: request.from,
             to: request.to,
             inputAmount: request.inputAmount,
-            feeCad: request.feeCad,
+            feeCad: request.feeCad ?? "0",
             marketMid: String(row.mid),
             margin: String(
               row.spread ??
@@ -440,12 +506,17 @@ export class QuoteService {
       }
       const {
         input,
-        fee,
         mid,
         customerRate: rate,
         outputAmount: output,
         spreadCad: spread,
       } = terms;
+      /* CD-14: the server prices the fee. A fee the teller typed is the
+         fee charged; the pricing fee is kept beside it, with who changed
+         it, when (the database's clock) and why, if they said. */
+      const fees = this.feeTerms(await this.deskSettings(client, actor.tenantId), terms.inputCad, request.feeCad, terms.fee);
+      const fee = fees.charged;
+      const feeReason = fees.check.changed ? request.feeReason?.trim().slice(0, 500) || null : null;
       if (request.supersedesQuoteId) {
         const previous = await client.query(
           "SELECT 1 FROM quotes WHERE quote_id=$1 AND tenant_id=$2 AND legal_entity_id=$3 AND branch_id=$4 AND workspace_id=$5",
@@ -468,7 +539,7 @@ export class QuoteService {
           now.getTime() + Number(process.env.QUOTE_TTL_SECONDS ?? 60) * 1000,
         );
       await client.query(
-        "INSERT INTO quotes (quote_id,tenant_id,legal_entity_id,branch_id,workspace_id,till_id,customer_id,created_by,direction,from_currency,to_currency,input_amount,output_amount,market_mid,from_mid,to_mid,customer_rate,buy_or_sell_side,fee_cad,spread_cad,rate_board_publication_id,market_snapshot_id,rate_source_type,status,expires_at,created_at,supersedes_quote_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,'active',$24,$25,$26)",
+        "INSERT INTO quotes (quote_id,tenant_id,legal_entity_id,branch_id,workspace_id,till_id,customer_id,created_by,direction,from_currency,to_currency,input_amount,output_amount,market_mid,from_mid,to_mid,customer_rate,buy_or_sell_side,fee_cad,spread_cad,rate_board_publication_id,market_snapshot_id,rate_source_type,status,expires_at,created_at,supersedes_quote_id,pricing_fee_cad,fee_changed_by,fee_changed_at,fee_change_reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,'active',$24,$25,$26,$27,$28,CASE WHEN $28::text IS NULL THEN NULL ELSE now() END,$29)",
         [
           quoteId,
           ...scope(actor),
@@ -498,14 +569,20 @@ export class QuoteService {
           expiresAt,
           now,
           request.supersedesQuoteId ?? null,
+          fixed(fees.pricing),
+          fees.check.changed ? actor.userId : null,
+          feeReason,
         ],
       );
       await this.event(client, quoteId, actor.userId, "created", {
         publicationId: board.id,
+        ...(fees.check.changed ? { pricingFee: fees.check.pricingFee, chargedFee: fees.check.chargedFee } : {}),
       });
       const result = this.response(await this.effective(client, quoteId));
       await client.query("COMMIT");
-      return result;
+      /* What a post of this quote will ask for the fee, under the owner's
+         settings now: nothing, the discount warning, or a supervisor. */
+      return { ...result, fee: fees.check };
     } catch (e) {
       await client.query("ROLLBACK");
       throw e;
@@ -749,6 +826,10 @@ export class QuoteService {
       usdNoteSerials?: string[];
       reportSuspicion?: boolean;
       marginOverrideReason?: string;
+      /* CD-14: the teller saw the fee discount warning and went on. */
+      feeWarningAccepted?: boolean;
+      /* CD-14: a supervisor's step-up token for a fee cut over the line. */
+      feeApprovalToken?: string;
     },
   ) {
     const validatedPurpose = complianceFact(purpose, "Purpose");
@@ -792,11 +873,38 @@ export class QuoteService {
          post without a reason, or a manager's rate override and its reason.
          "warn" posts. Either way it is logged once the deal has posted. */
       const belowFloor = await this.belowFloor(client, actor, value, capture?.marginOverrideReason);
+      /* CD-14: a fee cut over the owner's line. "warn" posts and records
+         that the teller saw the warning; "approve" needs a supervisor's
+         PIN at this till, spent below. A raise never asks. A quote saved
+         before the pricing fee was kept is judged as charged. */
+      const fee: FeeCheck | null = q.pricing_fee_cad == null
+        ? null
+        : feeCheck(await this.deskSettings(client, actor.tenantId), String(q.pricing_fee_cad), String(q.fee_cad));
+      if (fee?.needs === "approve" && !capture?.feeApprovalToken)
+        throw new LedgerError("FEE_APPROVAL_REQUIRED", `This fee is ${fee.discountPct}% under the shop fee of ${fee.pricingFee}. A supervisor must approve it with their PIN.`);
       const screen = await holdForCustomer(client, actor, String(q.customer_id), quoteId);
       await client.query("COMMIT");
       client.release();
       released = true;
       if (screen.hold) throw new LedgerError("NEEDS_REVIEW", TELLER_HOLD_MESSAGE);
+      /* The approval is spent once, for this quote, by someone other than
+         the teller posting it (the step-up's maker-checker rule), and only
+         a supervisor, a branch manager or an administrator may give it. */
+      let feeApprovedBy: string | null = null;
+      if (fee?.needs === "approve") {
+        const spent = await this.feeStaff.spendStepUp({
+          token: String(capture?.feeApprovalToken ?? ""),
+          action: FEE_APPROVE_ACTION,
+          target: quoteId,
+          tenantId: actor.tenantId,
+          byStaffId: actor.userId,
+        });
+        const approver = spent.ok ? await this.feeStaff.lookup(actor.tenantId, spent.staffId) : null;
+        if (!spent.ok || !approver || !(FEE_APPROVER_ROLES as readonly string[]).includes(approver.role))
+          throw new LedgerError("FEE_APPROVAL_REFUSED", "That approval cannot be used for this fee. A supervisor, a manager or the owner must approve it with their PIN.");
+        feeApprovedBy = approver.staffCode;
+      }
+      const feeWarningAccepted = fee?.needs === "warn" && capture?.feeWarningAccepted === true;
       /* The quote check is its own transaction, and it has committed.
          The deal is the next transaction, on its own connection, inside
          postFrozenQuote: the frozen terms, the idempotency row, and the
@@ -831,9 +939,33 @@ export class QuoteService {
           usdLargeNotes: capture?.usdLargeNotes,
           usdNoteSerials: capture?.usdNoteSerials,
           reportSuspicion: capture?.reportSuspicion,
+          feeWarningAccepted,
+          feeApprovedBy,
         } as FrozenQuote,
         idempotencyKey,
-      );
+      ).catch(async (error: unknown) => {
+        /* CD-14: a fee cut refused at a line goes to compliance review.
+           Written on its own, so the post's rollback cannot take it. */
+        if (error instanceof FeeBelowLineError && fee) {
+          await this.pool.query(
+            "INSERT INTO audit_events (id,tenant_id,legal_entity_id,branch_id,actor_id,action,detail) VALUES ($1,$2,$3,$4,$5,'deal.fee_change_refused',$6)",
+            [randomUUID(), actor.tenantId, actor.legalEntityId, actor.branchId, actor.userId,
+              JSON.stringify({
+                quoteId,
+                line: error.line,
+                pricingFee: fee.pricingFee,
+                chargedFee: fee.chargedFee,
+                discountPct: fee.discountPct,
+                dealBy: `Deal by ${await this.staffCode(actor.tenantId, actor.userId)}`,
+                feeChangedBy: `Fee changed by ${await this.staffCode(actor.tenantId, q.fee_changed_by ?? q.created_by)}`,
+                feeChange: `Fee ${fee.pricingFee} to ${fee.chargedFee}, ${fee.discountPct}% off`,
+                reason: { id: "Under the identification line", report: "Under the large cash line", rolling: "Under the 24-hour cash total" }[error.line],
+                review: "compliance",
+              })],
+          ).catch(() => undefined);
+        }
+        throw error;
+      });
       /* Who posted under the floor, why, and how far under: the owner sees
          it on the Guardrails tab and in the audit trail. */
       if (belowFloor) {
@@ -843,6 +975,35 @@ export class QuoteService {
             /* The posted transaction's reference, when the ledger's answer
                carries one; the audit row is still written without it. */
             JSON.stringify({ quoteId, transactionRef: (posted as { transactionRef?: string }).transactionRef ?? null, ...belowFloor })],
+        );
+      }
+      /* CD-14: every fee other than the pricing fee is on the audit trail,
+         against this deal: who made the deal (the actor), who changed the
+         fee, the pricing fee and the fee charged, the discount, and the
+         time (the row's own, the database's clock). */
+      if (fee?.changed) {
+        await this.pool.query(
+          "INSERT INTO audit_events (id,tenant_id,legal_entity_id,branch_id,actor_id,action,detail) VALUES ($1,$2,$3,$4,$5,'deal.fee_changed',$6)",
+          [randomUUID(), actor.tenantId, actor.legalEntityId, actor.branchId, actor.userId,
+            JSON.stringify({
+              quoteId,
+              transactionId: (posted as { transactionId?: string }).transactionId ?? null,
+              transactionRef: (posted as { transactionRef?: string }).transactionRef ?? null,
+              dealById: actor.userId,
+              changedById: q.fee_changed_by ?? q.created_by,
+              pricingFee: fee.pricingFee,
+              chargedFee: fee.chargedFee,
+              discountPct: fee.discountPct,
+              warningAccepted: feeWarningAccepted,
+              approvedById: feeApprovedBy,
+              /* The line the Audit Trail shows (DETAIL_KEYS). */
+              dealBy: `Deal by ${await this.staffCode(actor.tenantId, actor.userId)}`,
+              feeChangedBy: `Fee changed by ${await this.staffCode(actor.tenantId, q.fee_changed_by ?? q.created_by)}`,
+              feeChange: `Fee ${fee.pricingFee} to ${fee.chargedFee}` + (new Decimal(fee.discountPct).gt(0) ? `, ${fee.discountPct}% off` : ""),
+              ...(feeWarningAccepted ? { feeWarning: "Discount warning accepted" } : {}),
+              ...(feeApprovedBy ? { feeApprovedBy: `Approved by ${feeApprovedBy}` } : {}),
+              ...(q.fee_change_reason ? { reason: String(q.fee_change_reason) } : {}),
+            })],
         );
       }
       const body = this.forReader(role, posted, false);
