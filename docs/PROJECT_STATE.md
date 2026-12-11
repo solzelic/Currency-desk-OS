@@ -1,3 +1,28 @@
+## A simulated shop runs a day through the real routes (CD-323, first slice, 11 December 2026)
+
+A first, sandboxed piece of the simulation harness. Nothing runs on staging
+or live, and nothing is added to the database's shape.
+
+- `server/src/simulation/generate.ts` plans one shop's day from a seed: the
+  same seed always plans the same day. Customers have messy names (stray
+  spaces, odd case, accents) and every one starts with `SIM `. Amounts carry
+  odd cents. Deals buy and sell USD, EUR and GBP against CAD.
+- A plan carries its plants, problems put there on purpose. This slice
+  plants structuring: four cash deals from one customer, each under the
+  CAD 3,000 ID line and the CAD 10,000 reporting line, together over it.
+  Normal customers stay under a third of the line for the whole day, so
+  only a plant can be flagged.
+- `server/src/simulation/check.ts` holds the read-only checks: every deal
+  has a journal, every journal balances, and the till holds its opening
+  plus its movements, per currency.
+- `server/tests/simulation-shop.postgres.test.ts` runs the day through
+  `POST /api/quotes` and `/post` on a test shop in its own database, then
+  asks for all three checks and for the structuring watch to name the
+  planted customer and nobody else.
+- Still to come: many days with business-date close and open, five shops,
+  five years, more plant kinds, and a hard block on filing for a simulated
+  shop, which needs its own marker on the shop (a database change, held).
+
 ## The board rate field no longer says "Rate unavailable" before an amount (11 December 2026)
 
 On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.
