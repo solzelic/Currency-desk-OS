@@ -138,6 +138,10 @@ export const migrations: readonly Migration[] = [
      open PRs; the runner records each ID, so an earlier one arriving later
      still applies. */
   ["100_legal_entity_timezone", "src/db/migrations/100_legal_entity_timezone.sql"],
+
+  /* 098 is the maker-checker rule on a takeover's approver (CD-140). A
+     ledger table, so not run on PGlite, which has no ledger. */
+  ["098_maker_checker_guard", "src/db/migrations/098_maker_checker_guard.sql"],
 ] as const;
 
 type MigrationReader = {
