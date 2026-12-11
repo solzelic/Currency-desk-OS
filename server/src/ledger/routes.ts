@@ -41,6 +41,8 @@ import { LedgerReportingService } from "./reporting.js";
 import { ObligationService } from "./obligations.js";
 import { guardCustomerMoney, TELLER_HOLD_MESSAGE } from "../screening/gate.js";
 import { attachPoolErrorHandler } from "../db/pool-error.js";
+import { registerAssistantRoutes } from "../assistant/routes.js";
+import { assistantModelFromEnv } from "../assistant/client.js";
 
 /* ============================================================
    A CURRENCY ON A MONEY ROUTE
@@ -664,24 +666,29 @@ export function registerLedgerRoutes(app: FastifyInstance, db: Db, databaseUrl: 
     }
   });
 
+  /* The till's cash, for the screen and for the desk assistant alike. */
+  async function tillBalancesFor(actor: LedgerActor) {
+    const balances = await provisioning.getBalances(actor);
+    const current = await tillControl.current(actor);
+    /* Same gate as the session below. A teller who does not hold the
+       till does not receive the book amounts. */
+    if (current.session && current.session.status === "open" && current.session.openedBy !== actor.userId) {
+      return {
+        tillId: balances.tillId,
+        balanceGeneration: balances.balanceGeneration,
+        balances: {},
+        currencies: current.currencies,
+        amountsWithheld: true,
+      };
+    }
+    return balances;
+  }
+
   app.get("/api/ledger/till-balances", async (req, reply) => {
     try {
       const actor = await actorOrReply(req, reply);
       if (!actor) return;
-      const balances = await provisioning.getBalances(actor);
-      const current = await tillControl.current(actor);
-      /* Same gate as the session below. A teller who does not hold the
-         till does not receive the book amounts. */
-      if (current.session && current.session.status === "open" && current.session.openedBy !== actor.userId) {
-        return reply.send({
-          tillId: balances.tillId,
-          balanceGeneration: balances.balanceGeneration,
-          balances: {},
-          currencies: current.currencies,
-          amountsWithheld: true,
-        });
-      }
-      return reply.send(balances);
+      return reply.send(await tillBalancesFor(actor));
     } catch (error) {
       return failure(reply, error);
     }
@@ -1244,6 +1251,25 @@ export function registerLedgerRoutes(app: FastifyInstance, db: Db, databaseUrl: 
     } catch (error) {
       return failure(reply, error);
     }
+  });
+
+  /* CD-326. The desk assistant reads through these same services, as the
+     person asking, so it sees what their screens see and no more. */
+  registerAssistantRoutes(app, {
+    db,
+    model: assistantModelFromEnv(),
+    actorOrReply,
+    log: app.log,
+    reads: {
+      summaryWindow(input) {
+        const parsed = summaryQuery.safeParse(input);
+        return parsed.success ? parsed.data : null;
+      },
+      summary: (actor, window) => reporting.summary(actor, window),
+      position: (actor) => reporting.position(actor),
+      tillBalances: (actor) => tillBalancesFor(actor),
+      vault: (actor) => vaultControl.current(actor),
+    },
   });
 
   app.get("/api/ledger/jurisdiction", async (req, reply) => {
