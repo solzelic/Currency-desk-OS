@@ -29,6 +29,40 @@ Staging's sanctions hold (`screening-hold.postgres.test.ts`) posts
 transfers on the demo shop, so that harness now marks it a test shop, as
 #671 did for the other harnesses.
 
+## A new shop's first day runs end to end (8 December 2026)
+
+`tests/e2e/fresh-shop-day.spec.ts` is the walk the first engineering priority
+asks for, on a shop that is created during the test by the product's own
+doors. It applies on the public site, the operator approves it, the owner sets
+the desk up and lands inside it, and signs in again by password and emailed
+code. The owner then counts a CAD 10,000 float in, opens the till, puts a
+customer on file, brings US dollars in, sells dollars and buys dollars back
+off the board onboarding gave the shop, is refused an unidentified customer
+over the identification line, counts the drawer and closes.
+
+At the close the ledger's drawer equals a tally the test keeps for itself from
+the float and each movement, in both currencies, and both close with no
+variance. On the run of 8 December the new shop was on `pack-ca-v2` and closed
+on CAD 10,470.28 and USD 2,681.56. Nothing touched the demo shop.
+
+What this walk does not cover, so it is not yet the whole of priority 1:
+
+- It drives the desk's own routes from the owner's signed-in page. It does not
+  click through each screen. The demo shift gate works the same way.
+- Rates: the shop trades off the starting board. The owner does not change or
+  publish a board.
+- KYC: the customer is put on file as already verified. No client file, ID
+  document or ID check is walked on the new shop.
+- No strong room. The dollars come in as a cash movement from the bank, not as
+  a float from a vault the owner counted in.
+- No remittance and no cheque on the new shop. The demo shift gate covers both
+  on the demo desk.
+- One till, one person, one day. No second day, no handover, no second staff
+  member.
+
+Checked on PostgreSQL 16 together with `a-day-at-the-desk` and
+`customer-journey`: 26 of 26. Not run against hosted staging.
+
 ## Bank of Canada migrations renumbered to follow staging (11 December 2026)
 
 CD-146 (#867) was built with migrations 090, 091 and 093. Staging has since
@@ -1765,6 +1799,10 @@ Public `GET /api/health` is process-up only. It returns `{ ok: true, service: "c
 1. The Shop-Ready Core walkthrough — prove the milestone loop end to end
    **on a newly provisioned shop**, carrying the onboarding session through
    rates, opening cash, trading, KYC/compliance and reconciliation to close.
+   `tests/e2e/fresh-shop-day.spec.ts` (8 December) now does the provisioning,
+   opening cash, trading, one compliance refusal and the reconciled close on
+   a new shop. Still to add to it: the owner's own rate board, a client file
+   with an ID document, the strong room, and a remittance and a cheque.
    Keep the existing demo-shift gate and compare the new shop's closing
    balance with an independent tally of its opening cash and movements.
    The operator file folder is no longer the gap in that loop: opening a
