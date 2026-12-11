@@ -144,6 +144,10 @@ export const migrations: readonly Migration[] = [
   ["095_boc_daily_rates", "src/db/migrations/095_boc_daily_rates.sql"],
   ["096_canada_threshold_rate", "src/db/migrations/096_canada_threshold_rate.sql"],
   ["097_boc_threshold_record", "src/db/migrations/097_boc_threshold_record.sql"],
+
+  /* 098 is the maker-checker rule on a takeover's approver (CD-140). A
+     ledger table, so not run on PGlite, which has no ledger. */
+  ["098_maker_checker_guard", "src/db/migrations/098_maker_checker_guard.sql"],
 ] as const;
 
 type MigrationReader = {
