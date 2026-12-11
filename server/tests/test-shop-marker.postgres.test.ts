@@ -84,6 +84,7 @@ describe("migration 056 is registered after 055", () => {
     expect(ids).toContain("074_idv_inquiry_client");
     expect(ids).toContain("079_signup_every_deal_id");
     expect(ids).toContain("083_staff_sign_in_identities");
+    expect(ids).toContain("098_maker_checker_guard");
     const sql = await readFile(new URL(`../src/db/migrations/${ID}.sql`, import.meta.url), "utf8");
     expect(sql).toMatch(/ADD COLUMN is_test_shop boolean NOT NULL DEFAULT false/);
     expect(sql).not.toMatch(/if not exists/i);

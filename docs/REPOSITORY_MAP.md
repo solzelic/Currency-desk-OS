@@ -166,6 +166,13 @@ The root allow-list in `server/src/app.ts` still names `CurrencyDesk OS.html`, `
   (unique) and `place_in_line` for Early Access v2.1 (CD-179 to CD-183). The
   same columns are in the boot DDL and `schema.ts`. 069 to 071 are held by
   open PRs on main.
+- Migration `098_maker_checker_guard` adds `CHECK (approver_id IS NULL OR
+  approver_id <> actor_id)` on `ledger_audit_events` (CD-140): a till
+  takeover's approver is never its actor, whatever the server checked.
+  `NOT VALID` then `VALIDATE`, so it takes no long lock. A ledger table, so
+  it is listed in `migrations.ts` only and not run on PGlite, which has no
+  ledger. The server's own check is `selfApproval` in
+  `server/src/ledger/till-control.ts`.
 - Migration `033_serbia_pack` seeds `pack-rs-v1` and does not edit an
   older pack. It lets `jurisdiction_packs.aggregation_hours` be null
   (null means the deals are not added together), adds
