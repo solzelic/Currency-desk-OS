@@ -36,6 +36,8 @@ import { board, cleanLabel, labelsOf, moveTo, saidNoCall, type Stage } from "../
 import { can, member, refuseChange, ROLES, type Permission, type PlatformRole } from "../platform/team.js";
 import { stripeBillingConfig } from "../billing/stripe.js";
 import { systemHealth } from "../platform/health.js";
+import { ledgerPoolFor } from "../ledger/routes.js";
+import { readBocFeed } from "../ledger/boc-daily.js";
 import { stagingDoorOpen } from "../auth/staging-runtime.js";
 import { newestAppliedMigration } from "../db/migrations.js";
 import { resetWalkthrough, WALKTHROUGH_REF } from "../onboarding/walkthrough.js";
@@ -1181,7 +1183,9 @@ export function registerAdminRoutes(app: FastifyInstance, db: Db) {
      answers in one sentence and says where to go and fix it. */
   app.get("/api/admin/health", async (req, reply) => {
     if (!(await gate(req, reply))) return;
-    return systemHealth(db);
+    const pool = ledgerPoolFor(app);
+    const boc = pool ? await readBocFeed(pool).catch(() => null) : undefined;
+    return systemHealth(db, boc);
   });
 
   /* ---- what we say to people --------------------------------------------
