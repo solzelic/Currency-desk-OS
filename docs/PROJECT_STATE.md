@@ -1,3 +1,15 @@
+## Browser tests no longer share one signup allowance (11 December 2026)
+
+CD-155. All browser tests run against one seam server, so earlier tests
+could use up its signup allowance and a late UAE or UK onboarding journey
+got 429. Before each test the shared fixture now clears the signup
+history on that server through `POST /api/test/reset-signup`, which exists
+only under the same local-only gate as the desk reset and is not in the
+production bundle. Each test still runs under the real limit of eight
+signups an hour from one address (`SIGNUP_IP_MAX=8` in the Playwright
+server), and the CI browser job no longer raises it to 16. Production
+signup is unchanged. This re-cuts #688 onto staging.
+
 ## Sign out ends the server session; a closed database connection is not an application error (8 December 2026)
 
 Desk Sign out cleared the browser and left the server session open, so the
