@@ -1,3 +1,19 @@
+## Names in account emails are escaped (CD-160, CD-161, 11 December 2026)
+
+The verification email put the business name into its HTML as typed, and
+the password reset and CurrencyDesk ID emails did the same with the staff
+name, sign-in ID, temporary password and ID. A name with `<` or `&` in it
+could break the email or carry markup into it.
+
+- `verificationEmail`, `tempPasswordEmail` and `cdIdEmail` in
+  `server/src/email.ts` now pass every interpolated value through `esc`
+  from `server/src/emails/design.ts`, the same helper the designed emails
+  use. The plain-text bodies and subjects are unchanged.
+- `server/tests/account-email-escaping.test.ts` sends a hostile name
+  through each one.
+
+No migration. No change to who receives these emails or when.
+
 ## Transfers are off for a real shop until the server keeps them (CD-111, #599, 11 December 2026)
 
 Transfers (EFT) live only in each browser's local storage. A wire with no
