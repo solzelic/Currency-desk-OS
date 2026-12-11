@@ -2,6 +2,23 @@
 
 Pressing the CurrencyDesk mark at the top left still opens the desk menu. Its first row is now **Settings** (gear, "shop & desk"), which opens the Settings window, in place of **Home**. Jakob asked for this on 11 December. The row shows only to someone who may open Settings (`canSettings`: the owner, or a teller when Settings → Permissions allows it). Anyone else still sees Home there, which clears the desk as before. The mark's name follows the row: "CurrencyDesk OS: settings and layout" or "CurrencyDesk OS: home and layout". The App Store, Dock, Rate ticker, Text size and More room rows are unchanged. Home stays reachable from the bell's Show cards. Browser only; no server change, no migration. `tests/e2e/desk-menu.spec.ts` covers the new row.
 
+## The market-rate sync runs on one instance at a time (11 December 2026)
+
+CD-54 item 2 (#545). Two server instances could fetch, store and
+auto-publish the same market-rate cycle at once. Both sync entry points now
+take one transaction-scoped Postgres try-advisory lock, `(1128550996, 1)`;
+embedded PGlite takes the same lock. Freshness is read under the lock. A
+busy instance skips the cycle and retries on the existing ten-minute
+failure interval. Fetch, snapshot and auto-publications share one
+transaction on one connection: a primary failure rolls the cycle back, and
+a failed follower branch rolls back to its savepoint and is named. The
+provider wait has a ten-second deadline; a timeout or lost connection fails
+the cycle and a late provider answer cannot write. Snapshot and board times
+use `clock_timestamp()`. Public-answer caches are cleared after commit.
+For the status page, a busy skip counts like a fresh skip, not as a rates
+failure. Manual publishing, pricing, rate locks and provider credentials
+(item 3) are unchanged. No migration. This re-cuts #702 onto staging.
+
 ## The tenant plan upgrade test proves the gate and never touches Postgres (11 December 2026)
 
 CD-3 (#399). The test "upgrading back to pro lifts the ledger gate" in
