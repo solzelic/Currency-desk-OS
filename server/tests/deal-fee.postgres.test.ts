@@ -13,7 +13,7 @@
    Setup is the guardrails suite's: the demo desk on pack-ca-v1, a till,
    and a board with USD at 1.4 and 2% buy and 3% sell margins. */
 import pg from "pg";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
@@ -127,6 +127,16 @@ postgres("the deal fee is the server's", () => {
     pool = new pg.Pool({ connectionString: url });
     handle = await createDb();
     await seed(handle.db);
+    /* seed() adds the auditor and the compliance officer only on staging
+       (STAGING=1), so this suite adds them itself, from the teller's row. */
+    for (const [staffId, name, role] of [["l.berg", "L. Berg", "auditor"], ["c.adebayo", "C. Adebayo", "compliance_officer"]] as const) {
+      await handle.db.execute(sql`
+        INSERT INTO staff_users (id, tenant_id, legal_entity_id, branch_id, staff_id, name, role, authorized_branch_ids, password_hash, active)
+        SELECT ${DEMO.tenantId} || ':' || ${staffId}, tenant_id, legal_entity_id, branch_id, ${staffId}, ${name}, ${role}::staff_role, authorized_branch_ids, password_hash, true
+          FROM staff_users WHERE staff_id = 'm.costa'
+        ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, active = true
+      `);
+    }
     app = await buildApp(handle.db);
   });
   afterAll(async () => {
