@@ -1506,7 +1506,9 @@ export function registerLedgerRoutes(app: FastifyInstance, db: Db, databaseUrl: 
     path: string,
     body: { safeParse(value: unknown): { success: true; data: T } | { success: false } },
     post: (actor: LedgerActor, input: T) => Promise<unknown>,
-    gate?: (actor: LedgerActor, input: T) => Promise<void>,
+    /* NoInfer: the gate only reads the retry key, so it must not narrow
+       the input type the route's own body schema decides. */
+    gate?: (actor: LedgerActor, input: NoInfer<T>) => Promise<void>,
   ) {
     app.post(path, async (req, reply) => {
       const parsed = body.safeParse(req.body);
