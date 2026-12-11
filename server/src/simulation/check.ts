@@ -43,12 +43,14 @@ export type TillGap = { currency: string; expected: string; held: string };
 
 /* The till holds what it opened with, plus every cash movement in,
    minus every one out. Opening is what the harness counted in before
-   the first deal. A currency the till never opened with starts at 0. */
-export async function tillGaps(
+   the first deal. A currency the till never opened with starts at 0.
+   This is also what the harness counts at close: the simulated drawer
+   holds exactly what the deals put there. */
+export async function tillExpected(
   pool: pg.Pool,
   scope: SimScope,
   opening: Record<string, string>,
-): Promise<TillGap[]> {
+): Promise<Map<string, Decimal>> {
   const moved = await pool.query(
     `SELECT m.currency,
             sum(CASE WHEN m.direction = 'in' THEN m.amount ELSE -m.amount END)::text AS net
@@ -59,6 +61,21 @@ export async function tillGaps(
       GROUP BY m.currency`,
     [scope.tenantId, scope.legalEntityId, scope.branchId, scope.workspaceId, scope.tillId],
   );
+  const expected = new Map<string, Decimal>();
+  for (const [currency, amount] of Object.entries(opening)) expected.set(currency.trim(), new Decimal(amount));
+  for (const row of moved.rows) {
+    const currency = String(row.currency).trim();
+    expected.set(currency, (expected.get(currency) ?? new Decimal(0)).add(new Decimal(String(row.net))));
+  }
+  return expected;
+}
+
+export async function tillGaps(
+  pool: pg.Pool,
+  scope: SimScope,
+  opening: Record<string, string>,
+): Promise<TillGap[]> {
+  const expected = await tillExpected(pool, scope, opening);
   const held = await pool.query(
     `SELECT currency, available_amount::text AS amount
        FROM ledger_till_balances
@@ -66,12 +83,6 @@ export async function tillGaps(
         AND workspace_id = $4 AND till_id = $5`,
     [scope.tenantId, scope.legalEntityId, scope.branchId, scope.workspaceId, scope.tillId],
   );
-  const expected = new Map<string, Decimal>();
-  for (const [currency, amount] of Object.entries(opening)) expected.set(currency.trim(), new Decimal(amount));
-  for (const row of moved.rows) {
-    const currency = String(row.currency).trim();
-    expected.set(currency, (expected.get(currency) ?? new Decimal(0)).add(new Decimal(String(row.net))));
-  }
   const holding = new Map<string, Decimal>();
   for (const row of held.rows) holding.set(String(row.currency).trim(), new Decimal(String(row.amount)));
   const gaps: TillGap[] = [];

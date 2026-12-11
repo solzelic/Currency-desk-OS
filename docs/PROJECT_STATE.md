@@ -1,3 +1,25 @@
+## A simulated shop closes the till each night and opens it each morning (CD-323, third slice, 12 December 2026)
+
+Builds on the second slice. Still sandboxed: nothing runs on staging or
+live, and nothing is added to the database's shape.
+
+- The test runs three days through the real till routes. Each night a
+  supervisor closes the session with a count of what the deals left in the
+  drawer, and each morning the teller opens the next session.
+- Every close must record zero variance in every currency, the next
+  session's number must be one higher, and the morning book must equal the
+  night's count. The books must reconcile after every close.
+- On day two a customer comes in after the count. The close with that old
+  count must be refused as stale and the session must stay open; a fresh
+  count then closes it.
+- `tillExpected` in `server/src/simulation/check.ts` gives what the drawer
+  holds by the book (opening plus every movement). The harness counts with
+  it, and `tillGaps` now uses it too.
+- Checked against a wrong count: with one dollar added to the CAD count,
+  the test fails on the recorded variance.
+- Still to come: five shops, five years, more plant kinds, and the filing
+  block for a simulated shop (needs a database change, held).
+
 ## A simulated shop runs ten days, and the structuring watch keeps to its seven days (CD-323, second slice, 12 December 2026)
 
 Builds on the first slice. Still sandboxed: nothing runs on staging or live,
@@ -17,8 +39,8 @@ and nothing is added to the database's shape.
   The books must still reconcile across all ten days.
 - Checked against a wrong window: with the watch set to ten days, the test
   fails.
-- Still to come: business-date close and open between days, five shops,
-  five years, more plant kinds, and the filing block for a simulated shop
+- Still to come: business-date close and open between days (third
+  slice), five shops, five years, more plant kinds, and the filing block for a simulated shop
   (needs a database change, held).
 
 ## A simulated shop runs a day through the real routes (CD-323, first slice, 11 December 2026)

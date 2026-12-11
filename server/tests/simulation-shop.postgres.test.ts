@@ -12,7 +12,7 @@ import { buildApp } from "../src/app.js";
 import { createDb, type DbHandle } from "../src/db/index.js";
 import { DEMO, markTestShop, seed } from "../src/seed.js";
 import { CANADA_SHOP, SIM_PREFIX, WATCH_WINDOW_DAYS, planDay, planRun, seededRandom } from "../src/simulation/generate.js";
-import { dealsWithoutJournal, tillGaps, unbalancedDeals } from "../src/simulation/check.js";
+import { dealsWithoutJournal, tillExpected, tillGaps, unbalancedDeals } from "../src/simulation/check.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const postgres = url ? describe : describe.skip;
@@ -28,6 +28,8 @@ const OPENING: Record<string, string> = { CAD: "400000.00", USD: "150000.00", EU
 const SEED = 323;
 /* A seed of its own, so the run's customers never share a key with the single day above. */
 const RUN_SEED = 3230;
+/* And one for the days that close and open the till. */
+const SHIFT_SEED = 3231;
 
 describe("simulated day plan", () => {
   it("plans the same day from the same seed", () => {
@@ -345,5 +347,112 @@ postgres("a simulated shop's day", () => {
       expect(item.total).toBe(plant.totalHome);
     }
     for (const key of run.expectNotNamed) expect(flagged.some((item) => item.customerId === key)).toBe(false);
+  }, 600_000);
+  /* Third slice. The till is closed at night and opened in the morning
+     through the real routes, three days running. The harness counts
+     the drawer as the deals left it, so every close is exact and the
+     next day opens on that figure. A count taken before a later deal
+     is refused, and the session stays open until it is counted again. */
+  it("closes the till each night on an exact count and opens it each morning", async () => {
+    const teller = await cookie("m.costa");
+    const owner = await cookie("j.masri");
+    const refused: string[] = [];
+
+    const postDeal = async (deal: { customerKey: string; from: string; to: string; inputAmount: string; direction: string }, key: string) => {
+      const made = await app.inject({
+        method: "POST", url: "/api/quotes", cookies: teller,
+        payload: { customerId: deal.customerKey, from: deal.from, to: deal.to, inputAmount: deal.inputAmount, feeCad: "0.00", direction: deal.direction },
+      });
+      if (made.statusCode !== 201) { refused.push(`quote ${key} ${made.statusCode} ${made.body}`); return; }
+      const posted = await app.inject({
+        method: "POST", url: `/api/quotes/${made.json().quoteId}/post`, cookies: teller,
+        payload: { idempotencyKey: key, purpose: "Personal travel", sourceOfFunds: "Employment income" },
+      });
+      if (posted.statusCode >= 300) refused.push(`post ${key} ${posted.statusCode} ${posted.body}`);
+    };
+    const drawer = async () => Object.fromEntries(
+      [...(await tillExpected(pool, simScope, OPENING)).entries()].map(([currency, amount]) => [currency, amount.toFixed(2)]),
+    );
+    const session = async () => {
+      /* The desk reads both halves together, as the drawer screen does:
+         the session from one route, the mark the count is taken against
+         from the other. */
+      const [read, held] = await Promise.all([
+        app.inject({ method: "GET", url: "/api/ledger/till-session", cookies: owner }),
+        app.inject({ method: "GET", url: "/api/ledger/till-balances", cookies: owner }),
+      ]);
+      expect(read.statusCode, read.body).toBe(200);
+      expect(held.statusCode, held.body).toBe(200);
+      const mark = held.json().balanceGeneration;
+      expect(mark).toBeDefined();
+      return {
+        session: read.json().session as { sessionId: string; status: string; sessionNumber: number } | null,
+        balanceGeneration: String(mark),
+      };
+    };
+
+    for (let day = 0; day < 3; day += 1) {
+      const plan = planDay(SHIFT_SEED, day);
+      for (const customer of plan.customers) {
+        await pool.query(
+          `INSERT INTO ledger_customers (customer_id,tenant_id,legal_entity_id,branch_id,workspace_id,name,risk,id_status)
+           VALUES ($1,$2,$3,$4,$5,$6,'Normal','verified')`,
+          [customer.key, ...scope, customer.name],
+        );
+      }
+      for (const [index, deal] of plan.deals.entries()) await postDeal(deal, `sim-${SHIFT_SEED}-${day}-${index}`);
+      expect(refused).toEqual([]);
+
+      const before = await session();
+      expect(before.session?.status).toBe("open");
+      const counts = await drawer();
+
+      if (day === 1) {
+        /* One more customer comes in after the count. */
+        const late = plan.deals.find((deal) => !deal.plant)!;
+        await postDeal(late, `sim-${SHIFT_SEED}-${day}-late`);
+        expect(refused).toEqual([]);
+        const stale = await app.inject({
+          method: "POST", url: `/api/ledger/till-sessions/${before.session!.sessionId}/close`, cookies: owner,
+          payload: { idempotencyKey: `sim-close-${SHIFT_SEED}-${day}-stale`, counts, balanceGeneration: before.balanceGeneration },
+        });
+        expect(stale.statusCode, stale.body).toBeGreaterThanOrEqual(400);
+        expect(stale.json().code).toBe("TILL_COUNT_STALE");
+        expect((await session()).session?.status).toBe("open");
+      }
+
+      const fresh = await session();
+      const recount = await drawer();
+      const closed = await app.inject({
+        method: "POST", url: `/api/ledger/till-sessions/${fresh.session!.sessionId}/close`, cookies: owner,
+        payload: { idempotencyKey: `sim-close-${SHIFT_SEED}-${day}`, counts: recount, balanceGeneration: fresh.balanceGeneration, note: `Simulated close, day ${day + 1}` },
+      });
+      expect(closed.statusCode, closed.body).toBe(200);
+      expect(closed.json().session?.status).toBe("closed");
+
+      const variances = await pool.query(
+        `SELECT c.currency, c.variance_amount::text AS variance
+           FROM ledger_till_counts c JOIN ledger_till_count_batches b ON b.batch_id = c.batch_id
+          WHERE b.session_id = $1 AND b.count_kind = 'close'`,
+        [fresh.session!.sessionId],
+      );
+      expect(variances.rows.length).toBe(Object.keys(recount).length);
+      for (const row of variances.rows) expect(Number(row.variance), row.currency).toBe(0);
+      expect(await tillGaps(pool, simScope, OPENING)).toEqual([]);
+
+      const opened = await app.inject({ method: "POST", url: "/api/ledger/till-sessions/open", cookies: teller });
+      expect(opened.statusCode, opened.body).toBe(201);
+      const next = opened.json() as { session: { sessionId: string; status: string; sessionNumber: number } };
+      expect(next.session.status).toBe("open");
+      expect(next.session.sessionNumber).toBe(fresh.session!.sessionNumber + 1);
+      /* The morning teller holds the till, so the book shows to them. */
+      const morning = await app.inject({ method: "GET", url: "/api/ledger/till-balances", cookies: teller });
+      expect(morning.statusCode, morning.body).toBe(200);
+      const book = morning.json().balances as Record<string, string>;
+      for (const [currency, amount] of Object.entries(recount)) expect(Number(book[currency]), currency).toBe(Number(amount));
+    }
+
+    expect(await dealsWithoutJournal(pool, simScope)).toEqual([]);
+    expect(await unbalancedDeals(pool, simScope)).toEqual([]);
   }, 600_000);
 });
