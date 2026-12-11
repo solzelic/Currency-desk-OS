@@ -73,6 +73,7 @@ const LABELS: Record<string, string> = {
   "tenant.site_config_changed": "Public site changed",
   "tenant.site_domain_changed": "Public site address changed",
   "settings.cheque_fee_changed": "Cheque fee changed",
+  "settings.pricing_changed": "Pricing changed",
   "billing.checkout_started": "Billing checkout started",
   "idv.check_started": "ID check started",
   "admin.password_reset": "Password reset by CurrencyDesk support",
