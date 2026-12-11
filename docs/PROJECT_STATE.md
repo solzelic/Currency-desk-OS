@@ -1,3 +1,7 @@
+## The board rate field no longer says "Rate unavailable" before an amount (11 December 2026)
+
+On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.
+
 ## Transfers are off for a real shop until the server keeps them (CD-111, #599, 11 December 2026)
 
 Transfers (EFT) live only in each browser's local storage. A wire with no
