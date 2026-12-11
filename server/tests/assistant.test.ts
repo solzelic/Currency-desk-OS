@@ -114,6 +114,12 @@ describe("one question", () => {
     expect(results).toContain("unavailable");
   });
 
+  it("adds the desk's context to the system text", async () => {
+    const { model, sent } = scripted(say("ok"));
+    await runAssistant(model, [], [{ role: "user", content: "today?" }], "The time now is 2026-12-11T22:00:00.000Z (UTC).");
+    expect((sent[0] as { system: string }).system).toContain("The time now is 2026-12-11T22:00:00.000Z (UTC).");
+  });
+
   it("refuses a read that does not exist", async () => {
     const { model, sent } = scripted(ask("x", "post_deal"), say("I can only read."));
     await runAssistant(model, [], [{ role: "user", content: "post it" }]);
@@ -147,6 +153,7 @@ describe("desk reads", () => {
     position: vi.fn(async () => ({})),
     tillBalances: vi.fn(async () => ({})),
     vault: vi.fn(async () => ({})),
+    zone: vi.fn(async () => "America/Toronto"),
   };
 
   it("reads as the person asking", async () => {

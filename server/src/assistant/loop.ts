@@ -49,7 +49,11 @@ export async function runAssistant(
   model: AssistantModel,
   tools: AssistantTool[],
   conversation: AssistantTurn[],
+  /* Facts the model needs to read the book the right way round, such as
+     the time now and the desk's own time zone for "today". */
+  context = "",
 ): Promise<AssistantOutcome> {
+  const system = context ? `${ASSISTANT_SYSTEM}\n\n${context}` : ASSISTANT_SYSTEM;
   const specs: AssistantToolSpec[] = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
   const messages: AssistantTurn[] = [...conversation];
@@ -57,7 +61,7 @@ export async function runAssistant(
   const usage = { inputTokens: 0, outputTokens: 0 };
 
   for (let round = 0; ; round += 1) {
-    const reply = await model.send({ system: ASSISTANT_SYSTEM, messages, tools: specs, maxTokens: MAX_ANSWER_TOKENS });
+    const reply = await model.send({ system, messages, tools: specs, maxTokens: MAX_ANSWER_TOKENS });
     usage.inputTokens += reply.usage.inputTokens;
     usage.outputTokens += reply.usage.outputTokens;
     const asks = reply.content.filter((block): block is AssistantToolUse => block.type === "tool_use");

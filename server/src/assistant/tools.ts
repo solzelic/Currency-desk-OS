@@ -20,6 +20,8 @@ export interface DeskReads {
   position(actor: LedgerActor): Promise<unknown>;
   tillBalances(actor: LedgerActor): Promise<unknown>;
   vault(actor: LedgerActor): Promise<unknown>;
+  /* The IANA zone the desk keeps its business days in. */
+  zone(actor: LedgerActor): Promise<string | null>;
 }
 
 const none = { type: "object", properties: {}, additionalProperties: false };

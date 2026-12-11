@@ -1269,6 +1269,7 @@ export function registerLedgerRoutes(app: FastifyInstance, db: Db, databaseUrl: 
       position: (actor) => reporting.position(actor),
       tillBalances: (actor) => tillBalancesFor(actor),
       vault: (actor) => vaultControl.current(actor),
+      zone: async (actor) => (await entityZone.current(actor)).zone ?? null,
     },
   });
 

@@ -121,6 +121,7 @@ postgres("desk assistant door", () => {
     const handedBack = JSON.stringify(modelCalls[1]!.messages.at(-1));
     expect(handedBack).toContain("USD");
     expect(handedBack).toContain("4000");
+    expect(JSON.stringify(modelCalls[0])).toContain("The time now is");
     const rows = await handle.db.select().from(schema.auditEvents)
       .where(and(eq(schema.auditEvents.tenantId, DEMO.tenantId), eq(schema.auditEvents.action, "assistant.question")));
     const row = rows.at(-1)!;

@@ -111,7 +111,12 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: AssistantDep
       });
 
     try {
-      const result = await runAssistant(model, deskTools(actor, deps.reads), parsed.data.messages);
+      const zone = await deps.reads.zone(actor).catch(() => null);
+      const context = [
+        `The time now is ${now().toISOString()} (UTC).`,
+        zone ? `This desk keeps its business days in the ${zone} time zone, so "today" starts at midnight there.` : "",
+      ].filter(Boolean).join(" ");
+      const result = await runAssistant(model, deskTools(actor, deps.reads), parsed.data.messages, context);
       await record({ outcome: result.outcome, reads: result.toolsUsed, inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens });
       return reply.send({ answer: result.answer, reads: result.toolsUsed, outcome: result.outcome });
     } catch (error) {
