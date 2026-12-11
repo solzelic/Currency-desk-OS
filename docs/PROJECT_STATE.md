@@ -1,3 +1,7 @@
+## A resent Didit result writes one refusal, not one per resend (#824 P3-7, 12 December 2026)
+
+When a signed Didit result is refused (the shop is not a test shop, the runtime is locked, or the reference does not match), the refusal goes in the audit trail as `idv.didit_webhook_refused`. Someone holding one genuine signed body could resend it with a fresh `X-Timestamp`, and every resend added another audit row. Now each refusal is written once per Didit event and reason: the row's detail carries the event id (`didit:<session>:<status>`, no personal data) and a second copy is skipped (`server/src/idv/didit-webhook.ts`, `writeRefusalOnce`, with a transaction lock so copies arriving together don't both write). Nothing changes for a result that is applied, no table or column was added, and no stored row is changed. P3-1 (the timestamp outside the signature) is still open.
+
 ## The board rate field no longer says "Rate unavailable" before an amount (11 December 2026)
 
 On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.
