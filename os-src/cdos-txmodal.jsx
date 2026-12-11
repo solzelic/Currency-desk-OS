@@ -558,6 +558,11 @@
     const [serverError, setServerError] = useState('');
     const [serverHeld, setServerHeld] = useState(false);
     const [serverNotScreened, setServerNotScreened] = useState(false);
+    /* CD-14: the fee cut pop-up at Post. 'warn' asks the teller to confirm
+       a fee far under the shop's; 'approve' asks for a supervisor, then
+       their PIN (a step-up token bound to this quote). */
+    const [feeAsk, setFeeAsk] = useState(null);
+    const [feeApprover, setFeeApprover] = useState(null);
 
     /* Anything the teller put on this ticket. Closing from the phone is
        the X alone, so that gesture asks before it throws the ticket away.
@@ -600,6 +605,8 @@
     useEffect(() => {
       const h = (e) => {
         if (parked) return;
+        /* CD-14: the fee ask and its keypad answer their own keys. */
+        if (feeAsk || feeApprover) { if (e.key === 'Escape' && feeAsk) setFeeAsk(null); return; }
         /* H puts a started deal on hold, as the design file's pop-up says,
            unless a field is being typed in. */
         if ((e.key === 'h' || e.key === 'H') && onHold && dealDirty && !e.metaKey && !e.ctrlKey && !e.altKey
@@ -625,7 +632,7 @@
       };
       document.addEventListener('keydown', h);
       return () => document.removeEventListener('keydown', h);
-    }, [onClose, onHold, parked, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty, customer, query, type, inAmt, inCcy, outCcy, kindOpen, deskPop]);
+    }, [onClose, onHold, parked, present, addFlow, quickChk, recordId, discardAsk, phoneSheet, dealDirty, customer, query, type, inAmt, inCcy, outCcy, kindOpen, deskPop, feeAsk, feeApprover]);
     /* The soft keyboard shrinks the visual viewport and leaves the layout
        viewport tall, so a footer pinned to the layout bottom sits under
        the keys. The sheet tracks the visual viewport, and the footer sits
@@ -689,6 +696,7 @@
       setServerQuote(null);
       setServerError('');
     }, [customer, inCcy, outCcy, inAmt, fee, override, manualRate, lock && lock.rate]);
+    const sentFee = feeTyped ? String(fee) : null;
     useEffect(() => {
       if (!isExchange || !(parseFloat(inAmt) > 0) || !window.CDOS.Backend || !window.CDOS.Backend.previewQuote) {
         setPreview(null);
@@ -701,12 +709,14 @@
           from: inCcy,
           to: outCcy,
           inputAmount: window.CDOS.Backend.asMoney(parseFloat(inAmt) || 0),
-          feeCad: window.CDOS.Backend.asMoney(parseFloat(fee) || 0),
+          /* CD-14: the server prices the fee. Only a fee the teller typed
+             is sent; left out, the answer carries the shop's fee. */
+          ...(sentFee !== null ? { feeCad: window.CDOS.Backend.asMoney(parseFloat(sentFee) || 0) } : {}),
           direction: inCcy === home ? 'customer_buy_foreign' : outCcy === home ? 'customer_sell_foreign' : 'customer_cross',
         }).then((q) => { if (!dead) setPreview(q); }).catch(() => { if (!dead) setPreview(null); });
       }, 80);
       return () => { dead = true; clearTimeout(timer); };
-    }, [isExchange, inCcy, outCcy, inAmt, fee, home]);
+    }, [isExchange, inCcy, outCcy, inAmt, sentFee, home]);
 
     // cheque fee/hold from shared schedule
     const _K = window.CDOS._cheques;
@@ -743,13 +753,44 @@
       const fromServer = isExchange ? serverLineHome(preview, ccy, amount) : undefined;
       return fromServer !== undefined ? fromServer : cashInHome(amount, ccy, home);
     };
-    const collectCad = isExchange ? toHome(amtN, inCcy)
+    /* CD-14: on a Canadian desk the lines count the cash the customer
+       hands over, fee included (FINTRAC counts every dollar received).
+       The server's figure already carries the fee it was asked about; the
+       local one, shown before the server answers, adds the fee on the
+       ticket the same way. Other packs count as their own rules say, as
+       the server does. A null stays null: "cannot say" is not zero. */
+    const feeInLines = (() => { const p = window.CDOS.deskPack && window.CDOS.deskPack(); return !!(p && /^pack-ca-/.test(String(p.packId || '')) && home === 'CAD'); })();
+    const exchangeCash = () => {
+      const fromServer = isExchange ? serverLineHome(preview, inCcy, amtN) : undefined;
+      if (fromServer !== undefined) return fromServer;
+      const local = cashInHome(amtN, inCcy, home);
+      return local == null ? null : local + (feeInLines ? feeN : 0);
+    };
+    const collectCad = isExchange ? exchangeCash()
       : (isMO || isBill) ? amtN + feeN
       : isCheque ? amtN
       : amtN; // send/receive amounts are already in the desk's currency
-    const inCadEquiv = isExchange ? toHome(amtN, inCcy) : amtN;
-    const tierFee = window.CDOS.ratesBoard && window.CDOS.ratesBoard.feeFor ? window.CDOS.ratesBoard.feeFor(settings, inCadEquiv) : null;
-    useEffect(() => { if (!feeTyped) setFee(tierFee == null ? '' : String(tierFee)); }, [tierFee, feeTyped]);
+    const inCadEquiv = isExchange ? exchangeCash() : amtN;
+    /* CD-14: an exchange's fee is the server's pricing fee (preview, then
+       the frozen quote), never worked out here. The teller may still type
+       another; the shop's fee then shows beside the field. The other deal
+       kinds still take the browser's tier until they post through the
+       server's quote. */
+    const previewHere = preview && preview.from === inCcy && preview.to === outCcy ? preview : null;
+    const shopFee = isExchange
+      ? (serverQuote && serverQuote.pricingFeeCad != null ? String(serverQuote.pricingFeeCad) : previewHere && previewHere.pricingFeeCad != null ? String(previewHere.pricingFeeCad) : null)
+      : null;
+    const tierFee = !isExchange && window.CDOS.ratesBoard && window.CDOS.ratesBoard.feeFor ? window.CDOS.ratesBoard.feeFor(settings, inCadEquiv) : null;
+    useEffect(() => {
+      if (feeTyped) return;
+      if (isExchange) { if (shopFee != null) setFee(shopFee); }
+      else setFee(tierFee == null ? '' : String(tierFee));
+    }, [tierFee, shopFee, feeTyped, isExchange]);
+    /* The amount and the fee together, from the server, when the customer
+       pays in the home currency and the server's figure is for this fee. */
+    const exchangeGivesWithFee = isExchange && inCcy === home && feeN > 0 && liveQuote && liveQuote.inputWithFee != null
+      && liveQuote.feeCad != null && Math.round((parseFloat(liveQuote.feeCad) || 0) * 100) === Math.round(feeN * 100) ? String(liveQuote.inputWithFee) : null;
+    const feeChanged = isExchange && feeTyped && shopFee != null && Math.round(feeN * 100) !== Math.round((parseFloat(shopFee) || 0) * 100);
 
     // margin (exchange + send carry FX spread; others are fee-only)
     const spreadCadLive = isExchange
@@ -957,19 +998,23 @@
           from: inCcy,
           to: outCcy,
           inputAmount: window.CDOS.Backend.asMoney(amtN),
-          feeCad: window.CDOS.Backend.asMoney(feeN),
+          /* CD-14: a typed fee is the fee charged; left out, the server
+             charges the shop's pricing fee. */
+          ...(feeTyped ? { feeCad: window.CDOS.Backend.asMoney(feeN) } : {}),
           /* Sell only when the customer is paid in the home currency.
              Neither side home, such as INR for USD on a CAD desk, is a cross. */
           direction: inCcy === home ? 'customer_buy_foreign' : outCcy === home ? 'customer_sell_foreign' : 'customer_cross',
         });
         const sentRate = typedRate || heldRateText;
+        /* What a post will ask about the fee, from the create answer. */
+        const feeCheck = quote.fee || null;
         if (sentRate) {
           quote = await window.CDOS.Backend.overrideQuote(quote.quoteId, {
             customerRate: sentRate,
             reason: marginReason.trim() || (tq ? `Text quote ${tq.ref}` : 'Held rate'),
           });
         }
-        setServerQuote(quote);
+        setServerQuote(feeCheck ? { ...quote, fee: feeCheck } : quote);
       } catch (error) {
         setServerError(error.message || 'The server quote could not be created.');
       } finally {
@@ -977,7 +1022,16 @@
       }
     };
 
-    const postServerQuote = async () => {
+    /* CD-14: Post asks first when the fee is cut past the owner's line. */
+    const feeNeeds = serverQuote && serverQuote.fee ? serverQuote.fee.needs : 'none';
+    const requestPost = () => {
+      if (!serverQuote || serverBusy) return;
+      if (feeNeeds === 'warn' || feeNeeds === 'approve') { setFeeApprover(null); setFeeAsk(feeNeeds); return; }
+      postServerQuote();
+    };
+    const feeApprovers = ((settings && settings.employees) || []).filter(e => e && e.active !== false && e.code
+      && ['Owner', 'Manager', 'Senior teller'].includes(e.role) && e.name !== (me && me.name));
+    const postServerQuote = async (feeExtra) => {
       if (!serverQuote || serverBusy || !window.CDOS.Backend) return;
       setServerBusy(true);
       setServerError('');
@@ -997,6 +1051,7 @@
              margin floor without the reason this screen asks for. */
           ...(belowFloor && marginReason.trim() ? { marginOverrideReason: marginReason.trim() } : {}),
           ...(serbia && reportSuspicion ? { reportSuspicion: true } : {}),
+          ...(feeExtra || {}),
           ...(serbia && outCcy === 'USD' && (usdLargeNotes === true || usdLargeNotes === false)
             ? {
                 usdLargeNotes,
@@ -1016,6 +1071,7 @@
         onDone && onDone(row.id);
       } catch (error) {
         if (error.code === 'QUOTE_EXPIRED' || error.code === 'QUOTE_NOT_ACTIVE') setServerQuote(null);
+        /* CD-14: a refused approval was spent; the next Post asks again. */
         if (error.code === 'NEEDS_REVIEW') setServerHeld(true);
         else setServerError(error.message || 'The transaction was not posted.');
       } finally {
@@ -1216,7 +1272,7 @@
     // present-quote payload (exchange + send)
     const presentQ = isSend
       ? { biz: (settings && (settings.operatingName || settings.bizName)) || 'CurrencyDesk', title: 'Send money', tag: `${dest.flag} ${dest.country}`, giveLbl: 'You pay', give: `${unitText(amtN, home)} ${home}`, rateLine: rateShown(home, payoutCcy, amtN, out.amt), rateNote: pricedRate(amtN, out.amt, payoutCcy).rounded ? RATE_NOTE : '', getLbl: `${benName || 'Beneficiary'} receives`, get: `${unitText(out.amt, payoutCcy)} ${payoutCcy}`, foot: feeN > 0 ? `Includes ${fmt(feeN, home)} fee` : 'No service fee' }
-      : (serverQuote ? { biz: (settings && (settings.operatingName || settings.bizName)) || 'CurrencyDesk', title: 'Your quote', tag: serverQuote.buyOrSellSide === 'we_buy' ? `We buy ${serverQuote.from}` : serverQuote.buyOrSellSide === 'we_sell' ? `We sell ${serverQuote.to}` : `${serverQuote.from} → ${serverQuote.to}`, giveLbl: 'You give', give: `${unitText(serverQuote.inputAmount, serverQuote.from)} ${serverQuote.from}`, rateLine: `1 ${serverQuote.from} = ${(window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : { text: serverQuote.customerRate, rounded: false }).text} ${serverQuote.to}`, rateNote: (window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : { rounded: false }).rounded ? RATE_NOTE : '', getLbl: 'You receive', get: `${unitText(serverQuote.outputAmount, serverQuote.to)} ${serverQuote.to}`, foot: feeN > 0 ? `Includes ${fmt(feeN, home)} service fee` : 'Rate as quoted now' } : null);
+      : (serverQuote ? { biz: (settings && (settings.operatingName || settings.bizName)) || 'CurrencyDesk', title: 'Your quote', tag: serverQuote.buyOrSellSide === 'we_buy' ? `We buy ${serverQuote.from}` : serverQuote.buyOrSellSide === 'we_sell' ? `We sell ${serverQuote.to}` : `${serverQuote.from} → ${serverQuote.to}`, giveLbl: 'You give', give: serverQuote.from === home && +serverQuote.feeCad > 0 && serverQuote.inputWithFee != null ? `${home} ${unitText(serverQuote.inputWithFee, home)} (incl. fee ${unitText(serverQuote.feeCad, home)})` : `${unitText(serverQuote.inputAmount, serverQuote.from)} ${serverQuote.from}`, rateLine: `1 ${serverQuote.from} = ${(window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : { text: serverQuote.customerRate, rounded: false }).text} ${serverQuote.to}`, rateNote: (window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(serverQuote.customerRate, serverQuote.inputAmount, serverQuote.outputAmount) : { rounded: false }).rounded ? RATE_NOTE : '', getLbl: 'You receive', get: `${unitText(serverQuote.outputAmount, serverQuote.to)} ${serverQuote.to}`, foot: +serverQuote.feeCad > 0 ? (serverQuote.from === home ? 'Rate as quoted now' : `Plus fee ${home} ${unitText(serverQuote.feeCad, home)}, paid in ${home}`) : 'Rate as quoted now' } : null);
 
     /* ---------------- render ---------------- */
     /* A deal on hold draws nothing. The form's state is this component's,
@@ -1391,7 +1447,7 @@
                   </>}
                   <div className="grid grid-cols-2 gap-2 mt-3">
                     <div className="cd-tx-rate-field"><Lbl hint={override ? 'hand-priced' : lockLive ? 'held' : 'as published · tap to edit'}>Board rate</Lbl><div className="flex items-center" style={{ ...inSty, borderColor: lockLive && !override ? CD.amber : override ? CD.ink : CD.line }}><input value={override ? manualRate : (heldRateText || serverRateText || 'Rate unavailable')} onFocus={() => { if (!override && !lockLive) { setManualRate(serverRateText); setOverride(true); } }} onChange={e => { setLock(null); setOverride(true); setManualRate(e.target.value); }} inputMode="decimal" title="Type to hand-price this deal" className="cd-tx-rate w-full text-sm px-2.5 py-2 outline-none text-right bg-transparent" style={{ fontVariantNumeric: 'tabular-nums', color: CD.ink, cursor: 'text' }} />{lockLive && !override && <span className="px-1.5 flex-none flex items-center gap-1 text-[10px]" style={{ color: CD.amber, fontFamily: 'Space Mono, monospace' }}><Ic n="lock" s={11} c={CD.amber} />{lockClock}</span>}</div></div>
-                    <div><Lbl>Fee ({home})</Lbl><input value={fee} onChange={e => { setFeeTyped(true); setFee(e.target.value); }} inputMode="decimal" placeholder="0.00" className="cd-tx-fee w-full text-sm px-2.5 py-2 outline-none text-right" style={{ ...inSty, fontVariantNumeric: 'tabular-nums' }} /></div>
+                    <div><Lbl hint={feeChanged ? 'Shop fee ' + shopFee : undefined}>Fee ({home})</Lbl><input value={fee} onChange={e => { setFeeTyped(true); setFee(e.target.value); }} inputMode="decimal" placeholder="0.00" className="cd-tx-fee w-full text-sm px-2.5 py-2 outline-none text-right" style={{ ...inSty, fontVariantNumeric: 'tabular-nums' }} /></div>
                   </div>
                   <div className="flex items-center justify-between gap-1.5 mt-2.5 pt-2.5" style={{ borderTop: `1px solid ${CD.lineSoft}` }}>
                     {tq
@@ -1591,16 +1647,19 @@
                   </div>);
                 })()}
                 {/* v2.8: the till after this deal. Exact: amounts are added
-                    as whole minor units, never as floats. The fee is not in
-                    it; the line says so when there is one. */}
+                    as whole minor units, never as floats. The fee is in the
+                    home currency's row (CD-14); the line says so. */}
                 {deskPop && isExchange && tillNow && (() => {
                   const minor = (v, p) => { const t = String(v == null ? '' : v).replace(/,/g, '').trim(); if (!/^-?\d+(\.\d+)?$/.test(t)) return null; const neg = t[0] === '-'; const [w, f = ''] = t.replace('-', '').split('.'); const frac = (f + '0'.repeat(p)).slice(0, p); const n = BigInt(w + frac); return neg ? -n : n; };
                   const show = (n, p) => { const neg = n < 0n; let a = (neg ? -n : n).toString().padStart(p + 1, '0'); const w = p ? a.slice(0, -p) : a; const f = p ? a.slice(-p) : ''; return (neg ? '−' : '') + w.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p ? '.' + f : ''); };
                   const placesOf = (c) => (typeof currencyPlaces === 'function' ? currencyPlaces(c) : 2);
-                  const rowsT = [inCcy, outCcy].filter((c, i, a) => a.indexOf(c) === i).map(c => {
+                  /* CD-14: the fee is cash into the drawer in the home
+                     currency, so it is in these figures. */
+                  const feeMinor = feeN > 0 && amtN > 0 ? minor(fee, placesOf(home)) : null;
+                  const rowsT = [inCcy, outCcy].concat(feeMinor ? [home] : []).filter((c, i, a) => a.indexOf(c) === i).map(c => {
                     const p = placesOf(c);
                     const now = tillNow.balances && tillNow.balances[c] != null ? minor(tillNow.balances[c], p) : null;
-                    const inn = c === inCcy && amtN > 0 ? minor(inAmt, p) : 0n;
+                    const inn = (c === inCcy && amtN > 0 ? minor(inAmt, p) || 0n : 0n) + (c === home && feeMinor ? feeMinor : 0n);
                     const out = c === outCcy && shownOut != null ? minor(shownOut, p) : null;
                     const delta = (inn || 0n) - (c === outCcy ? (out || 0n) : 0n);
                     const known = c !== outCcy || shownOut != null || !(amtN > 0);
@@ -1615,7 +1674,7 @@
                           <span className={r.delta < 0n ? 'neg' : ''}>{r.known ? (r.delta === 0n ? show(0n, r.p) : (r.delta > 0n ? '+' : '') + show(r.delta, r.p)) : 'Pending'}</span>
                           <span className={r.now != null && r.known && r.now + r.delta < 0n ? 'short' : ''}>{r.now == null ? 'Not on record' : r.known ? show(r.now + r.delta, r.p) : show(r.now, r.p)}</span>
                         </div>))}
-                    {!tillNow.amountsWithheld && feeN > 0 && <div className="tw">The fee is not in these figures.</div>}
+                    {!tillNow.amountsWithheld && feeN > 0 && <div className="tw">The fee is in the {home} figure.</div>}
                     {!tillNow.amountsWithheld && rowsT.some(r => r.now != null && r.known && r.now + r.delta < 0n) && <div className="tw short">The drawer cannot pay this deal from what it holds.</div>}
                   </div>);
                 })()}
@@ -1627,7 +1686,12 @@
                   </div>
                   <div style={{ padding: '12px 0' }}>
                     <div style={{ fontSize: 11, color: 'var(--cd-on-ink-soft)' }}>{isExchange ? 'Customer gives' : isCheque ? 'Cheque face' : isReceive ? 'Pay out' : 'Customer pays'}</div>
-                    <div style={{ fontWeight: 800, fontSize: 26, letterSpacing: '-0.01em', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>{phoneSheet ? phoneMoney(amtN > 0 ? (isExchange || isCheque || isReceive ? amtN : amtN + feeN) : 0, isExchange ? inCcy : isReceive ? out.ccy : home) : <>{amtN > 0 ? unitText(isExchange || isCheque || isReceive ? amtN : amtN + feeN, isExchange ? inCcy : isReceive ? out.ccy : home) : '0'} <span style={{ fontWeight: 500, fontSize: 15, color: 'var(--cd-on-ink-soft)' }}>{isExchange ? inCcy : isReceive ? out.ccy : home}</span></>}</div>
+                    <div style={{ fontWeight: 800, fontSize: 26, letterSpacing: '-0.01em', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>{phoneSheet ? phoneMoney(amtN > 0 ? (exchangeGivesWithFee != null ? +exchangeGivesWithFee : isExchange || isCheque || isReceive ? amtN : amtN + feeN) : 0, isExchange ? inCcy : isReceive ? out.ccy : home) : <>{amtN > 0 ? unitText(exchangeGivesWithFee != null ? exchangeGivesWithFee : isExchange || isCheque || isReceive ? amtN : amtN + feeN, isExchange ? inCcy : isReceive ? out.ccy : home) : '0'} <span style={{ fontWeight: 500, fontSize: 15, color: 'var(--cd-on-ink-soft)' }}>{isExchange ? inCcy : isReceive ? out.ccy : home}</span></>}</div>
+                    {/* CD-14: the fee is cash the customer hands over too.
+                        "Customer gives CAD 203.00 (incl. fee 3.00)": the
+                        total is the server's, never added up here. Paid
+                        in another currency, the fee is its own line. */}
+                    {isExchange && amtN > 0 && feeN > 0 && (exchangeGivesWithFee != null || inCcy !== home) && <div className="cd-tx-gives-fee" style={{ fontSize: 11, color: 'var(--cd-on-ink-soft)', marginTop: 2 }}>{exchangeGivesWithFee != null ? `(incl. fee ${unitText(liveQuote.feeCad, home)})` : `(plus fee ${home} ${unitText(fee, home)})`}</div>}
                   </div>
                   {(isExchange || isSend || isCheque) && <div className="flex items-center gap-2 py-1" style={{ color: 'var(--cd-on-ink-faint)' }}><span style={{ flex: 1, borderTop: '1px dashed var(--cd-on-ink-faint)' }}></span><Ic n="arrowdown" s={13} c="var(--cd-on-ink-soft)" /><span style={{ flex: 1, borderTop: '1px dashed var(--cd-on-ink-faint)' }}></span></div>}
                   <div style={{ paddingTop: 8 }}>
@@ -1688,7 +1752,7 @@
                   {serverError && <div role="alert" className="px-3 py-2 text-[11px]" style={{ background: CD.flagSoft, borderRadius: 9, color: CD.flag }}>{serverError}</div>}
                   {phoneSheet && !allGreen
                     ? <button type="button" onClick={showMissing} disabled={quotePending} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: quotePending ? CD.line : CD.ink, color: quotePending ? CD.faint : 'var(--cd-on-ink)' }}><Ic n="lock" s={15} c="currentColor" /> {stepsLabel}</button>
-                    : <button onClick={serverQuote ? postServerQuote : getServerQuote} disabled={!canSave || serverBusy || quotePending} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: (!canSave || serverBusy || quotePending) ? CD.line : CD.ink, color: (!canSave || serverBusy || quotePending) ? CD.faint : 'var(--cd-on-ink)' }}>
+                    : <button onClick={serverQuote ? requestPost : getServerQuote} disabled={!canSave || serverBusy || quotePending} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: (!canSave || serverBusy || quotePending) ? CD.line : CD.ink, color: (!canSave || serverBusy || quotePending) ? CD.faint : 'var(--cd-on-ink)' }}>
                         <Ic n={serverQuote ? 'check' : 'lock'} s={15} c="currentColor" /> {serverBusy ? 'Working…' : serverQuote ? 'Post frozen quote' : allGreen ? 'Get server quote' : `${remaining} to complete`}
                       </button>}
                 </> : phoneSheet && !allGreen
@@ -1723,6 +1787,39 @@
             </div>
           )}
         </div>
+        {/* CD-14: a fee cut past the owner's line, asked at Post. The card
+            is the desk's confirm (the sign-out ask in Settings), the
+            people are the till handover's roster rows, and the PIN is the
+            shared keypad, asking the server for a step-up token bound to
+            this quote. */}
+        {feeAsk && serverQuote && serverQuote.fee && ReactDOM.createPortal(
+          <div data-fee-ask={feeAsk} onMouseDown={e => { e.stopPropagation(); setFeeAsk(null); }} style={{ position: 'fixed', inset: 0, zIndex: 100000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, background: 'var(--cd-scrim)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' }}>
+            <div role="alertdialog" aria-modal="true" aria-labelledby="cd-fee-ask-title" onMouseDown={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 380, background: CD.paper, border: `1px solid ${CD.ink}`, borderRadius: 18, boxShadow: '0 30px 70px var(--cd-scrim)', padding: '22px 22px 18px' }}>
+              <div id="cd-fee-ask-title" className="text-[17px] font-bold" style={{ color: CD.ink }}>{feeAsk === 'approve' ? 'A supervisor must approve this fee' : 'This fee is well under the shop fee'}</div>
+              <div className="text-[12.5px] mt-2" style={{ color: CD.mute, lineHeight: 1.5 }}>The fee is {home} {unitText(serverQuote.fee.chargedFee, home)}. The shop fee is {home} {unitText(serverQuote.fee.pricingFee, home)}, so this is {serverQuote.fee.discountPct}% off. {feeAsk === 'approve' ? 'A cut of more than ' + serverQuote.fee.warnPct + '% needs a supervisor, a manager or the owner to enter their PIN here.' : 'The change goes in the audit trail.'}</div>
+              {feeAsk === 'approve' && (feeApprovers.length
+                ? <div className="flex flex-col gap-1.5 mt-3">{feeApprovers.map(e => (
+                    <button key={e.code} type="button" onClick={() => { setFeeAsk(null); setFeeApprover(e); }} className="flex items-center gap-3 px-3 py-2.5 text-left" style={{ border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', borderRadius: 10 }}>
+                      <span className="grid place-items-center flex-none font-semibold" style={{ width: 30, height: 30, borderRadius: 8, background: CD.lineSoft, color: CD.ink, fontSize: 11 }}>{String(e.name || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase()}</span>
+                      <span className="flex-1 min-w-0"><span className="block text-[13.5px] font-medium" style={{ color: CD.ink }}>{e.name}</span><span className="block text-[11px]" style={{ color: CD.mute }}>{e.role}</span></span>
+                    </button>))}</div>
+                : <div className="text-[12px] mt-3" style={{ color: CD.flag }}>Nobody on this desk can approve it. Change the fee.</div>)}
+              <div className="flex gap-2 mt-5">
+                <button type="button" autoFocus onClick={() => setFeeAsk(null)} className="flex-1 text-sm font-semibold" style={{ minHeight: 44, borderRadius: 12, border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', color: CD.ink, cursor: 'pointer' }}>Change the fee</button>
+                {feeAsk === 'warn' && <button type="button" onClick={() => { setFeeAsk(null); postServerQuote({ feeWarningAccepted: true }); }} className="flex-1 text-sm font-semibold" style={{ minHeight: 44, borderRadius: 12, border: `1px solid ${CD.ink}`, background: CD.ink, color: 'var(--cd-on-ink)', cursor: 'pointer' }}>Post with this fee</button>}
+              </div>
+            </div>
+          </div>, document.body)}
+        {/* A press on the keypad's backdrop cancels the keypad, not the deal. */}
+        {feeApprover && serverQuote && window.CDOS.PinPrompt && <div onMouseDown={e => e.stopPropagation()}><window.CDOS.PinPrompt
+          title="Approve this fee"
+          sub={`${feeApprover.name} · ${home} ${unitText(serverQuote.fee ? serverQuote.fee.chargedFee : fee, home)} fee`}
+          name={feeApprover.name}
+          staffId={feeApprover.code}
+          action="deal.fee.approve"
+          target={serverQuote.quoteId}
+          onOk={(data) => { setFeeApprover(null); if (data && data.token) postServerQuote({ feeApprovalToken: data.token }); }}
+          onCancel={() => setFeeApprover(null)} /></div>}
         {present && presentQ && <PresentQuote q={presentQ} onClose={() => setPresent(false)} />}
         {addFlow && window.CDOS.KYC && React.createElement(window.CDOS.KYC.NewContactFlow, { initialName: (customer || query).trim(), by: me.name, setClients, requireId: idRequired, onClose: () => setAddFlow(false), onDone: (nm) => { setCustomer(nm); setQuery(nm); setAddFlow(false); } })}
         {recordId && window.CDOS.RecordIdSheet && React.createElement(window.CDOS.RecordIdSheet, { name: String(customer || '').trim(), rec: clients[customer] || null, setClients, log, onClose: () => setRecordId(false), onDone: () => setRecordId(false) })}
