@@ -41,7 +41,7 @@ describe("is anything broken", () => {
   it("answers every check in a sentence somebody could read out", async () => {
     const d = await health();
     const ids = (d.checks as { id: string }[]).map((c) => c.id);
-    expect(ids).toEqual(["database", "errors", "email", "stripe", "rates", "storefronts"]);
+    expect(ids).toEqual(["database", "errors", "email", "stripe", "rates", "boc", "storefronts"]);
     for (const c of d.checks as { detail: string; state: string }[]) {
       expect(c.detail.length).toBeGreaterThan(10);
       expect(["ok", "warn", "down", "off"]).toContain(c.state);

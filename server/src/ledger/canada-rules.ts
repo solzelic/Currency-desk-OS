@@ -29,13 +29,11 @@
 import { createRequire } from "node:module";
 import Decimal from "decimal.js";
 import type pg from "pg";
+import { entityZone } from "./branch-zone.js";
 import { idKindForDeal } from "./compliance-gate.js";
 import type { JurisdictionPack } from "./jurisdiction.js";
 
 const require = createRequire(import.meta.url);
-const { rollingWindow } = require("../../../shared/rolling-24h.js") as {
-  rollingWindow: (at: Date, hours?: number) => { start: Date; end: Date } | null;
-};
 const lctrRule = require("../../../shared/lctr-reversal.js") as {
   BOOKING_ERROR_REASON: string; LEFT_OUT_LINE: string;
   FILING_FLAG_FILED: string; FILING_FLAG_PREPARED: string;
@@ -64,10 +62,13 @@ export type IdentificationDeal = {
   purpose?: string | null;
   /** Where the money came from. Same EU due diligence line. */
   sourceOfFunds?: string | null;
-  /** The instant this deal is checked. The live gate uses now.
-      A test pins a wall time so a receipt before midnight can sit
-      inside the 24 hours. */
+  /** The instant this deal is checked. The live gate uses the deal's
+      own time. A test pins a wall time. */
   at?: Date;
+  /** The higher leg, for the per-deal identification line. The
+      24-hour cash total still uses the amount passed beside this
+      deal, which is cash the desk received. */
+  idAmountHome?: Decimal;
 };
 
 export type GateRefusal = {
@@ -250,16 +251,19 @@ async function largeCashRule(
   };
 }
 
-/* Midnight in the branch's zone, then 24 elapsed hours. A calendar
-   date uses this. The large-cash identity gate does not. The gate
-   looks back the rolling 24 hours from the deal, through
-   shared/rolling-24h.js. A stored browser anchor is not applied. */
+/* One static day on the legal entity's clock, from local midnight to
+   the next local midnight. Adding 24 hours is wrong on a daylight-saving
+   day, so the end is the following midnight in that zone. It is not
+   applied to the 3,000 identification line. */
 export function staticWindow(
   at: Date,
   timeZone: string,
 ): { start: Date; end: Date } {
   const start = zonedMidnight(at, timeZone);
-  return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
+  /* 36 hours after a local midnight is always the next calendar day's
+     afternoon, whether that day has 23, 24, or 25 hours. */
+  const end = zonedMidnight(new Date(start.getTime() + 36 * 60 * 60 * 1000), timeZone);
+  return { start, end };
 }
 
 function zoneOffsetMs(at: Date, timeZone: string): number {
@@ -313,8 +317,9 @@ function zonedMidnight(at: Date, timeZone: string): Date {
    mixing the two people into one total is the mistake the guidance
    warns about.
 
-   cash_in_home is the recorded figure. An older exchange that never
-   wrote it falls back to the input only when the customer paid in
+   cash_in_home is the figure the lines used, including a Bank of
+   Canada rate when one was in effect. This total wants that figure.
+   An older exchange that never wrote it falls back to the input only when the customer paid in
    the home currency, which needs no conversion. A foreign-currency
    receipt with no home figure is left out rather than priced here.
    A cheque is not that fallback: cashing one is not cash received. */
@@ -417,7 +422,8 @@ export async function countryIdentification(
 
   if (!args.verified) {
     if (!line) return { split: true, refusal: NO_LINE };
-    if (hits(args.amountHome, line.amount, line.comparator)) {
+    const idAmount = args.deal.idAmountHome ?? args.amountHome;
+    if (hits(idAmount, line.amount, line.comparator)) {
       return { split: true, refusal: ID_BLOCKED };
     }
     /* s.84. A receipt under the identification line can still be part
@@ -434,7 +440,7 @@ export async function countryIdentification(
         );
         const trigger =
           deskReport && deskReport.lt(rule.trigger) ? deskReport : rule.trigger;
-        const window = rollingWindow(args.deal.at ?? new Date(), 24);
+        const window = staticWindow(args.deal.at ?? new Date(), await entityZone(client, args.legalEntityId));
         if (!window) return { split: true, refusal: ID_BLOCKED };
         const keys: Partial<Record<Axis, string | null>> = {
           conductor: args.deal.customerId?.trim() || null,
@@ -469,7 +475,8 @@ export async function countryIdentification(
       rows.find((item) => item.dealKind === "fx"),
       desk,
     );
-    if (fx && hits(args.amountHome, fx.amount, fx.comparator)) {
+    const idAmount = args.deal.idAmountHome ?? args.amountHome;
+    if (fx && hits(idAmount, fx.amount, fx.comparator)) {
       const customerId = args.deal.customerId?.trim();
       const complete =
         !!customerId &&
