@@ -1,7 +1,9 @@
 /* Auth + tenancy integration tests — full HTTP app against embedded PGlite. */
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { createDb, type DbHandle } from "../src/db/index.js";
+import { eq } from "drizzle-orm";
+import { createDb, schema, type DbHandle } from "../src/db/index.js";
 import { seed, DEMO } from "../src/seed.js";
 import { buildApp } from "../src/app.js";
 
@@ -67,6 +69,27 @@ describe("auth", () => {
 
     const meAfter = await app.inject({ method: "GET", url: "/api/auth/me", cookies });
     expect(meAfter.statusCode).toBe(401);
+  });
+
+  it("revokes the session row on logout and refuses the old cookie on a later request", async () => {
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { staffId: "a.singh", password: DEMO.password } });
+    const cookies = sessionCookie(login);
+    expect(cookies.cdos_session).toBeTruthy();
+
+    const desk = await app.inject({ method: "GET", url: "/api/tenant", cookies });
+    expect(desk.statusCode).toBe(200);
+
+    const out = await app.inject({ method: "POST", url: "/api/auth/logout", cookies });
+    expect(out.statusCode).toBe(200);
+
+    const hash = createHash("sha256").update(cookies.cdos_session!).digest("hex");
+    const stored = await handle.db.select({ revokedAt: schema.sessions.revokedAt }).from(schema.sessions).where(eq(schema.sessions.tokenHash, hash));
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.revokedAt).toBeInstanceOf(Date);
+
+    const again = await app.inject({ method: "GET", url: "/api/tenant", cookies });
+    expect(again.statusCode).toBe(401);
+    expect(again.json()).toEqual({ error: "unauthenticated" });
   });
 
   it("returns 401 on /me with no session", async () => {

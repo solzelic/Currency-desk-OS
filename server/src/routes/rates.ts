@@ -60,8 +60,14 @@ function toBoardJson(row: typeof schema.rateBoards.$inferSelect) {
 }
 
 /* A branch's lock as the desk sees it: who locked it and when, or null. */
-function lockOf(row: { lockedAt: Date | null; lockedBy: string | null }) {
-  return row.lockedAt ? { at: row.lockedAt.getTime(), by: row.lockedBy ?? null } : null;
+/* A lock with an end time reads as unlocked once that time has passed:
+   nothing has to run to end it (Lock for a busy hour). */
+export function lockHolds(row: { lockedAt: Date | null; lockedUntil?: Date | null } | undefined, now = Date.now()): boolean {
+  return !!row?.lockedAt && !(row.lockedUntil && row.lockedUntil.getTime() <= now);
+}
+function lockOf(row: { lockedAt: Date | null; lockedBy: string | null; lockedUntil?: Date | null }) {
+  if (!lockHolds(row)) return null;
+  return { at: row.lockedAt!.getTime(), by: row.lockedBy ?? null, ...(row.lockedUntil ? { until: row.lockedUntil.getTime() } : {}) };
 }
 
 export function registerRatesRoutes(app: FastifyInstance, db: Db) {
@@ -153,7 +159,7 @@ export function registerRatesRoutes(app: FastifyInstance, db: Db) {
     /* Signed-in staff also see whether the board follows the market, and
        whether its rates are locked (who locked them, and when). */
     const branch = who
-      ? (await db.select({ on: schema.branches.autoPublishRates, lockedAt: schema.branches.ratesLockedAt, lockedBy: schema.branches.ratesLockedBy })
+      ? (await db.select({ on: schema.branches.autoPublishRates, lockedAt: schema.branches.ratesLockedAt, lockedBy: schema.branches.ratesLockedBy, lockedUntil: schema.branches.ratesLockedUntil })
         .from(schema.branches).where(eq(schema.branches.id, branchId)).limit(1))[0]
       : undefined;
     return {
@@ -202,15 +208,22 @@ export function registerRatesRoutes(app: FastifyInstance, db: Db) {
     if (!hasBackendPermission(who.role, "rates:change")) {
       return reply.code(403).send({ error: "permission_denied", detail: "rates:change required" });
     }
-    const parsed = z.object({ locked: z.boolean() }).strict().safeParse(req.body);
+    /* minutes: a lock that ends by itself (Lock for a busy hour). Only with
+       locked: true. Without it the lock holds until someone unlocks it. */
+    const parsed = z.object({ locked: z.boolean(), minutes: z.number().int().min(5).max(480).optional() }).strict()
+      .refine((b) => b.minutes === undefined || b.locked, { message: "minutes only with locked: true" }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_request", detail: parsed.error.issues[0]?.message });
-    const before = (await db.select({ lockedAt: schema.branches.ratesLockedAt, lockedBy: schema.branches.ratesLockedBy })
+    const before = (await db.select({ lockedAt: schema.branches.ratesLockedAt, lockedBy: schema.branches.ratesLockedBy, lockedUntil: schema.branches.ratesLockedUntil })
       .from(schema.branches).where(eq(schema.branches.id, who.branchId)).limit(1))[0];
     if (!before) return reply.code(404).send({ error: "not_found" });
-    const was = before.lockedAt !== null;
-    if (was === parsed.data.locked) return { locked: lockOf(before) };
-    const after = parsed.data.locked ? { lockedAt: new Date(), lockedBy: who.staffId } : { lockedAt: null, lockedBy: null };
-    await db.update(schema.branches).set({ ratesLockedAt: after.lockedAt, ratesLockedBy: after.lockedBy }).where(eq(schema.branches.id, who.branchId));
+    const was = lockHolds(before);
+    const minutes = parsed.data.minutes;
+    if (was === parsed.data.locked && minutes === undefined) return { locked: lockOf(before) };
+    const now = new Date();
+    const after = parsed.data.locked
+      ? { lockedAt: was ? before.lockedAt : now, lockedBy: was ? before.lockedBy : who.staffId, lockedUntil: minutes ? new Date(now.getTime() + minutes * 60000) : null }
+      : { lockedAt: null, lockedBy: null, lockedUntil: null };
+    await db.update(schema.branches).set({ ratesLockedAt: after.lockedAt, ratesLockedBy: after.lockedBy, ratesLockedUntil: after.lockedUntil }).where(eq(schema.branches.id, who.branchId));
     await db.insert(schema.auditEvents).values({
       id: randomUUID(),
       tenantId: who.tenantId,
@@ -218,7 +231,7 @@ export function registerRatesRoutes(app: FastifyInstance, db: Db) {
       branchId: who.branchId,
       actorId: who.id,
       action: "rates.lock",
-      detail: { old: was, new: parsed.data.locked },
+      detail: minutes ? { old: was, new: parsed.data.locked, minutes } : { old: was, new: parsed.data.locked },
     });
     return { locked: lockOf(after) };
   });
@@ -256,8 +269,8 @@ export function registerRatesRoutes(app: FastifyInstance, db: Db) {
       return reply.code(403).send({ error: "branch_denied" });
     }
     /* Locked rates do not change, from this screen or any other. */
-    const lock = (await db.select({ lockedAt: schema.branches.ratesLockedAt }).from(schema.branches).where(eq(schema.branches.id, branchId)).limit(1))[0];
-    if (lock?.lockedAt) {
+    const lock = (await db.select({ lockedAt: schema.branches.ratesLockedAt, lockedUntil: schema.branches.ratesLockedUntil }).from(schema.branches).where(eq(schema.branches.id, branchId)).limit(1))[0];
+    if (lockHolds(lock)) {
       return reply.code(409).send({ error: "rates_locked", detail: "Rates are locked. Unlock them to make changes." });
     }
 

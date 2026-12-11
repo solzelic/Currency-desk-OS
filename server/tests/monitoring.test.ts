@@ -51,6 +51,13 @@ beforeAll(async () => {
   app.get("/__test/boom/:clientId", async () => { throw new Error(SECRET); });
   app.get("/__test/refused/:clientId", async (_req, reply) => reply.code(503).send({ error: "temporarily_unavailable" }));
   app.get("/__test/bad/:clientId", async (_req, reply) => reply.code(422).send({ error: "invalid_request" }));
+  const { DrizzleQueryError } = await import("drizzle-orm");
+  const databaseFailure = (code: string, message: string) => {
+    const cause = Object.assign(new Error(message), { code });
+    return new DrizzleQueryError("select 1", [], cause);
+  };
+  app.get("/__test/shutdown", async () => { throw databaseFailure("57P01", "terminating connection due to administrator command"); });
+  app.get("/__test/db-unique", async () => { throw databaseFailure("23505", "duplicate key value violates unique constraint"); });
 });
 afterAll(async () => {
   await app.close();
@@ -107,6 +114,27 @@ group("what is kept", () => {
 
     const kept = JSON.stringify(found);
     for (const secret of ["hunter2", "privateshop", "4111", "cli_7f3a-private", "cli_another", "someone@example.com"]) expect(kept).not.toContain(secret);
+  });
+
+  it("does not keep SQLSTATE 57P01, and still keeps any other database failure", async () => {
+    process.env.ERROR_ALERT_EMAILS = "ops@currencydesk.example";
+    const shut = await app.inject({ method: "GET", url: "/__test/shutdown" });
+    expect(shut.statusCode).toBe(500);
+    expect(shut.json()).toEqual({ error: "temporarily_unavailable" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await rows()).toEqual([]);
+    expect(logged.filter((l) => l.includes("[email simulated]"))).toEqual([]);
+    expect(logged.join("\n")).not.toContain("administrator command");
+    /* The connection was closed, so the status answer says the database
+       did not answer. That is not the same as filing an application error. */
+    expect((await app.inject({ method: "GET", url: "/api/status" })).json().components.database).toBe("down");
+
+    const unique = await app.inject({ method: "GET", url: "/__test/db-unique" });
+    expect(unique.statusCode).toBe(500);
+    const found = await settle((r) => r.length === 1);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: "request", name: "DrizzleQueryError", sql_state: "23505", where_at: "/__test/db-unique", status: 500 });
+    expect(JSON.stringify(found)).not.toContain("duplicate key");
   });
 
   it("keeps a 5xx that was sent without a throw, and does not keep a 4xx", async () => {

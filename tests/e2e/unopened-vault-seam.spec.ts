@@ -13,7 +13,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { seamTest as test, expect, hasLedger, signInAtDesk, ledger } from "./fixtures";
+import { seamTest as test, expect, hasLedger, signInAtDesk, ledger, openCashDrawer } from "./fixtures";
 
 test.skip(!hasLedger, "needs SEAM_DATABASE_URL — the embedded database has no ledger");
 
@@ -85,7 +85,7 @@ test("taking cash from an unopened vault is refused, on screen and in the book",
 
     const before = await book.till();
 
-    await page.getByText(/Cash Drawer/i).first().click();
+    await openCashDrawer(page);
     await page.getByRole("button", { name: /^Move cash$/i }).first().click();
     await page.locator('input[placeholder="0"]').last().fill("50");
     await page.getByRole("button", { name: /Issue float/i }).last().click();

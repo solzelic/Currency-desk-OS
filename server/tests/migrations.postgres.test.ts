@@ -5,22 +5,22 @@ import { migrations, runMigrations, type Migration } from "../src/db/migrations.
 const url = process.env.TEST_DATABASE_URL;
 const postgres = url ? describe : describe.skip;
 
-/* #869 owns 092_branch_province_backfill and is not on this branch.
-   #870 will take 094. The runner sorts the full id, so once 092 is
-   in the list it applies before this branch's 093. */
-describe("the Bank of Canada record sorts after the branch-province backfill", () => {
-  it("places 092 before 093 when both ids are present", () => {
+/* The Bank of Canada migrations were 090, 091 and 093 on their branch.
+   Staging took 090 to 092 first, so they are 095, 096 and 097, and the
+   record sorts after the rate it reads. */
+describe("the Bank of Canada migrations sort after staging's and in their own order", () => {
+  it("lists 095, 096 and 097 after 092, in that order", () => {
     const ids = migrations.map(([id]) => id);
-    expect(ids).toContain("093_boc_threshold_record");
-    expect(ids).not.toContain("092_boc_threshold_record");
-    expect(ids).not.toContain("092_branch_province_backfill");
-    const ordered = [...ids, "092_branch_province_backfill"].sort((left, right) => left.localeCompare(right));
-    const backfill = ordered.indexOf("092_branch_province_backfill");
-    const record = ordered.indexOf("093_boc_threshold_record");
-    const rate = ordered.indexOf("091_canada_threshold_rate");
-    expect(rate).toBeGreaterThan(-1);
-    expect(rate).toBeLessThan(backfill);
-    expect(backfill + 1).toBe(record);
+    for (const gone of ["090_boc_daily_rates", "091_canada_threshold_rate", "093_boc_threshold_record"]) expect(ids).not.toContain(gone);
+    const ordered = [...ids].sort((left, right) => left.localeCompare(right));
+    const lock = ordered.indexOf("092_session_desk_lock");
+    const daily = ordered.indexOf("095_boc_daily_rates");
+    const rate = ordered.indexOf("096_canada_threshold_rate");
+    const record = ordered.indexOf("097_boc_threshold_record");
+    expect(lock).toBeGreaterThan(-1);
+    expect(daily).toBeGreaterThan(lock);
+    expect(rate).toBeGreaterThan(daily);
+    expect(record).toBeGreaterThan(rate);
   });
 });
 let pool: pg.Pool;

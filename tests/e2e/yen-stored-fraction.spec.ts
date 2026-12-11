@@ -3,7 +3,7 @@
    variance is counted minus the whole-unit expected. */
 import { createRequire } from "node:module";
 import path from "node:path";
-import { test, expect, hasLedger, signInAtDesk, landOnDesktop } from "./fixtures";
+import { test, expect, hasLedger, signInAtDesk, landOnDesktop, openCashDrawer } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
 test.skip(!hasLedger, "needs SEAM_DATABASE_URL. The embedded database has no ledger");
@@ -272,7 +272,7 @@ async function openTill(page: Page) {
   await signInAtDesk(page, "j.masri");
   const skip = page.locator(".cdos-tour-skip");
   if (await skip.isVisible().catch(() => false)) await skip.click();
-  await page.locator('#appbar [data-app="till"]').click();
+  await openCashDrawer(page);
   await expect(page.getByRole("button", { name: /Reconcile & close/i }).first()).toBeVisible({ timeout: 45_000 });
   const switcher = page.locator('xpath=//button[@title="Switch till at this location" and not(ancestor::*[@id="tenantbar"])]');
   await switcher.click();
@@ -745,7 +745,7 @@ test("a phone chip says dinar, kroner, kronor, and reais", async ({ page }) => {
   await signInAtDesk(page, "j.masri");
   const skip = page.locator(".cdos-tour-skip");
   if (await skip.isVisible().catch(() => false)) await skip.click();
-  await page.locator('#appbar [data-app="till"]').click();
+  await openCashDrawer(page);
   await expect(page.getByRole("button", { name: /Reconcile & close/i }).first()).toBeVisible({ timeout: 45_000 });
   const switcher = page.locator('xpath=//button[@title="Switch till at this location" and not(ancestor::*[@id="tenantbar"])]');
   await switcher.click();

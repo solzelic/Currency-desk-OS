@@ -39,8 +39,10 @@ import { registerEnquiryRoutes } from "./routes/enquiries.js";
 import { registerEnquirySamRoutes } from "./routes/enquiry-sam.js";
 import { registerEarlyAccessRoutes } from "./routes/early-access.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
+import { registerDeskLockGate } from "./auth/desk-lock-gate.js";
 import { registerPinRoutes } from "./routes/pin.js";
 import { registerRatesRoutes } from "./routes/rates.js";
+import { registerHeldDealRoutes } from "./routes/held-deals.js";
 import { registerRatePageRoutes } from "./routes/rate-pages.js";
 import { ledgerPoolFor, registerLedgerRoutes } from "./ledger/routes.js";
 import { refreshSiteDomains, registerSiteRoutes, rewriteHostToSite } from "./sites.js";
@@ -343,6 +345,9 @@ export async function buildApp(
      See auth/password-change-gate.ts. Registered after the cookie plugin
      so the session cookie is already parsed. */
   registerPasswordChangeGate(app, db);
+  /* A locked desk is refused here too, for the same reason: no route can
+     forget it. See auth/desk-lock-gate.ts (CD-319). */
+  registerDeskLockGate(app, db);
 
   /* Render healthCheckPath. The process is up. No database read:
      this probe runs often and must not keep the database awake.
@@ -396,6 +401,7 @@ export async function buildApp(
   registerPublicOnboardingRoutes(app, db);
   registerPublicSiteRoutes(app, db);
   registerRatesRoutes(app, db);
+  registerHeldDealRoutes(app, db);
   registerRatePageRoutes(app, db);
   registerBillingRoutes(app, db);
   /* Per-shop identity-verification settings. Off until an owner turns them on. */

@@ -7,7 +7,7 @@
    ============================================================ */
 import { createRequire } from "node:module";
 import path from "node:path";
-import { test, expect, hasLedger, landOnDesktop, rendered, codeFor, logSize } from "./fixtures";
+import { test, expect, hasLedger, landOnDesktop, rendered, codeFor, logSize, openSettings } from "./fixtures";
 import { bannedNameHits } from "../../scripts/check-sanctions-phrases.mjs";
 import type { Page } from "@playwright/test";
 
@@ -39,7 +39,7 @@ test.afterAll(async () => {
 });
 
 async function openComplianceSettings(page: Page) {
-  await page.getByText(/^Settings$/i).first().click();
+  await openSettings(page);
   await page
     .locator('div[style*="width: 212px"]')
     .getByText(/Compliance & jurisdiction/i)

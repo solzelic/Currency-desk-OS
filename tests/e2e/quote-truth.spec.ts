@@ -180,6 +180,13 @@ test("CAD to USD: the card, the deal, and the till pay one amount", async ({ pag
     await fillDeal(page, "1000");
     await expect(page.locator(".cd-tx-receive")).toHaveText("722.10", { timeout: 20_000 });
     await expect(page.locator(".cd-tx-rate-line .cd-tx-rate-shown")).toHaveText("1 CAD = 0.722104 USD");
+    /* v2.8 over the desk: the till after this deal, from the ledger's
+       own balances, plus what comes in and minus what goes out. */
+    const till = page.locator("[data-v28-till]");
+    expect(await page.locator('[data-deal-pop="open"]').count(), "the deal opens in the desk pop-up").toBe(1);
+    await expect(till).toBeVisible();
+    await expect(till.locator(".tr").filter({ hasText: "CAD" })).toContainText("+1,000.00");
+    await expect(till.locator(".tr").filter({ hasText: "USD" })).toContainText("−722.10");
     const ratePaint = await page.locator(".cd-tx-rate-line .cd-tx-rate-shown").evaluate((el) => ({ size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color }));
     expect(ratePaint).toEqual({ size: "14px", color: "rgb(17, 17, 17)" });
     await showFrozenCard(page);
@@ -301,4 +308,52 @@ test("a held text rate is the rate that posts", async ({ page }) => {
   expect(String(body.rate)).not.toContain("0.722103704355");
   await signInAtDesk(page, "a.singh");
   await takeTill(page);
+});
+
+/* New deal from the tools bar opens the same form as a pop-up over the
+   desk, and a started deal that is left goes on hold. The form is the
+   same component and posts through the same calls, so the same deal must
+   land on the same amount; and holding it must post nothing. */
+test("a deal from the pop-up over the desk, put on hold and picked up, posts the quoted amount once", async ({ page }) => {
+  await withBook(page, "a.singh", async (pool) => {
+    await openExchange(page);
+    await page.locator(".cd-tx-cancel").click();
+    await expect(page.locator(".cd-tx")).toHaveCount(0);
+    const count = async () => Number((await pool.query("SELECT count(*)::text AS n FROM ledger_transactions")).rows[0].n);
+    const before = await count();
+
+    const tools = page.locator("[data-desk-tools]");
+    if ((await tools.getAttribute("data-desk-tools")) === "folded") await tools.getByRole("button", { name: "Open the tools bar" }).click();
+    await tools.getByRole("button", { name: "New deal", exact: true }).click();
+    const pop = page.locator('[data-deal-pop="open"]');
+    await expect(pop).toBeVisible();
+    await fillDeal(page, "1000");
+    await expect(page.locator(".cd-tx-receive")).toHaveText("722.10", { timeout: 20_000 });
+
+    /* Leave it. It goes on hold and the book does not change. */
+    await page.keyboard.press("Escape");
+    await expect(pop).toHaveCount(0);
+    await expect(page.locator(".cd-tx")).toHaveCount(0);
+    expect(await count()).toBe(before);
+
+    if ((await tools.getAttribute("data-desk-tools")) === "folded") await tools.getByRole("button", { name: "Open the tools bar" }).click();
+    await tools.getByRole("button", { name: "1 deal on hold" }).click();
+    await page.locator("[data-held-list]").getByRole("button", { name: "Pick up" }).click();
+    await expect(pop).toBeVisible();
+    await expect(page.locator(".cd-tx-receive")).toHaveText("722.10", { timeout: 20_000 });
+
+    await page.locator(".cd-tx-go").click();
+    await expect(page.locator(".cd-tx-go")).toContainText(/Post frozen quote/, { timeout: 20_000 });
+    const posted = page.waitForResponse((res) => res.url().includes("/post") && res.request().method() === "POST");
+    await page.locator(".cd-tx-go").click();
+    const res = await posted;
+    expect(res.ok(), await res.text()).toBeTruthy();
+    const body = await res.json();
+    expectSame(body.outputAmount, "722.10", "posted");
+    expectSame(await tillOut(pool, body.transactionId, "USD"), "722.10", "till");
+    expect(await count()).toBe(before + 1);
+    /* The pop-up is gone, nothing is left on hold, and the Ledger shows the deal. */
+    await expect(page.locator("[data-deal-pop]")).toHaveCount(0);
+    await expect(page.locator("#desktop .win.show.active .win-title")).toContainText(/ledger/i);
+  });
 });

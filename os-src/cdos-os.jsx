@@ -711,6 +711,587 @@
     </div></div>);
   }
 
+  /* ====================== DESK SEARCH (the tools bar's Search) ======================
+     Built to the search in the design file: one box for customers, deals,
+     apps and actions. Deals are read with the Ledger's own search
+     (window.CDOS.makeSearch), over the same rows the Ledger shows this
+     person, and only when their dock has the Ledger; customers only when
+     it has Clients. The summary row adds them up with the Ledger's own
+     sumDealHome, so its total is the Ledger's for the same deals.
+     "Needs attention" is the list Home and the bell show, nothing new.
+     Before anything is typed it lists the customers of the newest deals.
+     Not here yet, from the design file: totals by teller and by kind. */
+  function DeskSearch({ rows, flags, clients, apps, seeDeals, seeClients, actions, onApp, onClient, onClientDeals, onNewDealFor, onDeals, onClose, attention, onAttention }) {
+    const [q, setQ] = useState('');
+    const [scope, setScope] = useState('all');
+    const [sel, setSel] = useState(0);
+    const SCOPES = [['all', 'All'], ['customer', 'Customers'], ['deal', 'Deals'], ['need', 'Needs attention']];
+    /* The examples are the Ledger search's own, so every one of them reads. */
+    const TRY = (window.CDOS.SEARCH_EXAMPLES || []).slice(0, 5).map(x => x[0]);
+    const inits = (nm) => String(nm || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+    const amt = (v, c) => (v == null || v === '' ? '' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 3 }) + (c ? ' ' + c : ''));
+    const day = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : (d || ''); };
+    const found = useMemo(() => {
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const has = (hay) => { const h = String(hay || '').toLowerCase(); return words.every(w => h.indexOf(w) > -1); };
+      const search = window.CDOS.makeSearch(q);
+      const want = (k) => scope === 'all' || scope === k;
+      const live = seeDeals ? rows.filter(r => r.status !== 'void') : [];
+      const deals = seeDeals && words.length ? live.filter(r => search.match(r, (flags || {})[r.id] || {})).sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))) : [];
+      const custs = seeClients && words.length ? Object.keys(clients || {}).filter(n => has(n)) : [];
+      const out = [];
+      /* Before anything is typed: the customers of the newest deals, so the
+         person who was just here is one key away. Only customers on file,
+         and only for someone who has both the Ledger and Clients. */
+      if (!words.length && seeDeals && seeClients && (scope === 'all' || scope === 'customer')) {
+        const seen = [];
+        live.slice().sort((a, b) => String(b.date + (b.time || '')).localeCompare(String(a.date + (a.time || '')))).forEach(r => { if (r.customer && (clients || {})[r.customer] && !seen.includes(r.customer) && seen.length < 5) seen.push(r.customer); });
+        seen.forEach((n, i) => { const c = live.filter(r => r.customer === n).length; out.push({ k: 'customer', name: n, title: n, sub: c === 1 ? '1 deal' : c + ' deals', group: i ? '' : 'Recent customers' }); });
+      }
+      /* The total is the Ledger's own (window.CDOS.sumDealHome): the home
+         leg of each deal, in the desk's money. A deal with no home leg is
+         counted apart, never guessed. */
+      const home = deskHome() || 'CAD';
+      const vol = deals.length && window.CDOS.sumDealHome ? window.CDOS.sumDealHome(deals, home) : null;
+      const totalText = vol && vol.total != null ? home + ' ' + Number(vol.total).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+      if (deals.length && want('deal')) out.push({ k: 'sum', title: deals.length === 1 ? '1 deal matches' : deals.length + ' deals match', sub: totalText ? totalText + ' paid in' + (vol.unvalued ? ' \u00b7 ' + vol.unvalued + ' with no ' + home + ' leg' : '') : 'See them in the Ledger', total: totalText, unvalued: vol ? vol.unvalued : 0, group: 'Summary' });
+      if (want('customer')) custs.slice(0, 5).forEach((n, i) => { const c = live.filter(r => r.customer === n).length; out.push({ k: 'customer', name: n, title: n, sub: seeDeals ? (c === 1 ? '1 deal' : c + ' deals') : 'Customer', group: i ? '' : 'Customers' }); });
+      if (want('deal')) deals.slice(0, 8).forEach((d, i) => out.push({ k: 'deal', d, title: (d.type || 'Deal') + ', ' + amt(d.inAmt, d.inCcy), sub: (d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), right: d.ref || '', group: i ? '' : 'Deals \u00b7 ' + deals.length, more: i === 7 && deals.length > 8 ? deals.length - 8 : 0 }));
+      /* What needs attention is the same list Home and the bell show: one
+         row for each record that needs someone. On its own chip it lists
+         them all before anything is typed. */
+      const needs = (attention || []).filter(c => (scope === 'need' && !words.length) || (words.length && has(c.title + ' ' + c.tag + ' ' + c.body)));
+      if (scope === 'need' || (scope === 'all' && words.length)) needs.slice(0, 8).forEach((c, i) => out.push({ k: 'need', c, icon: c.icon, title: c.title, sub: c.tag, group: i ? '' : 'Needs attention \u00b7 ' + needs.length }));
+      if (scope === 'all' && words.length) apps.filter(a => has(a.title + ' app')).slice(0, 6).forEach((a, i) => out.push({ k: 'app', id: a.id, icon: a.icon, title: a.title, sub: 'App', group: i ? '' : 'Apps' }));
+      if (scope === 'all') actions.filter(a => has(a.title + ' ' + a.sub + ' action')).forEach((a, i) => out.push({ k: 'action', title: a.title, sub: a.sub, run: a.run, group: i ? '' : 'Actions' }));
+      return { list: out, chips: words.length ? search.chips : [], deals, empty: !words.length && scope !== 'need' };
+    }, [q, scope, rows, clients, seeDeals, seeClients, attention]);
+    const list = found.list;
+    const at = Math.min(sel, Math.max(0, list.length - 1));
+    const cur = list[at];
+    const run = (r) => {
+      if (!r) return;
+      onClose();
+      if (r.k === 'customer') onClient(r.name);
+      else if (r.k === 'deal') onClientDeals(r.d.customer);
+      else if (r.k === 'sum') onDeals(q);
+      else if (r.k === 'app') onApp(r.id);
+      else if (r.k === 'need') onAttention(r.c);
+      else if (r.run) r.run();
+    };
+    const key = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); setSel(Math.min(list.length - 1, at + 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setSel(Math.max(0, at - 1)); }
+      else if (e.key === 'Enter') { e.preventDefault(); run(cur); }
+      else if (e.key === 'Tab') { e.preventDefault(); const i = SCOPES.findIndex(x => x[0] === scope); setScope(SCOPES[(i + (e.shiftKey ? SCOPES.length - 1 : 1)) % SCOPES.length][0]); setSel(0); }
+    };
+    const row = (a, b) => <div className="row"><span>{a}</span><b>{b}</b></div>;
+    const preview = () => {
+      if (!cur) return <div className="pv-empty">Names, amounts, dates, currencies and apps all work here, in any mix.</div>;
+      if (cur.k === 'customer') { const ds = rows.filter(r => seeDeals && r.status !== 'void' && r.customer === cur.name).slice(-4).reverse(); return (<>
+        <div className="pv-s"><div className="head"><span className="av">{inits(cur.name)}</span><div><b>{cur.name}</b><i>{cur.sub}</i></div></div>
+          {ds.length > 0 && <div className="k">Deals</div>}{ds.map(d => <div key={d.id}>{row(day(d.date) + ' \u00b7 ' + (d.type || 'Deal'), amt(d.inAmt, d.inCcy))}</div>)}</div>
+        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Clients</button>{seeDeals && onNewDealFor && <button type="button" onClick={() => { onClose(); onNewDealFor(cur.name); }}>New deal</button>}{seeDeals && <button type="button" onClick={() => { onClose(); onClientDeals(cur.name); }}>All their deals</button>}</div></>); }
+      if (cur.k === 'deal') { const d = cur.d; return (<>
+        <div className="pv-s"><div className="big">{amt(d.inAmt, d.inCcy)}</div><div className="bsub">{d.type || 'Deal'}</div><div className="k">Details</div>
+          {row('Customer', d.customer || 'Walk-in')}{row('When', day(d.date) + (d.time ? ' \u00b7 ' + d.time : ''))}{d.outAmt != null && row('Paid out', amt(d.outAmt, d.outCcy))}{d.ref && row('Reference', d.ref)}</div>
+        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Ledger</button></div></>); }
+      if (cur.k === 'sum') return (<>
+        <div className="pv-s"><div className="big">{found.deals.length}</div><div className="bsub">{found.deals.length === 1 ? 'deal matches' : 'deals match'}{found.chips.length ? ' \u00b7 ' + found.chips.join(' \u00b7 ') : ''}</div>
+          {cur.total && <><div className="k">Paid in</div>{row('Total', cur.total)}{cur.unvalued > 0 && row('Not in the total', cur.unvalued === 1 ? '1 deal' : cur.unvalued + ' deals')}</>}
+          <div className="k">Newest</div>{found.deals.slice(0, 4).map(d => <div key={d.id}>{row((d.customer || 'Walk-in') + ' \u00b7 ' + day(d.date), amt(d.inAmt, d.inCcy))}</div>)}</div>
+        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>Open in Ledger</button></div></>);
+      if (cur.k === 'need') return (<>
+        <div className="pv-s"><div className="big sm">{cur.c.title}</div><div className="bsub">{cur.c.tag}</div><p className="pv-body">{cur.c.body}</p></div>
+        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>{cur.c.cta}</button></div></>);
+      return (<>
+        <div className="pv-s">{cur.k === 'app' && <div className="appbig"><Ic n={cur.icon} s={32} /></div>}<div className="big sm">{cur.title}</div><div className="bsub">{cur.k === 'app' ? 'App on this desk' : cur.sub}</div></div>
+        <div className="acts"><button type="button" className="pri" onClick={() => run(cur)}>{cur.k === 'app' ? 'Open' : 'Go'}</button></div></>);
+    };
+    return (
+      <div className="spot" role="dialog" aria-label="Search this desk" data-desk-search onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+        <div className="box">
+          <div className="hd"><Ic n="search" s={22} c="var(--mute)" /><input type="text" autoFocus autoComplete="off" spellCheck="false" value={q} placeholder="Search customers, deals, dates, apps" aria-label="Search this desk" onChange={e => { setQ(e.target.value); setSel(0); }} onKeyDown={key} /><kbd>esc</kbd></div>
+          <div className="sc" role="group" aria-label="Search in">{SCOPES.map(x => <button key={x[0]} type="button" className={scope === x[0] ? 'on' : ''} aria-pressed={scope === x[0]} onClick={() => { setScope(x[0]); setSel(0); }}>{x[1]}</button>)}</div>
+          <div className="rd">{found.empty ? <><span className="lb">Try</span>{TRY.map(x => <button key={x} type="button" onClick={() => { setQ(x); setSel(0); }}>{x}</button>)}</>
+            : found.chips.length ? <><span className="lb">Read as</span>{found.chips.map((c, i) => <span key={i} className="chip">{c}</span>)}</> : <span className="lb">{list.length === 1 ? '1 result' : list.length + ' results'}</span>}</div>
+          <div className="bd">
+            <div className="ls">{list.length ? list.map((r, i) => (<div key={i}>
+              {r.group && <div className="g">{r.group}</div>}
+              <button type="button" className={'r' + (r.k === 'sum' ? ' sumr' : '') + (i === at ? ' on' : '')} onMouseEnter={() => setSel(i)} onClick={() => run(r)}>
+                {r.k === 'customer' ? <span className="av">{inits(r.name)}</span> : <span className="ic"><Ic n={r.k === 'app' || r.k === 'need' ? r.icon : r.k === 'deal' ? 'swap' : r.k === 'sum' ? 'search' : 'chev'} s={16} /></span>}
+                <span className="tx"><b>{r.title}</b><i>{r.sub}</i></span>{r.right && <span className="amt">{r.right}</span>}
+              </button>
+              {r.more > 0 && <div className="more">and {r.more} more. Narrow it with a date, an amount or a name.</div>}
+            </div>)) : <div className="none">{scope === 'need' && !q.trim() ? 'Nothing needs you right now.' : found.empty ? 'Type a name, an amount, a date or an app.' : 'Nothing on this desk matches that. Try a name, an amount like \u201cfee > 50\u201d, or a day like \u201ctoday\u201d.'}</div>}</div>
+            <div className="pv">{preview()}</div>
+          </div>
+          <div className="ft"><span><kbd>{'\u2191'}</kbd><kbd>{'\u2193'}</kbd>move</span><span><kbd>tab</kbd>narrow</span><span><kbd>{'\u21b5'}</kbd>open</span></div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ====================== DESK HOME (what the desk shows when no window is open) ======================
+     Built to the Home part of the design file: the date, a greeting, and
+     "Everything on the desk": one card for each thing that needs someone.
+     Every card comes from a record the desk already holds. Nothing here is
+     a sample, and a card goes when its record is dealt with in its app:
+       a report waiting to be filed      one card each, opens its worksheet
+       a rule the desk's settings break  one card
+       a customer on structuring watch   one card each
+       a customer whose deals need ID    one card each
+       customer IDs that lapse in a week one card
+       a cheque returned in the last week one card each
+       a closed day, locked rates        one card each
+     A card only shows when this person can open the app it leads to: what
+     you see follows your role. Compliance cards stay until they are done.
+     The rest (a returned cheque, a closed day, locked rates) can be put
+     off until later today or tomorrow, here or from the bell.
+     Not here, each from the design file, because the desk holds no record
+     to build it from yet: float running low, a till count to sign off, a
+     stale rate board, registration renewal, replies to rate alerts, and
+     signing a card off as done from Home. */
+  /* A small card flies from one place on the desk to another, as the design
+     file draws a deal going on hold and Home's cards going to the bell.
+     Only transform and opacity move; reduced motion skips it. The
+     element it copies is not touched. */
+  function flyTo(fromRect, toEl, label) {
+    try {
+      if (!fromRect || !toEl || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+      const to = toEl.getBoundingClientRect();
+      if (!to.width) return;
+      const g = document.createElement('div');
+      g.className = 'cd-fly';
+      g.setAttribute('aria-hidden', 'true');
+      g.textContent = label || '';
+      const w = Math.min(260, Math.max(120, fromRect.width * 0.4));
+      const x0 = fromRect.left + fromRect.width / 2 - w / 2, y0 = fromRect.top + fromRect.height / 2 - 22;
+      g.style.cssText = 'left:' + x0 + 'px;top:' + y0 + 'px;width:' + w + 'px;';
+      document.body.appendChild(g);
+      const dx = to.left + to.width / 2 - (x0 + w / 2), dy = to.top + to.height / 2 - (y0 + 22);
+      const a = g.animate([
+        { transform: 'translate(0,0) scale(1)', opacity: 1 },
+        { transform: 'translate(' + dx * 0.55 + 'px,' + (dy * 0.55 - 40) + 'px) scale(0.6)', opacity: 0.95, offset: 0.6 },
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0.18)', opacity: 0 },
+      ], { duration: 620, easing: 'cubic-bezier(.5,0,.2,1)' });
+      a.onfinish = () => { g.remove(); toEl.animate && toEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 300 }); };
+    } catch (e) {}
+  }
+  window.CDOS.flyTo = flyTo;
+
+  function buildHomeCards(x) {
+    const out = [];
+    const n = (k, one, many) => (k === 1 ? one : k + ' ' + many);
+    const list = (names) => names.length < 3 ? names.join(' and ') : names.slice(0, 2).join(', ') + ' and ' + (names.length - 2) + ' more';
+    const A = x.alertList || { rpt: [], str: [], kyc: [] };
+    A.rpt.forEach(it => out.push({ id: 'rpt:' + it.id, tone: 'alert', icon: 'shield', app: 'compliance', open: 'filing', obligation: it.obligation, keep: true,
+      tag: 'Filing · ' + (it.kind || x.largeCode || 'report'), cta: 'Review and file',
+      title: it.kind && it.kind === x.wireCode ? 'A transfer needs a report' : (it.agg ? 'Cash deals in 24 hours need a report' : 'File a large cash report'),
+      body: (it.customer || 'A customer') + '’s ' + (it.agg ? 'deals added up past' : 'deal ' + it.ref + ' crossed') + ' the reporting line. The filing worksheet is ready for your review.' }));
+    const jv = x.jViol || [];
+    if (jv.length > 0) out.push({ id: 'rules', tone: 'alert', icon: 'alert', app: 'compliance', keep: true, tag: jv[0].authority + ' · rules', cta: 'See what is missing',
+      title: n(jv.length, jv[0].label, 'rule settings need attention'), body: jv.length === 1 && jv[0].detail ? jv[0].detail : 'The desk is set up in a way the rules do not allow. Compliance shows each one and where to fix it.' });
+    A.str.forEach(it => out.push({ id: 'str:' + it.customer, tone: 'due', icon: 'alert', app: 'compliance', keep: true, tag: 'Compliance · structuring', cta: 'Review',
+      title: it.customer + ' is on structuring watch', body: n(it.count, 'One deal is', 'deals are') + ' adding up toward a reporting line. Review them and record what you decide.' }));
+    A.kyc.forEach(it => out.push({ id: 'id:' + it.customer, tone: 'due', icon: 'id', app: 'clients', open: 'client', customer: it.customer, keep: true, tag: 'Clients · KYC', cta: 'Open their file',
+      title: it.customer + ' needs ID on file', body: 'Their deals are large enough to need identification, and what is on file does not cover it.' }));
+    /* IDs that lapse within seven days, counted from the desk's business date. */
+    const day0 = Date.parse((x.today || '') + 'T00:00:00Z');
+    const lapsing = Object.keys(x.clients || {}).filter(name => { const t = Date.parse(((x.clients[name] || {}).idExpiry || '') + 'T00:00:00Z'); return !isNaN(t) && !isNaN(day0) && t >= day0 && t - day0 <= 7 * 86400000; });
+    if (lapsing.length > 0) out.push({ id: 'idexp', tone: 'due', icon: 'id', app: 'clients', keep: true, open: lapsing.length === 1 ? 'client' : 'app', customer: lapsing[0], tag: 'Clients · KYC', cta: lapsing.length === 1 ? 'Open their file' : 'Open clients',
+      title: n(lapsing.length, 'A client ID expires this week', 'client IDs expire this week'), body: list(lapsing) + (lapsing.length === 1 ? ' has' : ' have') + ' identification that lapses within seven days. Ask for new ID at their next visit.' });
+    (x.cheques || []).forEach(c => {
+      if (c.status !== 'returned') return;
+      const last = (c.timeline || []).filter(t => t.status === 'returned').slice(-1)[0];
+      const t = last ? Date.parse(String(last.ts || '').slice(0, 10) + 'T00:00:00Z') : NaN;
+      if (isNaN(t) || isNaN(day0) || day0 - t > 7 * 86400000 || t > day0 + 86400000) return;
+      out.push({ id: 'chq:' + (c.ref || c.id), tone: 'due', icon: 'alert', app: 'cheques', tag: 'Cheques · returned', cta: 'Open cheques',
+        facts: [['Customer', c.customer || c.maker || ''], ['Cheque', c.ref || ''], ['Returned', String(last.ts || '').slice(0, 10)]].filter(f => f[1]),
+        title: 'A cheque came back unpaid', body: (c.customer || c.maker || 'A customer') + '’s cheque ' + (c.ref || '') + ' was returned. Cheques has what was paid out and what to recover.' });
+    });
+    if (x.dayClosed) out.push({ id: 'day', tone: 'info', icon: 'tilldrawer', app: 'till', tag: 'Cash drawer', cta: 'Open cash drawer', title: 'The day is closed', body: 'Nothing can be posted until the day is reopened in the Cash Drawer.' });
+    if (x.ratesLocked) out.push({ id: 'rates', tone: 'info', icon: 'lock', app: 'rates', tag: 'Rates · locked', cta: 'Open rates', title: 'Rates are locked for this branch', body: 'Nobody can change the board until they are unlocked.' });
+    /* Cash running low: the ledger's position against the reorder points
+       the shop set (Settings, Cash on hand, vault floors), the same test
+       the Rates app's stock tab makes. */
+    const pos = x.position && x.position.byCode;
+    if (pos) Object.keys(x.floors || {}).forEach(code => {
+      const floor = Number((x.floors || {})[code]);
+      const h = pos[code];
+      if (!(floor > 0) || !h || !(h.qty < floor) || code === x.homeCcy) return;
+      const fmt = (v) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+      out.push({ id: 'float:' + code, tone: 'due', icon: 'coins', app: 'vault', tag: 'Cash \u00b7 running low', cta: 'Open the vault',
+        title: code + ' is running low', body: 'The desk holds ' + fmt(h.qty) + ' ' + code + ', under the reorder point of ' + fmt(floor) + '. Order more before it runs out.',
+        facts: [['Held', fmt(h.qty) + ' ' + code], ['Reorder at', fmt(floor) + ' ' + code], ['In the vault', fmt(h.vault) + ' ' + code], ['In the till', fmt(h.till) + ' ' + code]] });
+    });
+    /* A board left behind: not following the market, not locked, last
+       published over a day ago while the market has been pulled since. */
+    const pubAt = x.board && x.board.publishedAt, mktAt = x.marketAt;
+    if (pubAt && mktAt && !x.ratesLocked && !x.autoPublish && mktAt > pubAt && x.now - pubAt > 86400000) {
+      out.push({ id: 'board', tone: 'due', icon: 'percent', app: 'rates', tag: 'Rates \u00b7 board', cta: 'Open rates',
+        title: 'The rate board is out of date', body: 'It was last published ' + (x.dayText ? x.dayText(pubAt) : '') + '. The market has moved since, and customers still see the old rates.',
+        facts: [['Published', x.dayText ? x.dayText(pubAt) : ''], ['Market pulled', x.dayText ? x.dayText(mktAt) : '']].filter(f => f[1]) });
+    }
+    /* MSB registration renewal, from the expiry the owner keeps in
+       Settings, Business profile. Sixty days out it shows; a compliance
+       item, so it cannot be put off. */
+    const exp = Date.parse(String(x.msbExpiry || '') + 'T00:00:00Z');
+    if (x.isOwner && !isNaN(exp) && !isNaN(day0) && exp - day0 <= 60 * 86400000) {
+      const left = Math.round((exp - day0) / 86400000);
+      out.push({ id: 'reg', tone: 'alert', icon: 'shield', app: 'settings', open: 'settings', tab: 'business', keep: true, tag: 'Registration', cta: 'Open business profile',
+        title: left < 0 ? 'Your MSB registration has expired' : 'Renew your MSB registration',
+        body: left < 0 ? 'The registration on file lapsed ' + (-left === 1 ? 'yesterday' : -left + ' days ago') + '. Renew it with the regulator, then update the date here.' : 'The registration on file runs out ' + (left === 0 ? 'today' : left === 1 ? 'tomorrow' : 'in ' + left + ' days') + '. Renew it with the regulator, then update the date here.',
+        facts: [['Registration', x.msbNumber || ''], ['Expires', x.msbExpiry]].filter(f => f[1]) });
+    }
+    /* Two signals, as the design file draws them. Compliance is the
+       triangle: it cannot be put off. Everything else is the bell. */
+    out.forEach(c => { c.ch = c.keep ? 'alert' : 'bell'; });
+    return out.filter(c => !x.can || x.can(c.app));
+  }
+  window.CDOS = Object.assign(window.CDOS || {}, { buildHomeCards });
+
+  /* One person's desk layout, read from their profile in the shop's
+     settings, with the defaults the desk has always had. Anything not
+     one of the known choices falls back to its default. */
+  function deskLayoutOf(settings, name) {
+    const d = (((settings || {}).staff || {})[name] || {}).desk || {};
+    const one = (v, list) => list.includes(v) ? v : list[0];
+    return { dock: one(d.dock, ['top', 'left', 'bottom']), tick: one(d.tick, ['half', 'off', 'full']), text: one(d.text, ['m', 'l', 'xl']), shows: one(d.shows, ['spot', 'sell', 'buy']), fold: d.fold !== false, chip: d.chip !== false };
+  }
+  window.CDOS.deskLayoutOf = deskLayoutOf;
+
+  function DeskHome({ who, role, place, now, tz, cards, onOpen, isSkipped, onSkip, onRestore, onSettled }) {
+    const [page, setPage] = useState(0);
+    const dayKey = window.CDOS.deskDay(now, tz);
+    const live = cards.filter(c => !isSkipped(c));
+    const skipped = cards.length - live.length;
+    /* A skipped card slides out to the right, toward the bell, before it
+       leaves the list. */
+    const [leaving, setLeaving] = useState([]);
+    const skipOut = (ids) => {
+      let reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (reduce) { onSkip(ids, 0); return; }
+      if (ids.length > 1) {
+        /* Skip all: each card flies up into the bell, as the design draws it. */
+        const bell = document.querySelector('.mb-today');
+        ids.forEach((id, i) => { const el = document.querySelector('[data-home-card="' + CSS.escape(id) + '"]'); if (el) { const r = el.getBoundingClientRect(); const t = el.querySelector('h3'); setTimeout(() => flyTo(r, bell, t ? t.textContent : ''), i * 60); } });
+      }
+      setLeaving(ids);
+      setTimeout(() => { setLeaving([]); onSkip(ids, 0); }, 300);
+    };
+    const skippable = live.filter(c => !c.keep);
+    const per = 4;
+    const pages = Math.max(1, Math.ceil(live.length / per));
+    const at = Math.min(page, pages - 1);
+    const shown = live.slice(at * per, at * per + per);
+    /* The first time Home shows in a day it plays the morning intro from
+       the design file: the date, the greeting large, one line on what is
+       waiting, then the cards are dealt. After that the cards are just
+       there. Only opacity and transform move (Head of Design's motion
+       checks on CD-92), and nothing in the intro takes a click. */
+    const [firstOfDay] = useState(() => {
+      try {
+        const mark = who + '|' + dayKey;
+        const seen = sessionStorage.getItem('cdos_home_seen') === mark;
+        sessionStorage.setItem('cdos_home_seen', mark);
+        return !seen;
+      } catch (e) { return false; }
+    });
+    const [first] = useState(() => { try { return firstOfDay && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return firstOfDay; } });
+    /* Once the cards have settled on that first showing, the shell is told,
+       so Compliance can show itself for a moment. Leaving Home first
+       cancels it. */
+    useEffect(() => {
+      if (!firstOfDay || !onSettled) return;
+      const t = setTimeout(onSettled, first ? 3700 : 700);
+      return () => clearTimeout(t);
+    }, []);
+    let hour = 12;
+    try { hour = Number(new Intl.DateTimeFormat('en-CA', { hour: 'numeric', hourCycle: 'h23', timeZone: tz }).format(now)); } catch (e) {}
+    const part = hour < 12 ? 'morning' : (hour < 18 ? 'afternoon' : 'evening');
+    let dateLine = '';
+    try { dateLine = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }); } catch (e) {}
+    /* "J. Masri" has no first name to greet by, so the whole name is said. */
+    const firstName = String(who || '').split(/\s+/)[0] || '';
+    const greet = firstName.replace(/\./g, '').length > 1 ? firstName : (who || '');
+    const scope = (role === 'Owner' ? 'Everything on the desk' : 'What a ' + String(role || 'teller').toLowerCase() + ' handles') + (place ? ' · ' + place : '');
+    const arrow = (d) => <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+    return (
+      <div className={'dhome' + (first ? ' first' : '')} data-desk-home>
+        {first && <div className="dhome-intro" data-home-intro aria-hidden="true">
+          <span className="dhome-bloom"></span>
+          <div className="dhome-hero">
+            <div className="dhome-hero-date"><i></i><span>{dateLine}</span><i></i></div>
+            <h1><span>Good</span><span>{part + ','}</span><span>{greet + '.'}</span></h1>
+            <i className="dhome-hero-rule"></i>
+            <p>{live.length ? (live.length === 1 ? '1 thing needs you today.' : live.length + ' things need you today.') + ' Everything else is running.' : 'Nothing needs you this ' + part + '. The desk is running.'}</p>
+          </div>
+        </div>}
+        <div className="dhome-in">
+          <div className="dhome-hdr">
+            <span className="dhome-date">{dateLine}</span>
+            <span className="dhome-greet"><b>{'Good ' + part + (greet ? ', ' + greet : '')}</b><i>{role}</i></span>
+          </div>
+          <div className="dhome-scope">
+            <span className="dhome-scope-l"><span className="d"></span>{scope}</span>
+            <span className="dhome-rule"></span>
+            {live.length > 0 && <span className="dhome-range">{(shown.length > 1 ? (at * per + 1) + ' to ' + (at * per + shown.length) : String(at * per + 1)) + ' of ' + live.length}</span>}
+            {pages > 1 && <span className="dhome-pg">
+              <button type="button" aria-label="Earlier cards" disabled={at === 0} onClick={() => setPage(at - 1)}>{arrow('M15 6l-6 6 6 6')}</button>
+              <button type="button" aria-label="More cards" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>{arrow('M9 6l6 6-6 6')}</button>
+            </span>}
+          </div>
+          <div className="dhome-cards">
+            {shown.map((c, i) => (
+              <div className={'dhome-card' + (leaving.includes(c.id) ? ' out' : '')} key={c.id} data-home-card={c.id} style={{ animationDelay: ((first ? 2.6 : 0) + (first ? 0.08 : 0.05) * i) + 's' }}>
+                <div className="dhome-card-top"><span className={'dhome-ico ' + c.tone}><Ic n={c.icon} s={21} c="#fff" /></span><span className={'dhome-tag ' + c.tone}>{c.tag}</span></div>
+                <h3 title={c.title}>{c.title}</h3>
+                <p title={c.body}>{c.body}</p>
+                <div className="dhome-card-foot">
+                  <button type="button" className={'dhome-btn' + (c.tone === 'alert' ? ' dark' : '')} onClick={() => onOpen(c)}>{c.cta}{arrow('M5 12h14M13 6l6 6-6 6')}</button>
+                  {!c.keep && <button type="button" className="dhome-skip" onClick={() => skipOut([c.id])}>Skip for today</button>}
+                </div>
+              </div>
+            ))}
+            {live.length === 0 && <div className="dhome-empty"><b>{skipped ? 'Nothing else needs you today.' : 'Nothing needs you right now.'}</b><span>The desk is running. Anything held or due lands here.</span></div>}
+          </div>
+          {(skipped > 0 || skippable.length > 1) && <div className="dhome-foot">
+            {skipped > 0 && <span className="dhome-skipped">{skipped === 1 ? '1 skipped for today' : skipped + ' skipped for today'}<button type="button" onClick={onRestore}>Undo</button></span>}
+            <span style={{ flex: 1 }}></span>
+            {skippable.length > 1 && <button type="button" className="dhome-all" onClick={() => skipOut(skippable.map(c => c.id))}>Skip all for today</button>}
+          </div>}
+        </div>
+      </div>
+    );
+  }
+
+  /* ====================== TODAY (the bell and its tray) ======================
+     Built to the bell in the design file. Two signals sit in the top bar
+     with a line between them: the triangle is compliance, the bell is
+     everything else. The bell's tray lists the same routine cards Home
+     shows. A row opens in place with what it is and one way in; it can be
+     put off until later today (three hours) or tomorrow. Skipped rows
+     stay in the list, greyed, with when they come back. Compliance is not
+     listed here: it has its own menu under the triangle and cannot be put
+     off. The bell swings once when something new lands on it. */
+  function TodayBell({ cards, isSkipped, backAt, dateText, onOpen, onSkip, onRestore, onShowCards }) {
+    const [on, setOn] = useState(false);
+    const [open, setOpen] = useState(null);
+    const ref = useRef(null);
+    useEffect(() => {
+      if (!on) return;
+      const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOn(false); };
+      const k = (e) => { if (e.key === 'Escape') setOn(false); };
+      document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+      return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+    }, [on]);
+    /* Done here today: what a quick decision did, kept for this tab. */
+    const [done, setDone] = useState([]);
+    const [busy, setBusy] = useState(null);
+    const [err, setErr] = useState(null);
+    const runQuick = async (c) => {
+      if (busy) return;
+      setBusy(c.id); setErr(null);
+      const ok = await c.quick.run().catch(() => false);
+      setBusy(null);
+      if (ok) { setDone(d => d.concat({ id: c.id, title: c.title, note: c.quick.done })); setOpen(null); }
+      else setErr(c.id);
+    };
+    const left = cards.filter(c => !isSkipped(c)).length;
+    const seen = useRef(left);
+    const [ring, setRing] = useState(0);
+    useEffect(() => { if (left > seen.current) setRing(n => n + 1); seen.current = left; }, [left]);
+    const rows = cards.slice().sort((p, q) => (isSkipped(p) ? 1 : 0) - (isSkipped(q) ? 1 : 0));
+    const anySkipped = left < cards.length;
+    return (
+      <div className="mb-today-wrap" ref={ref}>
+        <button type="button" className={'mb-op mb-today' + (left > 0 ? ' has' : '') + (on ? ' on-bell' : '')} aria-expanded={on} aria-label="Notifications"
+          title={left > 0 ? (left === 1 ? '1 thing waiting today' : left + ' things waiting today') : 'Nothing waiting today'} onClick={() => setOn(o => !o)}>
+          <svg key={'r' + ring} className={ring ? 'ring' : ''} viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+          {left > 0 && <span className="mb-today-count" key={'c' + left}>{left}</span>}
+        </button>
+        {on && <div className="tray" role="dialog" aria-label="Today" data-today-tray>
+          <div className="tray-hd"><b>Today</b><span>{dateText}</span><i style={{ flex: 1 }}></i><em className={left ? '' : 'done'}>{left ? left + ' left' : (cards.length ? 'All done' : 'All clear')}</em></div>
+          {cards.length === 0 && <div className="tray-empty"><span><Ic n="check" s={13} c="#fff" /></span><p>Nothing routine today.</p></div>}
+          <div className="tray-list">
+            {rows.map((c) => {
+              const sk = isSkipped(c), isOpen = open === c.id && !sk;
+              return (
+                <div key={c.id} className={'tray-row' + (isOpen ? ' open' : '') + (sk ? ' later' : '')} data-tray-row={c.id}>
+                  <button type="button" className="tray-row-hd" aria-expanded={isOpen} disabled={sk} onClick={() => setOpen(isOpen ? null : c.id)}>
+                    <span className="tray-ico"><Ic n={c.icon} s={14} c="#fff" /></span>
+                    <span className="tray-tt"><b>{c.title}</b><i>{sk ? backAt(c) : c.tag}</i></span>
+                    <span className="tray-pill">{sk ? 'Later' : 'Waiting'}</span>
+                  </button>
+                  {isOpen && <div className="tray-body">
+                    <p>{c.body}</p>
+                    {c.facts && c.facts.length > 0 && <div className="tray-facts">{c.facts.map(f => <div key={f[0]}><i>{f[0]}</i><b>{f[1]}</b></div>)}</div>}
+                    <div className="tray-acts">{c.quick && <button type="button" className="tray-go" disabled={busy === c.id} onClick={() => runQuick(c)}>{c.quick.label}</button>}<button type="button" className={c.quick ? 'tray-b' : 'tray-go'} onClick={() => { setOn(false); onOpen(c); }}>{c.cta}</button></div>
+                    {err === c.id && <div className="tray-err" role="alert">That did not go through. Nothing changed; try it from the app.</div>}
+                    <div className="tray-later"><i>Remind me</i><button type="button" onClick={() => { setOpen(null); onSkip([c.id], 3); }}>Later today</button><button type="button" onClick={() => { setOpen(null); onSkip([c.id], 0); }}>Tomorrow</button></div>
+                  </div>}
+                </div>
+              );
+            })}
+          </div>
+          {done.length > 0 && <div className="tray-list tray-done" data-tray-done>
+            {done.map(d => (<div key={d.id + d.note} className="tray-row done"><div className="tray-row-hd"><span className="tray-ico"><Ic n="check" s={14} c="#fff" /></span><span className="tray-tt"><b>{d.title}</b><i>{d.note}</i></span><span className="tray-pill">Done</span></div></div>))}
+          </div>}
+          <div className="tray-ft">
+            <button type="button" className="tray-cards" onClick={() => { setOn(false); onShowCards(); }}>Show as cards</button>
+            <i style={{ flex: 1 }}></i>
+            {anySkipped && <button type="button" className="tray-restore" onClick={onRestore}>Restore skipped</button>}
+          </div>
+        </div>}
+      </div>
+    );
+  }
+
+  /* ====================== DESK TOOLS (the floating bar) ======================
+     Built to the main screen in the design file: a bar at the bottom of the
+     desk that folds to a dot. A deal starts here, with the money tools
+     beside it. It is open by default. The fold is kept for this tab only,
+     in sessionStorage: localStorage keys named cdos_ are saved to the
+     shop's state and handed to every other computer, and one teller
+     folding the bar is not the shop's business.
+     Not here yet: deals on hold (CD-317) and search. */
+  function DeskTools({ dayClosed, can, onNewDeal, onContact, onOpen, onSearch, held, onPickUp, onDrop, till, heldKeep }) {
+    /* Cash drawer opens a short menu above the bar, as the design file
+       draws it: the till this desk is on, the things a person does with a
+       drawer, and Open Cash drawer last. Every row is something the desk
+       already does; the menu only gets there faster. */
+    const [tillOpen, setTillOpen] = useState(false);
+    const heldN = (held || []).length;
+    const [heldOpen, setHeldOpen] = useState(false);
+    useEffect(() => { if (!heldN) setHeldOpen(false); }, [heldN]);
+    /* The list closes on Escape or a click anywhere else, like a menu. */
+    useEffect(() => {
+      if (!heldOpen) return undefined;
+      const k = (e) => { if (e.key === 'Escape') setHeldOpen(false); };
+      const h = (e) => { if (barRef.current && !barRef.current.contains(e.target)) setHeldOpen(false); };
+      document.addEventListener('keydown', k); document.addEventListener('mousedown', h);
+      return () => { document.removeEventListener('keydown', k); document.removeEventListener('mousedown', h); };
+    }, [heldOpen]);
+    useEffect(() => {
+      if (!tillOpen) return undefined;
+      const k = (e) => { if (e.key === 'Escape') setTillOpen(false); };
+      const h = (e) => { if (barRef.current && !barRef.current.contains(e.target)) setTillOpen(false); };
+      document.addEventListener('keydown', k); document.addEventListener('mousedown', h);
+      return () => { document.removeEventListener('keydown', k); document.removeEventListener('mousedown', h); };
+    }, [tillOpen]);
+    const [folded, setFolded] = useState(() => { try { return sessionStorage.getItem('cdos_tools_folded') === '1'; } catch (e) { return false; } });
+    const fold = (on) => { setFolded(on); try { if (on) sessionStorage.setItem('cdos_tools_folded', '1'); else sessionStorage.removeItem('cdos_tools_folded'); } catch (e) {} };
+    /* Left alone for twelve seconds, the open bar folds itself so it never
+       sits on a window for long. The pointer over it starts the count again.
+       Only a fold the person asked for is kept over a reload. */
+    const barRef = useRef(null);
+    /* The grip moves the bar. Let go and it docks to the nearest edge of
+       the desk: bottom, top, left or right, upright on the sides. Where
+       it sits is kept for this tab, like the fold. */
+    const [dock, setDock] = useState(() => { try { const d = sessionStorage.getItem('cdos_tools_dock'); return ['top', 'left', 'right'].includes(d) ? d : 'bottom'; } catch (e) { return 'bottom'; } });
+    const [drag, setDrag] = useState(null);
+    const startDrag = (e) => {
+      if (e.button != null && e.button !== 0) return;
+      e.preventDefault();
+      const x0 = e.clientX, y0 = e.clientY;
+      const nearOf = (ev, r) => [['left', ev.clientX - r.left], ['right', r.right - ev.clientX], ['top', ev.clientY - r.top], ['bottom', r.bottom - ev.clientY]].sort((p, q) => p[1] - q[1])[0][0];
+      /* While it moves, a green outline shows the edge it will dock to, as
+         the design file draws it. A small nudge is not a move and shows none. */
+      const move = (ev) => {
+        const desk = document.getElementById('desktop');
+        const moved = Math.abs(ev.clientX - x0) >= 6 || Math.abs(ev.clientY - y0) >= 6;
+        const r = desk ? desk.getBoundingClientRect() : null;
+        setDrag({ dx: ev.clientX - x0, dy: ev.clientY - y0, near: r && moved ? nearOf(ev, r) : null, rect: r ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null });
+      };
+      const up = (ev) => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+        setDrag(null);
+        const desk = document.getElementById('desktop');
+        if (!desk || (Math.abs(ev.clientX - x0) < 6 && Math.abs(ev.clientY - y0) < 6)) return;
+        const r = desk.getBoundingClientRect();
+        const near = nearOf(ev, r);
+        setDock(near);
+        try { if (near === 'bottom') sessionStorage.removeItem('cdos_tools_dock'); else sessionStorage.setItem('cdos_tools_dock', near); } catch (err) {}
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    };
+    const upright = dock === 'left' || dock === 'right';
+    const target = drag && drag.near && drag.rect ? (() => {
+      const R = drag.rect, pad = 12, w = 58;
+      const at = drag.near === 'bottom' ? { left: R.l + pad, width: R.r - R.l - pad * 2, top: R.b - pad - w, height: w }
+        : drag.near === 'top' ? { left: R.l + pad, width: R.r - R.l - pad * 2, top: R.t + pad, height: w }
+        : drag.near === 'left' ? { left: R.l + pad, width: w, top: R.t + pad, height: R.b - R.t - pad * 2 }
+        : { left: R.r - pad - w, width: w, top: R.t + pad, height: R.b - R.t - pad * 2 };
+      return ReactDOM.createPortal(<div className="fb-target" data-dock-target={drag.near} aria-hidden="true" style={at}></div>, document.body);
+    })() : null;
+    const lift = drag ? { transition: 'none', animation: 'none', transform: upright ? 'translate(' + drag.dx + 'px, calc(-50% + ' + drag.dy + 'px))' : 'translate(calc(-50% + ' + drag.dx + 'px), ' + drag.dy + 'px)' } : undefined;
+    useEffect(() => {
+      /* An open list or menu keeps the bar open. */
+      if (folded || heldOpen || tillOpen) return undefined;
+      let t = setTimeout(() => setFolded(true), 12000);
+      const again = () => { clearTimeout(t); t = setTimeout(() => setFolded(true), 12000); };
+      const el = barRef.current;
+      if (el) { el.addEventListener('pointermove', again); el.addEventListener('pointerdown', again); el.addEventListener('focusin', again); }
+      return () => { clearTimeout(t); if (el) { el.removeEventListener('pointermove', again); el.removeEventListener('pointerdown', again); el.removeEventListener('focusin', again); } };
+    }, [folded, heldOpen, tillOpen]);
+    /* The name a screen reader and a test use stays the same; only the
+       hover text changes when the day is closed. */
+    const tool = (label, icon, onClick, cls, hover) => (
+      <button type="button" className={'fb' + (cls ? ' ' + cls : '')} title={hover || label} aria-label={label} onClick={onClick}><Ic n={icon} s={18} /></button>
+    );
+    if (folded) return (
+      <div className={'fbar folded' + (upright ? ' v' : '')} data-desk-tools="folded" data-dock={dock}>
+        <button type="button" className="peek" title={heldN ? (heldN === 1 ? 'Tools · 1 deal on hold' : 'Tools · ' + heldN + ' deals on hold') : 'Tools'} aria-label="Open the tools bar" onClick={() => fold(false)}><span className="dotc"></span>{heldN > 0 && <span className="peek-n" data-held-count>{heldN}</span>}</button>
+      </div>
+    );
+    return (
+      <div ref={barRef} className={'fbar' + (upright ? ' v' : '') + (drag ? ' dragging' : '')} data-desk-tools="open" data-dock={dock} style={lift} role="toolbar" aria-label="Desk tools" aria-orientation={upright ? 'vertical' : 'horizontal'}>
+        {target}
+        <span className="grip" title="Move" aria-hidden="true" onPointerDown={startDrag}>
+          <svg viewBox="0 0 12 20" width="8" height="14" fill="currentColor"><circle cx="3" cy="4" r="1.4" /><circle cx="9" cy="4" r="1.4" /><circle cx="3" cy="10" r="1.4" /><circle cx="9" cy="10" r="1.4" /><circle cx="3" cy="16" r="1.4" /><circle cx="9" cy="16" r="1.4" /></svg>
+        </span>
+        <div className="money">
+          {tool('New deal', 'plus', onNewDeal, 'deal' + (dayClosed ? ' off' : ''), dayClosed ? 'Day is closed. Reopen to post' : '')}
+          {tool('Add a verified contact', 'id', onContact)}
+          {heldN > 0 && <button type="button" className={'fb fbhold' + (heldOpen ? ' on' : '')} aria-expanded={heldOpen} aria-label={heldN === 1 ? '1 deal on hold' : heldN + ' deals on hold'} title="Deals on hold" onClick={() => setHeldOpen(o => !o)}><span className="lb"><b>{heldN}</b>&nbsp;on hold</span></button>}
+        </div>
+        {heldOpen && heldN > 0 && <div className="fb-held" role="dialog" aria-label="Deals on hold" data-held-list>
+          <div className="fb-held-hd"><b>On hold</b><span>{heldN === 1 ? '1 deal' : heldN + ' deals'}</span></div>
+          <div className="fb-held-list">
+            {held.map(h => (
+              <div key={h.id} className="fb-held-row" data-held-row>
+                <span className="hav">{h.customer ? String(h.customer).split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase() : '··'}</span>
+                <span className="hm"><b>{h.customer || 'No customer yet'}</b><small>{h.label}</small></span>
+                <button type="button" className="hgo" onClick={() => { setHeldOpen(false); onPickUp(h.id); }}>Pick up</button>
+                <button type="button" className="hx" aria-label={'Drop the deal for ' + (h.customer || 'no customer yet')} title="Drop this deal" onClick={() => onDrop(h.id)}><Ic n="x" s={13} /></button>
+              </div>
+            ))}
+          </div>
+          <div className="fb-held-note">Nothing moves in the till until a deal is posted. {heldKeep ? 'Each one is kept for ' + (heldKeep % 10080 === 0 ? (heldKeep / 10080 === 1 ? 'a week' : heldKeep / 10080 + ' weeks') : heldKeep % 1440 === 0 ? (heldKeep / 1440 === 1 ? 'a day' : heldKeep / 1440 + ' days') : heldKeep + ' minutes') + ', then it goes.' : 'Kept on this computer until you sign out.'} Picked up, it is priced afresh.</div>
+        </div>}
+        <span className="fsep big"></span>
+        {can('till') && <button type="button" className={'fb' + (tillOpen ? ' on' : '')} title="Cash drawer" aria-label="Cash drawer" aria-haspopup="true" aria-expanded={tillOpen} onClick={() => { setHeldOpen(false); if (till && till.rows.length) setTillOpen(o => !o); else onOpen('till'); }}><Ic n="tilldrawer" s={18} /></button>}
+        {tillOpen && till && <div className="fb-held fb-till" role="menu" aria-label="Cash drawer" data-till-menu>
+          <div className="fb-held-hd"><b>{till.name || 'Cash drawer'}</b>{till.place && <span>{till.place}</span>}</div>
+          {till.rows.map(r => <button type="button" role="menuitem" key={r.label} className="fb-it" onClick={() => { setTillOpen(false); r.run(); }}>{r.label}{r.hint && <small>{r.hint}</small>}</button>)}
+          <div className="fb-sep"></div>
+          <button type="button" role="menuitem" className="fb-it open" onClick={() => { setTillOpen(false); onOpen('till'); }}><Ic n="tilldrawer" s={15} />Open Cash drawer</button>
+        </div>}
+        {tool('Calculator', 'calcmono', () => onOpen('calc'))}
+        <span className="fsep"></span>
+        <button type="button" className="fb fbsearch" title="Search (Ctrl K)" aria-label="Search" onClick={onSearch}><Ic n="search" s={14} /><span className="lb">SEARCH</span></button>
+        {can('assistant') && <span className="fsep"></span>}
+        {can('assistant') && tool('Ask the desk', 'aispark', () => onOpen('assistant'))}
+        <button type="button" className="fold" title="Fold" aria-label="Fold the tools bar" onClick={() => fold(true)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    );
+  }
+
   /* ====================== STATION SWITCHER (header) ======================
      You sign in to ONE store, so the header shows that branch and lets you
      hop between the TILLS at THIS location only. Changing store means signing
@@ -728,8 +1309,9 @@
      a desk with no ledger sees — there, those tills are the only book there
      is — but nothing in either mode claims an operator the server has not
      named. See tillOccupant in cdos-backend.js. */
-  function StationSwitcher({ branches, station, setStation, log, lockTill, me, gate, ledgerScope, onSelectLedgerTill }) {
+  function StationSwitcher({ branches, station, setStation, log, lockTill, me, gate, ledgerScope, onSelectLedgerTill, onHandover, onOpenDrawer, chip, openRef }) {
     const [open, setOpen] = useState(false);
+    if (openRef) openRef.current = () => setOpen(true);
     const [pending, setPending] = useState(null);   // option key awaiting confirmation
     const [err, setErr] = useState('');
     const ref = useRef(null);
@@ -772,14 +1354,7 @@
       });
     };
     const pendingOption = pending ? options.find(o => o.key === pending) : null;
-    return (<div ref={ref} style={{ position: 'relative' }}>
-      <button onClick={() => canSwitch && setOpen(o => !o)} title={canSwitch ? 'Switch till at this location' : (lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: open ? 'var(--cd-hover)' : 'transparent', border: 0, padding: '2px 6px', margin: '0 -6px', borderRadius: 7, cursor: canSwitch ? 'pointer' : 'default', color: 'inherit' }}>
-        <span style={{ width: 6, height: 6, borderRadius: 999, background: ab && ab.status === 'open' ? CD.green : CD.faint, flex: 'none' }}></span>
-        <span style={{ fontSize: 12, fontWeight: 600, color: 'inherit', whiteSpace: 'nowrap' }}>{ab ? ab.name : 'Station'}</span>
-        {at && <span style={{ fontSize: 11, color: CD.faint, whiteSpace: 'nowrap' }}>· {at.name.replace(/\s+—.*/, '')}</span>}
-        {canSwitch && <span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}><Ic n="chev" s={11} c={CD.faint} /></span>}
-      </button>
-      {open && canSwitch && (<div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 7, width: 250, background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12, boxShadow: '0 16px 44px var(--cd-shade)', zIndex: 9999, overflow: 'hidden' }}>
+    const listOf = (pos) => (<div data-till-list style={{ position: 'absolute', top: '100%', left: 0, ...pos, marginTop: 7, width: 250, background: 'var(--cd-panel)', border: `1px solid ${CD.line}`, borderRadius: 12, boxShadow: '0 16px 44px var(--cd-shade)', zIndex: 9999, overflow: 'hidden' }}>
         <div style={{ padding: '9px 12px', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: CD.faint, fontFamily: 'Space Mono, monospace', borderBottom: `1px solid ${CD.lineSoft}` }}>{(onLedger && ledgerScope.active && ledgerScope.active.branchName) || (ab ? ab.name : '')} · switch till</div>
         {options.map(o => (
           <button key={o.key} onClick={() => pick(o.key)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: o.on ? CD.brassSoft : 'transparent', border: 0, cursor: 'pointer', textAlign: 'left' }}>
@@ -787,10 +1362,99 @@
             <span style={{ flex: 1, fontSize: 12, color: CD.ink }}>{o.name}<span style={{ color: CD.faint }}>{o.on ? ' · you' : (o.occupant ? ' · ' + o.occupant + ' on now' : (o.note ? ' · ' + o.note : ''))}</span></span>
             {o.on && <Ic n="check" s={13} c={CD.ink} />}
           </button>))}
+        {/* The design file's till drop-down: the tills and who is on each,
+            then hand over this one or open another, each through what the
+            desk already has (the hand-over PIN step, the Cash drawer app),
+            then the one line about changing location. */}
+        {(onHandover && at) || onOpenDrawer ? <div data-till-actions style={{ borderTop: `1px solid ${CD.lineSoft}`, padding: '4px 0' }}>
+          {onHandover && at && <button type="button" data-till-handover onClick={() => { setOpen(false); onHandover(); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'transparent', border: 0, cursor: 'pointer', textAlign: 'left', fontSize: 12, color: CD.ink }}><Ic n="users" s={13} c={CD.mute} /> Hand {at.name.replace(/\s+—.*/, '')} over<span style={{ marginLeft: 'auto', color: CD.faint, fontSize: 10.5 }}>PIN</span></button>}
+          {onOpenDrawer && <button type="button" data-till-open onClick={() => { setOpen(false); onOpenDrawer(); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'transparent', border: 0, cursor: 'pointer', textAlign: 'left', fontSize: 12, color: CD.ink }}><Ic n="plus" s={13} c={CD.mute} /> Open a till<span style={{ marginLeft: 'auto', color: CD.faint, fontSize: 10.5 }}>Cash drawer</span></button>}
+        </div> : null}
         <div style={{ padding: '8px 12px', borderTop: `1px solid ${CD.lineSoft}`, fontSize: 10.5, color: CD.faint, display: 'flex', alignItems: 'center', gap: 6 }}><Ic n="logout" s={11} c={CD.faint} /> To change store, sign out &amp; back in.</div>
-      </div>)}
+      </div>);
+    const confirmOf = () => (window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, { branch: { name: (onLedger && ledgerScope.active && ledgerScope.active.branchName) || (ab && ab.name) }, till: { name: pendingOption.name, operator: pendingOption.occupant }, me, onClose: () => setPending(null), onConfirm: confirmPick }));
+    /* `chip`: the same switcher as the till in the top bar, beside the bell,
+       shown when the second bar no longer says which till this is (the
+       ticker at full length, or More room). Same list, same rules; only the
+       trigger and the side the list opens from change. */
+    if (chip) {
+      if (!at) return null;
+      return (<div ref={ref} className="mb-till" data-till-chip style={{ position: 'relative', padding: 0 }}>
+        <button type="button" onClick={() => canSwitch && setOpen(o => !o)} aria-haspopup={canSwitch ? 'menu' : undefined} aria-expanded={canSwitch ? open : undefined} title={canSwitch ? 'Switch till' : (lockTill ? 'Your assigned till — ask a manager to move you' : (ab ? ab.name : 'Your station'))} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 30, padding: '0 6px', border: 0, borderRadius: 8, background: open ? 'var(--hair)' : 'transparent', font: 'inherit', color: 'inherit', cursor: canSwitch ? 'pointer' : 'default' }}>
+          <i className="d"></i>{at.name.replace(/\s+—.*/, '')}
+          {canSwitch && <span style={{ display: 'inline-flex', transform: open ? 'rotate(-90deg)' : 'rotate(90deg)' }}><Ic n="chev" s={10} c={CD.faint} /></span>}
+        </button>
+        {open && canSwitch && listOf({ right: 0, left: 'auto' })}
+        {pendingOption && confirmOf()}
+      </div>);
+    }
+    return (<div ref={ref} style={{ position: 'relative' }}>
+      <button onClick={() => canSwitch && setOpen(o => !o)} title={canSwitch ? 'Switch till at this location' : (lockTill ? 'Your assigned till — ask a manager to move you' : 'Your station')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: open ? 'var(--cd-hover)' : 'transparent', border: 0, padding: '2px 6px', margin: '0 -6px', borderRadius: 7, cursor: canSwitch ? 'pointer' : 'default', color: 'inherit' }}>
+        <span style={{ width: 6, height: 6, borderRadius: 999, background: ab && ab.status === 'open' ? CD.green : CD.faint, flex: 'none' }}></span>
+        {/* The place is said quietly and the till in bold: the till is what a
+            teller changes, and the place only changes by signing out. */}
+        <span data-station-place style={{ fontSize: 12, fontWeight: at ? 500 : 600, color: at ? CD.mute : 'inherit', whiteSpace: 'nowrap' }}>{ab ? ab.name : 'Station'}</span>
+        {at && <span data-station-till style={{ fontSize: 12, fontWeight: 700, color: 'inherit', whiteSpace: 'nowrap' }}>· {at.name.replace(/\s+—.*/, '')}</span>}
+        {canSwitch && <span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}><Ic n="chev" s={11} c={CD.faint} /></span>}
+      </button>
+      {open && canSwitch && listOf({})}
       {err && <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 7, width: 250, background: CD.flagSoft, color: CD.flag, border: `1px solid ${CD.flag}`, borderRadius: 10, padding: '8px 10px', fontSize: 11, zIndex: 9999 }} onClick={() => setErr('')}>{err}</div>}
-      {pendingOption && window.CDOS._stations && window.CDOS._stations.ConfirmStationModal && React.createElement(window.CDOS._stations.ConfirmStationModal, { branch: { name: (onLedger && ledgerScope.active && ledgerScope.active.branchName) || (ab && ab.name) }, till: { name: pendingOption.name, operator: pendingOption.occupant }, me, onClose: () => setPending(null), onConfirm: confirmPick })}
+      {pendingOption && confirmOf()}
+    </div>);
+  }
+
+
+  /* ====================== LOCATIONS (the owner) ======================
+     The design file's "places": for the owner the logo and the shop name
+     open Locations, a small map with a pin per branch (green and pulsing
+     where you are) and a row per branch with its address, the tills open
+     and who is on. Everyone else gets Tills at this branch from the same
+     click. Going to another branch is what the app already does for a
+     change of location: one location per sign-in, so it asks, then signs
+     you out to choose it when you sign back in.
+     No branch record carries a map position, so the map is a plan of the
+     network, not a street map: pins keep their order and spacing, and the
+     map says it is not to scale. */
+  const LOC_SPOTS = [[62, 62], [46, 24], [20, 56], [82, 30], [34, 82], [78, 80], [14, 22], [56, 44]];
+  function LocationsPop({ branches, station, onClose, onGo, onTills }) {
+    const ref = useRef(null);
+    useEffect(() => {
+      const away = (e) => { if (ref.current && !ref.current.contains(e.target) && !(e.target.closest && e.target.closest('.tenant-brand'))) onClose(); };
+      const esc = (e) => { if (e.key === 'Escape') onClose(); };
+      document.addEventListener('mousedown', away); document.addEventListener('keydown', esc);
+      return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+    }, []);
+    const list = branches || [];
+    const openTills = (b) => (b.tills || []).filter(t => t.status !== 'closed');
+    const whoOn = (b) => openTills(b).map(t => t.operator || t.teller).filter(Boolean);
+    const place = (b) => String(b.city || '').replace(/^[^—]*—\s*/, '') || b.code || '';
+    const lineOf = (b) => {
+      if (b.status === 'closed') return 'Closed';
+      const n = openTills(b).length, w = whoOn(b);
+      return n + (n === 1 ? ' till open' : ' tills open') + (w.length ? ' · ' + (w.length > 2 ? w.length + ' on' : w.join(', ')) : '');
+    };
+    const here = list.find(b => b.id === station.branchId);
+    return (<div ref={ref} className="loc-pop" data-locations role="dialog" aria-label="Locations">
+      <div className="loc-th"><b>Locations</b><small>{list.filter(b => b.status !== 'closed').length} open</small></div>
+      <div className="loc-map" data-loc-map>
+        <svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 44 C 18 40, 30 50, 52 46 S 86 38, 100 42" className="loc-water" />
+          <path d="M0 18 L100 22 M0 34 L100 30 M24 0 L28 60 M58 0 L54 60 M80 0 L84 60" className="loc-road" />
+          <path d="M8 0 L44 60 M100 8 L64 60" className="loc-road thin" />
+        </svg>
+        {list.map((b, i) => { const [x, y] = LOC_SPOTS[i % LOC_SPOTS.length]; const on = b.id === station.branchId; return (
+          <button key={b.id} type="button" className={'loc-pin' + (on ? ' here' : '') + (b.status === 'closed' ? ' shut' : '')} data-loc-pin={b.id} style={{ left: x + '%', top: y + '%' }} title={b.name + (place(b) ? ' · ' + place(b) : '')} onClick={() => (on ? onTills() : onGo(b))}>
+            <span className="pd"><i></i></span><span className="pl">{b.name}</span>
+          </button>); })}
+        <span className="loc-scale">Not to scale</span>
+      </div>
+      {list.map(b => { const on = b.id === station.branchId; return (
+        <button key={b.id} type="button" className={'loc-row' + (on ? ' on' : '')} data-loc-row={b.id} onClick={() => (on ? onTills() : onGo(b))}>
+          <span className={'lav' + (on ? '' : ' off')}>{(b.code || b.name || '?').slice(0, 1).toUpperCase()}</span>
+          <span className="ltwo"><span>{b.name}</span><i>{[place(b), lineOf(b)].filter(Boolean).join(' · ')}</i></span>
+          <small>{on ? 'here' : (b.status === 'closed' ? 'closed' : 'go')}</small>
+        </button>); })}
+      <div className="loc-note">Signed in at {here ? here.name : 'this location'}. Going to another location signs you out; you choose it when you sign back in.</div>
     </div>);
   }
 
@@ -844,7 +1508,31 @@
     const list = (typeof CUR !== 'undefined' ? CUR : []).filter(c => c.code !== 'CAD');
     return list.map(c => ({ code: c.code, name: c.name, flag: c.flag, mid: book[c.code] ? 1 / book[c.code] : 1 / c.perCadDefault, show: true, chg: c.chg }));
   }
-  function Ticker({ locked, cfg, book }) {
+  function Ticker({ locked, cfg, book, canLock, onSetLock, onOpenRates, lockUntil, shows, onShows, feedLine, timeText }) {
+    /* The badge is the control, as the design file draws it. It rolls
+       quietly between how rates update (HOURLY, or LOCKED) and what the
+       ticker is showing, and a click opens what the desk can do about
+       rates today: who may hold them at the last pull does it here, and
+       margins are one click away. The ticker shows the spot rate; our own
+       buy and sell rates on the ticker are not built, so they are not
+       offered. */
+    const [menu, setMenu] = useState(false);
+    const [flip, setFlip] = useState(false);
+    const wrapRef = useRef(null);
+    useEffect(() => {
+      let reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (reduce) return undefined;
+      const t = setTimeout(() => setFlip(f => !f), flip ? 3200 : 7000);
+      return () => clearTimeout(t);
+    }, [flip]);
+    useEffect(() => {
+      if (!menu) return undefined;
+      const h = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setMenu(false); };
+      const k = (e) => { if (e.key === 'Escape') setMenu(false); };
+      document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+      return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+    }, [menu]);
     const c0 = cfg || { speed: 'medium', direction: 'left', metric: 'cadPerUnit', showFlags: true, showChange: true, hidden: [] };
     const hidden = c0.hidden || [];
     const [home, setHome] = useState(deskHome);
@@ -889,9 +1577,29 @@
     }, [foreign, frozen, frozenSig, tape, home]);
     const shown = items.filter(it => !hidden.includes(it.code) && it.code !== home);
     if (!shown.length) return <div className="mb-ticker-wrap" />;
+    /* What the ticker shows: the board's mid (spot), or the shop's own sell
+       or buy rate, priced the way the Rates app prices a published row
+       (window.CDOS.ratesBoard.deskPair over the row's spread or the board's
+       margin). Sell and buy need a published board in this shop's own
+       currency; without one, only spot is offered. */
+    const B = window.CDOS.ratesBoard;
+    const boardCfg = (() => { try { const r = JSON.parse(localStorage.getItem('yorkfx_rates_v1') || 'null'); return r && r.rows && r.buyMargin != null ? r : null; } catch (e) { return null; } })();
+    const canPrice = !foreign && !!boardCfg && !!(B && B.deskPair);
+    const want = canPrice && (shows === 'sell' || shows === 'buy') ? shows : 'spot';
+    const SHOWS = { spot: ['SPOT RATE', 'the spot rate', 'Mid-market, straight from the Rate Board. No margin on it.'], sell: ['WE SELL', 'our sell rate', 'What a customer pays for one unit: the published rate with your margin on it.'], buy: ['WE BUY', 'our buy rate', 'What you pay out for one unit: the published rate less your margin.'] };
+    const pairOf = (it) => {
+      const r = boardCfg && boardCfg.rows[it.code];
+      if (!r || !(r.mid > 0)) return null;
+      const pct = (m) => (r.spread != null ? r.spread : m) * 100;
+      return B.deskPair(r.mid, pct(boardCfg.buyMargin), pct(boardCfg.sellMargin));
+    };
+    const say = 'Rates ' + (locked ? 'held at the last pull' : 'update hourly') + ', showing ' + SHOWS[want][1] + '. Change';
     const SPEED = { slow: 5.2, medium: 3.4, fast: 2.0 };
     const dur = Math.max(20, shown.length * (SPEED[c0.speed] || 3.4));
-    const price = (it) => (!foreign && c0.metric === 'perCad') ? tkMid(1 / it.mid) : tkMid(it.mid);
+    const price = (it) => {
+      if (want !== 'spot') { const p = pairOf(it); return p ? tkMid(p[want]) : '\u00b7'; }
+      return (!foreign && c0.metric === 'perCad') ? tkMid(1 / it.mid) : tkMid(it.mid);
+    };
     const showChg = foreign ? !!(tape && tape.priced && c0.showChange) : c0.showChange;
     const cell = (it, i, k) => (
       <span className="tk-item" key={k + it.code + i}>
@@ -902,11 +1610,31 @@
       </span>
     );
     return (
-      <div className={'mb-ticker-wrap' + (locked ? ' locked' : '')} title={locked ? 'Rates locked — held at last pull' : 'Spot rates from the Rate Board — updated hourly'}>
-        <span className={'tk-badge' + (locked ? ' locked' : '')}>
+      <div ref={wrapRef} className={'mb-ticker-wrap' + (locked ? ' locked' : '')}>
+        <button type="button" className={'tk-badge' + (locked ? ' locked' : '') + (menu ? ' open' : '')} title={say} aria-label={say} aria-haspopup="true" aria-expanded={menu} data-rate-badge onClick={() => setMenu(o => !o)}>
           {locked ? <Ic n="lock" s={10} /> : <span className="tk-pulse"></span>}
-          {locked ? 'LOCKED' : 'HOURLY'}
-        </span>
+          <span className={'tk-roll' + (flip ? ' flip' : '')}><span className="tk-word a">{locked ? 'LOCKED' : 'HOURLY'}</span><span className="tk-word b" aria-hidden="true">{SHOWS[want][0]}</span></span>
+        </button>
+        {menu && <div className="mb-menu mb-menu-solid rate-menu" role="menu" aria-label="Rates on this desk" data-rate-menu>
+          <div className="rm-hd">Rates on this desk</div>
+          <div className="rm-lab">The ticker shows</div>
+          <div className="dm-seg rm-seg" role="group" aria-label="The ticker shows">
+            {['spot', 'sell', 'buy'].map(v => <button type="button" key={v} aria-pressed={want === v} className={want === v ? 'on' : ''} disabled={v !== 'spot' && !canPrice} onClick={() => onShows(v)}>{v === 'spot' ? 'Spot' : v === 'sell' ? 'We sell' : 'We buy'}</button>)}
+          </div>
+          <div className="rm-note">{SHOWS[want][2]}{!canPrice ? ' Sell and buy show once a board is published in this shop\u2019s own currency.' : ''} Kept for you.</div>
+          <div className="rm-lab">Updates</div>
+          {[['open', 'Hourly, from the Rate Board', null], ['hold', 'Hold at the last pull', null], ['hour', 'Lock for a busy hour', 60]].map(([k, label, mins]) => {
+            const on = k === 'open' ? !locked : k === 'hold' ? (locked && !lockUntil) : (locked && !!lockUntil);
+            return (
+            <button type="button" key={k} role="menuitemradio" aria-checked={on} disabled={!canLock || (on && k !== 'hour')} className={'mb-menu-row rm-opt' + (on ? ' on' : '')} onClick={() => onSetLock(k !== 'open', mins)}>
+              <span className="mb-menu-lbl">{label}</span><small>{on ? (k === 'hour' && lockUntil ? 'until ' + timeText(lockUntil) : 'now') : (k === 'hour' ? '60 min' : '')}</small>
+            </button>);
+          })}
+          {!canLock && <div className="rm-note">Only the owner and managers can hold rates.</div>}
+          {feedLine && <><div className="mb-menu-div"></div><div className="rm-prov" data-rate-feed><span>Provider</span><b>{feedLine.provider}</b><i>{feedLine.text}</i></div></>}
+          <div className="mb-menu-div"></div>
+          <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setMenu(false); onOpenRates(); }}><Ic n="percent" s={16} /> <span className="mb-menu-lbl">Open Pricing &amp; Rates</span><small>margins</small></button>
+        </div>}
         <div className="mb-ticker">
           <div className="mb-ticker-track" style={{ animationDuration: dur + 's', animationDirection: c0.direction === 'right' ? 'reverse' : 'normal' }}>
             {shown.map((it, i) => cell(it, i, 'a'))}
@@ -1586,6 +2314,13 @@
     const [receipt, setReceipt] = useState(null);
     const [addContactOpen, setAddContactOpen] = useState(false);   // quick "add a verified contact" flow, launched from the edge-rail
     const [ledgerClient, setLedgerClient] = useState(null);
+    const [searchOpen, setSearchOpen] = useState(false);          // the tools bar's Search
+    const [ledgerSearch, setLedgerSearch] = useState(null);       // {q, n}: words the search hands to the Ledger
+    useEffect(() => {
+      const h = (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key).toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(o => !o); } };
+      document.addEventListener('keydown', h);
+      return () => document.removeEventListener('keydown', h);
+    }, []);
     const [newDealSignal, setNewDealSignal] = useState(null);   // {n} — request the Ledger to open a fresh New-Transaction modal
     const [reportOpen, setReportOpen] = useState(null);   // {id, n} — open the Reports app focused on a specific report
     const openReport = (id) => { openApp('reports'); setReportOpen({ id, n: Date.now() }); };
@@ -1702,7 +2437,24 @@
     const [clock, setClock] = useState(() => new Date());
     const [locked, setLocked] = useState(() => { try { return localStorage.getItem('yorkfx_rates_locked') === '1'; } catch (e) { return false; } });
     const [opMenu, setOpMenu] = useState(false);
-    const [deskLocked, setDeskLocked] = useState(false);   // B · session lock (PIN unlock)
+    /* B · session lock (PIN unlock). The lock is kept under the name of
+       the person who set it, so a reload comes back locked and nobody
+       else inherits it. Sign out and a switch to another person clear it.
+       It sits in sessionStorage beside the sign-in marker: localStorage
+       keys named cdos_ are saved to the shop's state on the server and
+       handed to every other computer, and a lock belongs to this one. */
+    const [deskLock, setDeskLock] = useState(() => { try { return sessionStorage.getItem('cdos_desk_locked') || ''; } catch (e) { return ''; } });
+    /* The lock is also the server's (CD-319): Lock desk marks the session,
+       and until this person's right PIN the server refuses its work. The
+       PIN check clears that mark, so unlocking needs no second call here.
+       Without a server (a preview) the screen still locks. */
+    const setDeskLocked = (on) => {
+      const who = on ? me.name : '';
+      setDeskLock(who);
+      try { if (who) sessionStorage.setItem('cdos_desk_locked', who); else sessionStorage.removeItem('cdos_desk_locked'); } catch (e) {}
+      if (on && srvUserRef.current) fetch('/api/desk/lock', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    };
+    const deskLocked = !!deskLock && deskLock === me.name;
     const [handover, setHandover] = useState(false);        // C · operator handover
     const opMenuRef = useRef(null);
     useEffect(() => {
@@ -1719,6 +2471,108 @@
       document.addEventListener('mousedown', h);
       return () => document.removeEventListener('mousedown', h);
     }, [bellMenu]);
+    /* What has been put off on Home or in the Today tray. Kept for this
+       tab under the person and the desk's date, so it is per computer, it
+       is not part of the shop's saved state, and the next day or the next
+       person starts with everything showing. 0 means the rest of the day;
+       a time means back then. */
+    const homeDay = window.CDOS.deskDay(clock, settings.timezone || 'America/Toronto');
+    const readHomeSkips = () => {
+      try {
+        const v = JSON.parse(sessionStorage.getItem('cdos_home_skipped') || 'null');
+        if (!v || v.who !== me.name || v.day !== homeDay || !v.ids) return {};
+        if (Array.isArray(v.ids)) { const o = {}; v.ids.forEach(id => { o[id] = 0; }); return o; }
+        return typeof v.ids === 'object' ? v.ids : {};
+      } catch (e) { return {}; }
+    };
+    const [homeSkips, setHomeSkipsState] = useState(readHomeSkips);
+    useEffect(() => { setHomeSkipsState(readHomeSkips()); }, [me.name, homeDay]);
+    const saveHomeSkips = (ids) => {
+      setHomeSkipsState(ids);
+      try { if (Object.keys(ids).length) sessionStorage.setItem('cdos_home_skipped', JSON.stringify({ who: me.name, day: homeDay, ids })); else sessionStorage.removeItem('cdos_home_skipped'); } catch (e) {}
+    };
+    const homeSkipped = (c) => !c.keep && Object.prototype.hasOwnProperty.call(homeSkips, c.id) && (homeSkips[c.id] === 0 || homeSkips[c.id] > clock.getTime());
+    const skipHome = (ids, hours) => { const o = { ...homeSkips }; ids.forEach(id => { o[id] = hours ? clock.getTime() + hours * 3600000 : 0; }); saveHomeSkips(o); };
+    const homeBackAt = (c) => homeSkips[c.id] ? 'Back at ' + window.CDOS.deskTime(new Date(homeSkips[c.id]), settings.timeFormat, settings.timezone || 'America/Toronto') : 'Back tomorrow morning';
+    /* The CurrencyDesk mark is a button, as the design file draws it: the
+       wordmark shows for a few seconds, folds into the mark, and a click
+       opens it back up with the desk menu (Home, the App Store, More
+       room). Closing the menu folds it again. */
+    /* New deal is a pop-up over the desk, and a started deal that is left
+       goes on hold: its form stays as it stands, out of sight, until it
+       is picked up. Each entry is one mounted form. Held deals live in
+       this tab only: they are not on the server yet (CD-317), so a reload
+       or a sign-out drops them, and sign-out says so first. */
+    const [dealPops, setDealPops] = useState([]);
+    const [tillTab, setTillTab] = useState(null);   // {tab, n}: the tools bar asks the Cash Drawer for a tab
+    const [dropAsk, setDropAsk] = useState(false);
+    const [deskMenu, setDeskMenu] = useState(false);
+    const [deskDrop, setDeskDrop] = useState(null);
+    useEffect(() => { if (!deskMenu) setDeskDrop(null); }, [deskMenu]);
+    const [brandFolded, setBrandFolded] = useState(false);
+    const brandRef = useRef(null);
+    /* Desk layout: where the dock sits, how long the rate ticker runs, how
+       big the words are, whether the logo folds and whether the till shows
+       beside the clock. Kept for each person in their own profile inside
+       the shop's settings (settings.staff[name].desk), so it follows them
+       to any till and two people on one computer each get their own. More
+       room is not kept: it lasts until the desk is left. */
+    const lay = window.CDOS.deskLayoutOf(settings, me.name);
+    const setLay = (k, v) => setSettings(s0 => { const st = s0.staff || {}; const mine = st[me.name] || {}; return { ...s0, staff: { ...st, [me.name]: { ...mine, desk: { ...(mine.desk || {}), [k]: v } } } }; });
+    useEffect(() => {
+      if (stage !== 'desktop' || deskMenu || !lay.fold) { setBrandFolded(false); return; }
+      const t = setTimeout(() => setBrandFolded(true), 4200);
+      return () => clearTimeout(t);
+    }, [stage, deskMenu, lay.fold]);
+    /* A dock down the left hangs beside the desktop, so it needs to know
+       where the desktop starts; and every open window follows the desk
+       when the desk changes shape. */
+    useEffect(() => {
+      const os = document.getElementById('os'), d = document.getElementById('desktop');
+      if (os && d) os.style.setProperty('--desk-top', d.offsetTop + 'px');
+    });
+    const layFirst = useRef(true);
+    useEffect(() => {
+      /* Not on the first paint: nothing has changed shape yet. */
+      if (layFirst.current) { layFirst.current = false; return undefined; }
+      const t = setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, 60);
+      return () => clearTimeout(t);
+    }, [lay.dock, lay.tick, lay.text, chromeCollapsed]);
+    useEffect(() => {
+      if (!deskMenu) return;
+      const h = (e) => { if (brandRef.current && !brandRef.current.contains(e.target)) setDeskMenu(false); };
+      const k = (e) => { if (e.key === 'Escape') setDeskMenu(false); };
+      document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
+      return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
+    }, [deskMenu]);
+    /* What Home reads from the server beyond the shell's own state: the
+       ledger's position (for cash running low), the board and its
+       publish time, and when the market was last pulled. Read on the
+       desktop, again every five minutes. A read that fails leaves its
+       card out; it never guesses. */
+    const [homeFeeds, setHomeFeeds] = useState({});
+    useEffect(() => {
+      if (stage !== 'desktop' || !srvUser) return undefined;
+      let stop = false;
+      const get = (u) => fetch(u, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).catch(() => null);
+      const pull = async () => {
+        const [pos, rates, market] = await Promise.all([get('/api/ledger/position'), get('/api/rates'), get('/api/rates/market')]);
+        if (stop) return;
+        const read = window.CDOS.ratesReadPosition;
+        setHomeFeeds({
+          position: pos && read ? read(pos) : null,
+          board: rates && rates.board ? { publishedAt: rates.board.publishedAt } : null,
+          autoPublish: !!(rates && rates.autoPublish),
+          marketAt: market && market.fetchedAt ? market.fetchedAt : null,
+          provider: market && market.provider ? market.provider : null,
+        });
+      };
+      pull();
+      const t = setInterval(pull, 300000);
+      return () => { stop = true; clearInterval(t); };
+    }, [stage, srvUser]);
+    const peekTimer = useRef(null);
+    useEffect(() => () => clearTimeout(peekTimer.current), []);
     const [acctMenu, setAcctMenu] = useState(false);
     const acctRef = useRef(null);
     useEffect(() => {
@@ -1825,12 +2679,30 @@
       if (pickTill) { setStage('station'); return; }
       setCashVersion(v => v + 1);
     };
+    /* Switching and handing over start with the person at the desk
+       proving who they are: their own PIN, then the list of people, then
+       the next person's PIN. The list is not shown to someone who only
+       walked up to an open desk. The lock screen is the one way in that
+       skips this step, because the person who locked it is not there. */
+    const [peopleOk, setPeopleOk] = useState(false);
+    useEffect(() => { if (!acctMenu) setPeopleOk(false); }, [acctMenu, me.name]);
+    /* Locations (the owner) or Tills at this branch (everyone else), from
+       the logo and the shop name in the tenant bar. */
+    const [placesOpen, setPlacesOpen] = useState(false);
+    const [placeAsk, setPlaceAsk] = useState(null);
+    const tillsOpenRef = useRef(null);
+    const openPlaces = () => {
+      if (stage === 'signup-welcome') return;
+      if (me.role === 'Owner') { setPlacesOpen(o => !o); return; }
+      tillsOpenRef.current && tillsOpenRef.current();
+    };
+    const proveMe = (then) => askPin({ title: 'Confirm it’s you', sub: 'Step 1 of 2 · your PIN', name: me.name, onOk: then });
     const switchTo = (s) => {
       setAcctMenu(false);
       if (s.name === me.name) return;
       askPin({
         title: 'Switch account',
-        sub: 'Enter ' + s.name + '’s PIN to continue',
+        sub: 'Step 2 of 2 · enter ' + s.name + '’s PIN',
         name: s.name,
         staffId: s.code,
         purpose: 'switch',
@@ -1915,6 +2787,13 @@
         setStagingOn(false);
         setStage(cur => (cur === 'lock' || cur === 'signup' || cur === 'verify' ? cur : 'lock'));
       };
+      /* The server says this session is locked: a reload, or another tab
+         that locked it. Show the lock screen, not the desk. */
+      const adoptLock = (name) => {
+        if (!alive || !name) return;
+        setDeskLock(name);
+        try { sessionStorage.setItem('cdos_desk_locked', name); } catch (e) {}
+      };
       const check = () => {
         if (typeof fetch !== 'function') return;
         fetch('/api/auth/me', { credentials: 'same-origin' })
@@ -1932,6 +2811,7 @@
                the read-only figures, with no inputs. */
             if (stageRef.current !== 'desktop') return;
             const u = d.user;
+            if (d.deskLocked === true) adoptLock(u.name || u.id);
             const role = SRV2OS[u.role] || 'Cashier';
             const name = u.name || u.id;
             const cur = meRef.current;
@@ -1982,6 +2862,7 @@
             await hydrateTenant();
             const welcome = window.CDOS.signupHomeFromSession && await window.CDOS.signupHomeFromSession(u);
             if (welcome) { signupHomeRef.current = welcome; applyRole(rec); setWins([]); setStage('signup-welcome'); return; }
+            if (d.deskLocked === true) adoptLock(rec.name);
             routeAfterAuth(rec);
           })
           .catch(() => {});
@@ -2290,12 +3171,100 @@
     }, [stage]);
 
     // quick-access operations (top-right cohesive section)
-    const quickNewDeal = () => {
+    const myHeld = dealPops.filter(p => p.held && p.by === me.name);
+    const dealOpen = dealPops.some(p => !p.held && p.by === me.name);
+    const dealLabel = (h) => {
+      /* The amount as typed, with separators when it is a plain number. No
+         arithmetic is done on it: it is a label. */
+      const typed = String(h.amount || '').replace(/,/g, '');
+      const num = /^(\d+)(\.\d+)?$/.exec(typed);
+      const shown = num ? num[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (num[2] || '') : String(h.amount || '');
+      const exchange = !h.type || h.type === 'Currency Exchange';
+      if (!shown) return exchange ? 'No amount yet' : h.type + ' \u00b7 no amount yet';
+      return h.from + ' ' + shown + (exchange ? (h.to ? ' for ' + h.to : '') : ' \u00b7 ' + h.type);
+    };
+    /* The server keeps each hold (GET/POST/DELETE /api/held-deals), so a
+       hold survives a reload and ends by itself when the shop's keep time
+       runs out. The open form stays in this tab as well, so picking it up
+       here brings it back exactly as it was; after a reload it comes back
+       with what the server kept (customer, type, currencies, amount) and
+       is priced afresh. */
+    const [heldKeep, setHeldKeep] = useState(null);
+    const heldApi = (method, url, body) => fetch(url, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+      .then(r => r.ok ? r.json().catch(() => ({})) : null).catch(() => null);
+    const dealShape = (sum) => {
+      const deal = { type: sum.type || 'Currency Exchange' };
+      if (/^[A-Z]{3}$/.test(sum.from || '')) deal.from = sum.from;
+      if (/^[A-Z]{3}$/.test(sum.to || '')) deal.to = sum.to;
+      if (/^[0-9][0-9,]*(\.[0-9]+)?$/.test(String(sum.amount || ''))) deal.amount = String(sum.amount);
+      return deal;
+    };
+    useEffect(() => {
+      if (stage !== 'desktop' || !srvUser || window.innerWidth <= 430) return undefined;
+      let stop = false;
+      const pull = async () => {
+        const got = await heldApi('GET', '/api/held-deals');
+        if (stop || !got) return;
+        setHeldKeep(got.keepMinutes || null);
+        const ids = new Set((got.deals || []).map(d => d.id));
+        setDealPops(ps => {
+          /* A hold the server no longer has (its time ran out, or it ended
+             elsewhere) leaves this tab too. */
+          const kept = ps.filter(p => !(p.held && p.serverId && !ids.has(p.serverId)));
+          const have = new Set(kept.map(p => p.serverId).filter(Boolean));
+          const back = (got.deals || []).filter(d => !have.has(d.id)).map(d => ({
+            id: 'deal' + d.id, by: me.name, serverId: d.id, prefill: d.customer || '', prefillDeal: d.deal,
+            held: { customer: d.customer || '', type: d.deal.type, amount: d.deal.amount || '', from: d.deal.from || '', to: d.deal.to || '', at: d.heldAt },
+          }));
+          return kept.concat(back);
+        });
+      };
+      pull();
+      const t = setInterval(pull, 300000);
+      return () => { stop = true; clearInterval(t); };
+    }, [stage, srvUser && srvUser.staffId]);
+    const holdDeal = (id, sum) => {
+      const form = document.querySelector('.cd-tx-overlay.desk-pop .cd-tx');
+      const from = form ? form.getBoundingClientRect() : null;
+      setDealPops(ps => ps.map(p => p.id === id ? { ...p, held: { ...sum, at: Date.now() } } : p));
+      if (srvUser) heldApi('POST', '/api/held-deals', { ...(sum.customer ? { customer: String(sum.customer).slice(0, 200) } : {}), deal: dealShape(sum) })
+        .then(r => { if (r && r.deal) setDealPops(ps => ps.map(p => p.id === id ? { ...p, serverId: r.deal.id } : p)); });
+      log('Deal put on hold', (sum.customer || 'No customer yet') + ' · ' + dealLabel(sum));
+      /* The tools bar comes back once the form is gone; the card flies to it. */
+      requestAnimationFrame(() => requestAnimationFrame(() => flyTo(from, document.querySelector('[data-desk-tools] .fbhold') || document.querySelector('[data-desk-tools]'), (sum.customer || 'Deal') + ' \u00b7 on hold')));
+    };
+    const pickUpDeal = (id) => {
+      const p = dealPops.find(x => x.id === id); if (!p || dealOpen) return;
+      if (p.serverId) heldApi('DELETE', '/api/held-deals/' + encodeURIComponent(p.serverId), { reason: 'picked_up' });
+      setDealPops(ps => ps.map(x => x.id === id ? { ...x, held: null, serverId: null } : x));
+      log('Held deal picked up', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
+    };
+    const dropDeal = (id, why) => {
+      const p = dealPops.find(x => x.id === id);
+      if (p && p.held && p.serverId) heldApi('DELETE', '/api/held-deals/' + encodeURIComponent(p.serverId), { reason: 'dropped' });
+      setDealPops(ps => ps.filter(x => x.id !== id));
+      if (p && p.held && why) log('Held deal dropped', (p.held.customer || 'No customer yet') + ' · ' + dealLabel(p.held));
+    };
+    const refreshLedgerFromServer = async () => {
+      if (!srvUser || !window.CDOS.Backend) return;
+      const serverRows = await window.CDOS.Backend.loadLedger();
+      setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
+      await syncTillFromServer();
+    };
+    const quickNewDeal = (forName) => {
+      /* A button hands its click event here; only a name is a name. */
+      const prefill = typeof forName === 'string' ? forName : '';
       if (day.closed) { openApp('till'); log('New transaction blocked', 'Day is closed — reopen to post'); return; }
-      setLedgerClient(null);
-      openApp('ledger');
-      // timestamped intent so a freshly-mounted Ledger also opens the modal
-      setNewDealSignal({ n: Date.now() });
+      /* A phone keeps the Ledger's own sheet. */
+      if (window.innerWidth <= 430) {
+        setLedgerClient(null);
+        openApp('ledger');
+        // timestamped intent so a freshly-mounted Ledger also opens the modal
+        setNewDealSignal({ n: Date.now() });
+        return;
+      }
+      if (dealOpen || myHeld.length >= 8) return;
+      setDealPops(ps => ps.concat({ id: 'deal' + Date.now(), held: null, by: me.name, prefill }));
     };
     /* Lock rates is the branch's, kept by the server (PUT /api/rates/lock,
        Rates v2.5): while it is on nobody publishes the board and the
@@ -2304,6 +3273,45 @@
        while it is on, and tells the Rates app (a storage event) when it
        changes here. */
     const canLock = !!srvUser && ['branch_manager', 'administrator'].includes(srvUser.role);
+    /* Lock with an end time (Lock for a busy hour): the server ends it by
+       itself; the desk drops its own hold when the time passes and reads
+       the server again. */
+    const [lockUntil, setLockUntil] = useState(null);
+    useEffect(() => {
+      if (!lockUntil) return undefined;
+      const t = setTimeout(() => {
+        setLockUntil(null);
+        fetch('/api/rates', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(b => { if (b && b.locked !== undefined) { holdRates(!!b.locked, true); setLockUntil(b.locked && b.locked.until ? b.locked.until : null); } }).catch(() => {});
+      }, Math.max(1000, lockUntil - Date.now() + 1500));
+      return () => clearTimeout(t);
+    }, [lockUntil]);
+    const setRatesLock = async (want, minutes) => {
+      if (!canLock) { log('Rates not ' + (want ? 'locked' : 'unlocked'), 'Only the owner and managers can lock rates'); return; }
+      let res = null;
+      try {
+        res = await fetch('/api/rates/lock', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(minutes && want ? { locked: true, minutes } : { locked: want }) });
+      } catch (e) { log('Rates not ' + (want ? 'locked' : 'unlocked'), 'The server could not be reached'); return; }
+      if (!res.ok) { log('Rates not ' + (want ? 'locked' : 'unlocked'), 'The server answered ' + res.status); return; }
+      const body = await res.json().catch(() => ({}));
+      setLockUntil(body.locked && body.locked.until ? body.locked.until : null);
+      if (want !== locked) holdRates(want);
+      else if (minutes) log('Rates locked', 'For ' + minutes + ' minutes');
+    };
+    /* Quick decisions in the bell's tray, as the design draws them: one
+       piece of work done from the row. Only where the desk already does
+       that work and this person may do it: unlocking rates, and putting
+       the board back on the market (PUT /api/rates/auto-publish). Each
+       says what happened and stays in the tray, struck through. */
+    const quickFor = (c) => {
+      if (c.id === 'rates' && canLock) return { label: 'Unlock rates', done: 'Rates unlocked. The board follows the Rate Board again.', run: async () => { await setRatesLock(false); return true; } };
+      if (c.id === 'board' && canLock) return { label: 'Follow the market', done: 'The board now follows the market and publishes at the next pull.', run: async () => {
+        let ok = false;
+        try { const r = await fetch('/api/rates/auto-publish', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: true }) }); ok = r.ok; } catch (e) {}
+        if (ok) { setHomeFeeds(f => ({ ...f, autoPublish: true })); log('Rates follow the market', 'Auto-publish on, from the bell'); }
+        return ok;
+      } };
+      return null;
+    };
     const toggleLock = async () => {
       const next = !locked;
       if (!canLock) { log('Rates not ' + (next ? 'locked' : 'unlocked'), 'Only the owner and managers can lock rates'); return; }
@@ -2333,7 +3341,7 @@
     useEffect(() => {
       if (!srvUser) return;
       fetch('/api/rates', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(b => {
-        if (b && b.locked !== undefined) holdRates(!!b.locked, true);
+        if (b && b.locked !== undefined) { holdRates(!!b.locked, true); setLockUntil(b.locked && b.locked.until ? b.locked.until : null); }
       }).catch(e => console.warn('[desk] the rates lock could not be read', e));
     }, [srvUser && srvUser.staffId]);
     // alerts → open the Ledger pre-filtered to the most urgent flag bucket
@@ -2540,15 +3548,33 @@
       await hydrateTenant();
       try { sessionStorage.setItem(AUTH_KEY, '1'); sessionStorage.setItem('yorkfx_staff_user', user || 'staff'); } catch (e) {}
       setStage('desktop');
-      /* With the desktop, not a moment later. A deferred open used to land
-         on top of whatever had just been clicked: the Ledger arrived about
-         60ms after sign-in and covered it. */
-      openApp(planAllows('ledger') ? 'ledger' : 'rates');
+      /* A desktop lands on Home, as the design file draws the main screen:
+         the greeting and what needs the person, with the apps one click
+         away on the dock. A phone has no Home yet (CD-95), so it still
+         opens the Ledger, with the desktop and not a moment later: a
+         deferred open used to land on top of whatever had just been
+         clicked. */
+      if (window.innerWidth <= 430) openApp(planAllows('ledger') ? 'ledger' : 'rates');
     }
     function logout() {
+      /* The cookie is httpOnly, so clearing this browser does not end the
+         session. Flush while it can still save, then revoke it. keepalive
+         sends the revoke if the tab closes. A save that never returns must
+         not leave the session open, so the revoke also runs on a timer. */
+      let sent = false;
+      const revoke = () => {
+        if (sent) return;
+        sent = true;
+        try { fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true }); } catch (e) {}
+      };
+      try {
+        const ending = window.CDOS_PERSIST && window.CDOS_PERSIST.end();
+        if (ending && typeof ending.then === 'function') ending.then(revoke, revoke);
+        else revoke();
+      } catch (e) { revoke(); }
+      setTimeout(revoke, 2500);
       setStagingOn(false);
       try { sessionStorage.removeItem(AUTH_KEY); } catch (e) {}
-      try { window.CDOS_PERSIST.end(); } catch (e) {}
       hydratedRef.current = false; srvUserRef.current = null; setSrvUser(null);
       // sign-out frees the till — the operator session ends with the person
       setBranches(list => list.map(b => ({ ...b, tills: (b.tills || []).map(t => t.operator === me.name ? { ...t, operator: '' } : t) })));
@@ -2647,6 +3673,30 @@
       return out.filter(permsOk);
     })();
     orderedRef.current = orderedApps;
+    /* Home's cards are built by a plain function of what the desk already
+       holds, so a test can hand it records and read the cards back. */
+    const homeCards = buildHomeCards({ alertList, jViol, clients, cheques, dayClosed: !!day.closed, ratesLocked: !!locked,
+      position: homeFeeds.position, floors: settings.vaultFloors, homeCcy: deskHome(), board: homeFeeds.board, autoPublish: homeFeeds.autoPublish, marketAt: homeFeeds.marketAt,
+      now: clock.getTime(), dayText: (t) => { try { return new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: settings.timezone || 'America/Toronto' }); } catch (e) { return new Date(t).toLocaleDateString(); } },
+      msbExpiry: settings.msbExpiry, msbNumber: settings.msbNumber, isOwner: me.role === 'Owner' || (srvUser && srvUser.role === 'administrator'),
+      today: window.CDOS.deskDay(clock, settings.timezone || 'America/Toronto'),
+      wireCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).wireCode, largeCode: (window.CDOS.getRegime ? window.CDOS.getRegime(settings) : {}).largeCode,
+      can: (id) => orderedApps.includes(id) && planAllows(id) });
+    /* On the first landing of the day, once Home's cards have settled,
+       Compliance opens itself for five seconds so nothing red waits
+       unseen, then tucks away. It stays if the pointer is on it. */
+    const peekCompliance = () => {
+      if (alerts.str + alerts.id + alerts.rpt + jViol.length <= 0) return;
+      setBellMenu(true);
+      clearTimeout(peekTimer.current);
+      peekTimer.current = setTimeout(() => { if (!(bellRef.current && bellRef.current.matches(':hover'))) setBellMenu(false); }, 5000);
+    };
+    const openHomeCard = (c) => {
+      if (c.open === 'filing') openComplianceFiling(c.obligation);
+      else if (c.open === 'client') openClientProfile(c.customer);
+      else if (c.open === 'settings') openSettingsTab(c.tab || 'business');
+      else openApp(c.app);
+    };
     // the dock only ever shows installed apps; removed ones live in the store now
     const visibleApps = orderedApps.filter(id => (!hiddenApps.includes(id) || removingApps.includes(id)) && planAllows(id));
 
@@ -2664,18 +3714,18 @@
         case 'rates': return <Rates settings={settings} setSettings={setSettings} me={me} log={log} serverRole={srvUser ? srvUser.role : null} deals={rows} />;
         case 'telegraph': return <Telegraph settings={settings} me={me} log={log} openSettings={() => openSettingsTab('texts')} onStartTx={planAllows('ledger') ? ((tref) => { window.__cdosTqPrefill = tref; openApp('ledger'); setNewDealSignal({ n: Date.now() }); }) : null} />;
         case 'ledger': return id !== 'ledger'
-          ? <Ledger {...{ rows, setRows, clients, setClients, settings, subs, beneficiaries, me, perms, log, setReceipt, client: (ledgerParams[id] || {}).client || null, setClient: () => {}, openLedgerForClient, openLedgerForRefs, openClientProfile, focusSignal: ((ledgerParams[id] || {}).focusRefs) ? { refs: ledgerParams[id].focusRefs, label: ledgerParams[id].focusLabel, n: id } : undefined, rateVersion, dayClosed: day.closed, onOpenDayClose: () => openApp('till'), cheques, setCheques, chequeSchedule, onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); }, onOpenCompliance: () => openApp('compliance'), registerNav: registerWinNav, winId: id, onFileLCTR: openComplianceFiling, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />
-          : <Ledger {...{ rows, setRows, clients, setClients, settings, subs, beneficiaries, me, perms, log, setReceipt, client: ledgerClient, setClient: setLedgerClient, newSignal: newDealSignal, onNewConsumed: () => setNewDealSignal(null), openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal: ledgerView, focusSignal: ledgerFocus, rateVersion, dayClosed: day.closed, onOpenDayClose: () => openApp('till'), cheques, setCheques, chequeSchedule, onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); }, onOpenCompliance: () => openApp('compliance'), registerNav: registerWinNav, winId: id, onFileLCTR: openComplianceFiling, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />;
+          ? <Ledger {...{ rows, setRows, clients, setClients, settings, subs, beneficiaries, me, perms, log, setReceipt, client: (ledgerParams[id] || {}).client || null, setClient: () => {}, onNewDeal: quickNewDeal, openLedgerForClient, openLedgerForRefs, openClientProfile, focusSignal: ((ledgerParams[id] || {}).focusRefs) ? { refs: ledgerParams[id].focusRefs, label: ledgerParams[id].focusLabel, n: id } : undefined, rateVersion, dayClosed: day.closed, onOpenDayClose: () => openApp('till'), cheques, setCheques, chequeSchedule, onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); }, onOpenCompliance: () => openApp('compliance'), registerNav: registerWinNav, winId: id, onFileLCTR: openComplianceFiling, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />
+          : <Ledger {...{ rows, setRows, clients, setClients, settings, subs, beneficiaries, me, perms, log, setReceipt, client: ledgerClient, setClient: setLedgerClient, onNewDeal: quickNewDeal, newSignal: newDealSignal, searchSignal: ledgerSearch, onNewConsumed: () => setNewDealSignal(null), openLedgerForClient, openLedgerForRefs, openClientProfile, txToOpen, viewSignal: ledgerView, focusSignal: ledgerFocus, rateVersion, dayClosed: day.closed, onOpenDayClose: () => openApp('till'), cheques, setCheques, chequeSchedule, onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); }, onOpenCompliance: () => openApp('compliance'), registerNav: registerWinNav, winId: id, onFileLCTR: openComplianceFiling, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />;
         case 'transfers': return <Transfers {...{ rows, setRows, clients, setClients, settings, me, log, beneficiaries, setBeneficiaries, corridors, setCorridors, serverBacked: !!srvUser, onTillChanged: syncTillFromServer }} />;
         case 'cheques': return <Cheques {...{ rows, setRows, clients, settings, me, log, cheques, setCheques, schedule: chequeSchedule, setSchedule: setChequeSchedule, captureSignal: chequeCaptureSig, serverBacked: !!srvUser, onTillChanged: syncTillFromServer, onRefreshCheques: refreshCheques }} />;
         case 'compliance': return <Compliance {...{ rows, setRows, clients, setClients, beneficiaries, settings, setSettings, me, serverRole: srvUser && srvUser.role, log, baseline, receipts, day, station, branches, subs, setSubs, onOpenSettings: () => openSettingsTab('compliance'), onOpenTransaction: openTransaction, onOpenClient: openClientProfile, onOpenRefs: openLedgerRefs, onOpenTransfers: () => openApp('transfers'), fileSignal: complianceFiling }} />;
         case 'clients': return <Clients {...{ rows, clients, setClients, settings, me, perms, log, openLedgerForClient, openProfileSignal: clientToOpen, beneficiaries, setBeneficiaries, corridors }} />;
         case 'dashboard': return <Dashboard serverBacked={!!srvUser} cashVersion={cashVersion} rows={rows} clients={clients} settings={settings} me={me} subs={subs} beneficiaries={beneficiaries} onOpenLedger={() => openApp('ledger')} onOpenClient={openClientProfile} openFiltered={openLedgerFiltered} onOpenApp={openApp} />;
-        case 'till': return <TillDrawer rows={rows} log={log} day={day} onCloseDay={closeDay} onOpenNextDay={openNextDay} me={me} myId={srvUser && srvUser.id} canCloseDay={can('canCloseDay')} baseline={baseline} setBaseline={setBaseline} receipts={receipts} stationName={stationName} stationTill={stationTill} branches={branches} station={station} setStation={setStation} onOpenReport={openReport} settings={settings} onMoveCash={setMoveCash} onOpenVault={() => openApp('vault')} moves={branchMoves} serverBacked={!!srvUser} cashVersion={cashVersion} onSessionSync={onTillSession} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} />;
+        case 'till': return <TillDrawer rows={rows} log={log} day={day} onCloseDay={closeDay} onOpenNextDay={openNextDay} me={me} myId={srvUser && srvUser.id} canCloseDay={can('canCloseDay')} baseline={baseline} setBaseline={setBaseline} receipts={receipts} stationName={stationName} stationTill={stationTill} branches={branches} station={station} setStation={setStation} onOpenReport={openReport} settings={settings} onMoveCash={setMoveCash} onOpenVault={() => openApp('vault')} openTab={tillTab} moves={branchMoves} serverBacked={!!srvUser} cashVersion={cashVersion} onSessionSync={onTillSession} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} />;
         case 'vault': return <Vault rows={rows} me={me} log={log} baseline={baseline} receipts={receipts} setReceipts={setReceipts} settings={settings} setSettings={setSettings} branches={branches} station={station} onMoveCash={setMoveCash} onOpenBranches={() => openApp('branches')} moves={branchMoves} onOrderReceived={creditVault} onIssueTill={issueToTill} serverBacked={!!srvUser} vaultTracked={vaultTracked} onOpenVaultPosition={openVaultPosition} cashVersion={cashVersion} />;
         case 'branches': return <Branches me={me} log={log} branches={branches} setBranches={setBranches} moves={branchMoves} setMoves={setBranchMoves} station={station} setStation={setStation} gate={tillGate} settings={settings} setSettings={setSettings} onOpenTill={() => openApp('till')} onMove={srvUser ? doOsMove : null} />;
         case 'audit': return <Audit audit={audit} settings={settings} serverBacked={!!srvUser} />;
-        case 'settings': return <SettingsView {...{ perms, setPerms, settings, setSettings, me, serverRole: srvUser && srvUser.role, serverStaffId: srvUser && srvUser.staffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump: settingsJump, rows, setRows, clients, setClients, onOpenLedger: () => openApp('ledger'), askPin, reqPin }} />;
+        case 'settings': return <SettingsView {...{ perms, setPerms, settings, setSettings, me, moreRoom: chromeCollapsed, setMoreRoom: setChromeCollapsed, serverRole: srvUser && srvUser.role, serverStaffId: srvUser && srvUser.staffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump: settingsJump, rows, setRows, clients, setClients, onOpenLedger: () => openApp('ledger'), askPin, reqPin, station, onSignOut: logout }} />;
         case 'calc': return <Calc settings={settings} />;
         case 'loan': return <LoanCalc />;
         case 'assistant': return <Assistant rows={rows} clients={clients} alerts={alerts} me={me} />;
@@ -2725,41 +3775,109 @@
             <button className="mb-menu-row" onClick={() => { openSettingsTab('account'); setAcctMenu(false); }}><Ic n="id" s={16} /> <span className="mb-menu-lbl">View profile</span></button>
             {canSettings && <button className="mb-menu-row" onClick={() => { openApp('settings'); setAcctMenu(false); }}><Ic n="gear" s={16} /> <span className="mb-menu-lbl">Account settings</span></button>}
             <div className="mb-menu-div"></div>
-            <div className="mb-menu-cap">Switch account</div>
-            {(settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => (
-              <button key={s.name} className={'mb-menu-row' + (s.name === me.name ? ' active' : '')} onClick={() => switchTo(s)}>
+            {!peopleOk && <button className="mb-menu-row" onClick={() => { setAcctMenu(false); proveMe(() => { setPeopleOk(true); setAcctMenu(true); }); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch person</span></button>}
+            {peopleOk && <div className="mb-menu-cap">Switch account</div>}
+            {peopleOk && (settings.employees && settings.employees.length ? settings.employees : STAFF).filter(s => s.active !== false).map(s => {
+              /* Where a person is comes from the ledger's open till sessions
+                 and nothing else. No session, no till shown: the desk does
+                 not guess who is on a drawer. */
+              const ids = [s.code, s.staffId, s.name].filter(Boolean).map(x => String(x).toLowerCase());
+              const occ = (w) => String((window.CDOS.Backend && window.CDOS.Backend.tillOccupant ? window.CDOS.Backend.tillOccupant(w.session) : '') || '').toLowerCase();
+              const on = ((ledgerScope && ledgerScope.workspaces) || []).find(w => { const o = occ(w); return o && ids.includes(o); });
+              return (
+              <button key={s.name} className={'mb-menu-row' + (s.name === me.name ? ' active' : '')} data-who={s.name} onClick={() => switchTo(s)}>
                 <span className="mb-menu-dot">{inits(s.name)}</span>
                 <span className="mb-menu-lbl">{s.name} <i>· {s.role}</i></span>
+                {on && <small className="mb-who-at" data-who-till><i className="d"></i>{String(on.tillId || '')}</small>}
                 {s.name === me.name && <Ic n="chev" s={13} />}
-              </button>
-            ))}
+              </button>);
+            })}
+            {/* The design file's "Add someone to today". Adding a person,
+                and their first sign-in, is what Settings, Employees already
+                does, so this goes there rather than growing a second form. */}
+            {(me.role === 'Owner' || me.role === 'Manager') && <div className="mb-menu-div"></div>}
+            {(me.role === 'Owner' || me.role === 'Manager') && <button className="mb-menu-row" data-who-add onClick={() => { openSettingsTab('employees'); setAcctMenu(false); }}><Ic n="plus" s={16} /> <span className="mb-menu-lbl">Add someone to today <i>· Employees</i></span></button>}
           </div>
         )}
       </div>
     );
 
-    return (<div id="os" inert={stage === 'signup-welcome' ? '' : undefined} data-signup-welcome={stage === 'signup-welcome' ? 'true' : undefined}>
+    return (<div id="os" className={[lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', dealOpen ? 'deal-open' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' ')}
+      style={{ '--ts': lay.text === 'xl' ? 1.18 : lay.text === 'l' ? 1.09 : 1 }} inert={stage === 'signup-welcome' ? '' : undefined} data-signup-welcome={stage === 'signup-welcome' ? 'true' : undefined}>
       {/* B · desk lock — session stays live behind a PIN. Portalled to body
           so the fixed overlay escapes the desktop's stacking context. */}
-      {deskLocked && ReactDOM.createPortal(<LockDesk operator={me} onUnlock={() => setDeskLocked(false)}
-        onSwitch={() => { setDeskLocked(false); setHandover(true); }}
+      {/* Switch person opens the hand-over on top and leaves the lock
+          set. It used to clear the lock first, so "Keep the desk with me"
+          opened a locked desk with no PIN. */}
+      {deskLocked && !handover && ReactDOM.createPortal(<LockDesk operator={me}
+        time={window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto')}
+        onUnlock={() => setDeskLocked(false)}
+        onSwitch={() => setHandover(true)}
         onSignout={() => { setDeskLocked(false); logout(); }} />, document.body)}
       {/* C · operator handover — pass the desk to a colleague, on the record */}
       {handover && ReactDOM.createPortal(<Handover operators={(settings.employees && settings.employees.length ? settings.employees : STAFF)} current={me}
         onCancel={() => setHandover(false)}
-        onConfirm={(op, switched) => { setHandover(false); finishSwitch(switched, 'handover'); log && log('operator.handover', { to: op.name }); }} />, document.body)}
+        onConfirm={(op, switched) => { setHandover(false); setDeskLocked(false); finishSwitch(switched, 'handover'); log && log('operator.handover', { to: op.name }); }} />, document.body)}
       {/* MENU BAR */}
       <div id="menubar">
-        <div className="mb-brand" title={chromeCollapsed ? 'Show the app row' : 'Hide the bars for more room'} style={{ cursor: 'pointer' }} onClick={() => setChromeCollapsed(c => !c)}>
+        <div className="mb-brand-wrap" ref={brandRef}>
+          <button type="button" className={'mb-brand' + (brandFolded ? ' folded' : '') + (deskMenu ? ' open' : '')} title="Home and layout" aria-label="CurrencyDesk OS: home and layout" aria-haspopup="true" aria-expanded={deskMenu} onClick={() => setDeskMenu(o => !o)}>
           <svg viewBox="12 22 172 96" style={{ height: 24, width: 'auto', display: 'block' }} aria-hidden="true">
             <mask id="mbLogoSlot"><rect x="12" y="22" width="172" height="96" fill="#fff"></rect><rect x="60" y="64.5" width="92" height="11" fill="#000"></rect></mask>
             <g mask="url(#mbLogoSlot)" fill="currentColor"><circle cx="60" cy="70" r="48"></circle><path d="M116,22 H136 A48,48 0 0 1 136,118 H116 Z"></path></g>
             <circle cx="112" cy="70" r="6.5" fill="var(--cd-green)"></circle>
           </svg>
-          <span style={{ display: 'flex', alignItems: 'baseline', gap: 5 }} aria-label="CurrencyDesk OS">
-            <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: '0.02em' }}>CURRENCYDESK</span>
-            <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 9.5, fontWeight: 700, letterSpacing: '0.14em', color: 'var(--cd-green)', transform: 'translateY(-4px)', display: 'inline-block' }}>OS</span>
-          </span>
+            <span className="mb-word" aria-hidden="true">
+              <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: '0.02em' }}>CURRENCYDESK</span>
+              <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 9.5, fontWeight: 700, letterSpacing: '0.14em', color: 'var(--cd-green)', transform: 'translateY(-4px)', display: 'inline-block' }}>OS</span>
+            </span>
+          </button>
+          {deskMenu && (() => {
+            const ab = branches.find(b => b.id === station.branchId);
+            const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+            const place = ab ? ab.name : '';
+            const storeOn = editApps || wins.some(w => w.id === 'store');
+            return (
+              <div className="mb-menu mb-menu-solid desk-menu" role="menu" aria-label="Home and layout" data-desk-menu>
+                <div className="dm-shop">
+                  <span className="dm-av">{(place || settings.operatingName || 'D').charAt(0).toUpperCase()}</span>
+                  <span className="dm-two"><b>{settings.operatingName || settings.bizName || 'This desk'}</b><i>{[place, at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')}</i></span>
+                </div>
+                <div className="mb-menu-div"></div>
+                <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setDeskMenu(false); setWins(ws => ws.map(w => w.min ? w : { ...w, min: true })); }}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>
+                  <span className="mb-menu-lbl">Home</span><small>desktop</small>
+                </button>
+                <div className="mb-menu-div"></div>
+                <button type="button" role="menuitem" className="mb-menu-row" onClick={() => { setDeskMenu(false); toggleStore(); }}>
+                  <Ic n={storeOn ? 'check' : 'storefront'} s={16} /> <span className="mb-menu-lbl">{storeOn ? 'Done arranging' : 'App Store'}</span><small>{storeOn ? 'close' : 'add & remove'}</small>
+                </button>
+                <div className="mb-menu-div"></div>
+                {[['dock', 'Dock', { top: 'Top', left: 'Left', bottom: 'Bottom' }, 'grid4'], ['tick', 'Rate ticker', { off: 'Off', half: 'Half', full: 'Full length' }, 'swap'], ['text', 'Text size', { m: 'Standard', l: 'Large', xl: 'Larger' }, 'scroll']].map(([k, label, opts, icon]) => (
+                  <React.Fragment key={k}>
+                    <button type="button" role="menuitem" className={'mb-menu-row dm-dd' + (deskDrop === k ? ' open' : '')} aria-expanded={deskDrop === k} onClick={() => setDeskDrop(d => d === k ? null : k)}>
+                      <Ic n={icon} s={16} /> <span className="mb-menu-lbl">{label}</span><small>{opts[lay[k]]}</small><span className="dm-chv" aria-hidden="true"><Ic n="chev" s={11} /></span>
+                    </button>
+                    {deskDrop === k && <div className={'dm-seg' + (k === 'dock' ? ' pics' : '')} role="group" aria-label={label}>
+                      {Object.keys(opts).map(v => (
+                        <button type="button" key={v} aria-pressed={lay[k] === v} className={lay[k] === v ? 'on' : ''} onClick={() => { if (chromeCollapsed && !(k === 'tick' && v === 'off')) setChromeCollapsed(false); setLay(k, v); }}>
+                          {k === 'dock' && <span className={'dm-mini ' + v} aria-hidden="true"></span>}{opts[v]}
+                        </button>
+                      ))}
+                    </div>}
+                    {deskDrop === k && k === 'tick' && lay.tick !== 'off' && <><div className="dm-lab">Shows</div><div className="dm-seg" role="group" aria-label="Shows">
+                      {[['spot', 'Spot'], ['sell', 'We sell'], ['buy', 'We buy']].map(([v, l]) => <button type="button" key={v} aria-pressed={lay.shows === v} className={lay.shows === v ? 'on' : ''} onClick={() => setLay('shows', v)}>{l}</button>)}
+                    </div></>}
+                  </React.Fragment>
+                ))}
+                <button type="button" role="menuitemcheckbox" aria-checked={chromeCollapsed} className="mb-menu-row" onClick={() => setChromeCollapsed(c => !c)}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg>
+                  <span className="mb-menu-lbl">More room</span><small>{chromeCollapsed ? 'on \u00b7 bars hidden' : 'off'}</small>
+                </button>
+                <div className="dm-note">Kept for each person. The same choices sit in Settings.</div>
+              </div>
+            );
+          })()}
         </div>
         <span className="mb-sep"></span>
         <span className="mb-active">{topWin ? metaFor(topWin).title : stage === 'signup-welcome' ? 'Home' : 'Desktop'}</span>
@@ -2844,15 +3962,27 @@
                 </div>
               )}
             </div>
-            <button className={'mb-op' + (day.closed ? ' mb-op-off' : '')} title={day.closed ? 'Day is closed — reopen to post' : 'New transaction'} onClick={quickNewDeal}><Ic n="plus" s={17} /></button>
-            <button className="mb-op" title="Calculator" onClick={() => openApp('calc')}><Ic n="calcmono" s={17} /></button>
-            <button className={'mb-op' + (locked ? ' on' : '')} title={locked ? 'Unlock rates for this branch' : 'Lock rates for this branch'} onClick={toggleLock}><Ic n="lock" s={17} /></button>
-            <button className="mb-op" title="Settings" onClick={() => openApp('settings')}><Ic n="gear" s={17} /></button>
+            <span className="mb-sig-sep" aria-hidden="true"></span>
+            <TodayBell cards={homeCards.filter(c => c.ch === 'bell').map(c => ({ ...c, quick: quickFor(c) }))} isSkipped={homeSkipped} backAt={homeBackAt}
+              dateText={(() => { const o = { weekday: 'short', day: 'numeric', month: 'short' }; try { return clock.toLocaleDateString(undefined, { ...o, timeZone: settings.timezone || 'America/Toronto' }); } catch (e) { return clock.toLocaleDateString(undefined, o); } })()}
+              onOpen={openHomeCard} onSkip={skipHome} onRestore={() => saveHomeSkips({})}
+              onShowCards={() => setWins(ws => ws.map(w => w.min ? w : { ...w, min: true }))} />
+            <button className={'mb-op mb-op-tool' + (day.closed ? ' mb-op-off' : '')} title={day.closed ? 'Day is closed — reopen to post' : 'New transaction'} onClick={quickNewDeal}><Ic n="plus" s={17} /></button>
+            <button className="mb-op mb-op-tool" title="Calculator" onClick={() => openApp('calc')}><Ic n="calcmono" s={17} /></button>
+            <button className={'mb-op mb-op-tool' + (locked ? ' on' : '')} title={locked ? 'Unlock rates for this branch' : 'Lock rates for this branch'} onClick={toggleLock}><Ic n="lock" s={17} /></button>
+            <button className="mb-op mb-op-tool" title="Settings" onClick={() => openApp('settings')}><Ic n="gear" s={17} /></button>
             <span className="mb-op-div"></span>
             {/* Same clock as the Audit Trail, in the desk's timezone.
                 The hidden sizer is the widest reading for this mode, so
                 the box does not change through the morning and a 24-hour
                 desk stays the width of 23:59. */}
+            {(() => {
+              /* With the ticker at full length, or with More room on, the second
+                 bar no longer says which till this is, so the till goes up beside
+                 the clock. The stylesheet shows it only then. */
+              if (stage === 'signup-welcome') return null;
+              return <React.Fragment><StationSwitcher chip branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} /><span className="mb-till-div" aria-hidden="true"></span></React.Fragment>;
+            })()}
             <span className="mb-clock"><Ic n="clock" s={12} /> <b><span className="mb-clock-face">{window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto')}</span><span className="mb-clock-sizer" aria-hidden="true">{(settings.timeFormat || '12h') === '24h' ? '23:59' : '12:45 pm'}</span></b></span>
             <span className="mb-op-div"></span>
             {profileButton('desk')}
@@ -2860,15 +3990,24 @@
               <button className={'mb-op mb-op-power' + (opMenu ? ' on' : '')} aria-expanded={opMenu} title="Session menu" onClick={() => setOpMenu(o => !o)}><Ic n="power" s={16} /></button>
               {opMenu && (
                 <div className="mb-menu mb-menu-solid" role="menu">
+                  {(() => {
+                    const ab = branches.find(b => b.id === station.branchId);
+                    const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+                    return (<div className="pm-who" data-power-who>
+                      <span className="dm-av round">{String(me.name || '').split(/[ .]+/).filter(Boolean).map(x => x[0]).join('').slice(0, 2).toUpperCase()}</span>
+                      <span className="dm-two"><b>{me.name}</b><i>{[me.role, ab ? ab.name : '', at ? at.name.replace(/\s+\u2014.*/, '') : ''].filter(Boolean).join(' \u00b7 ')}</i></span>
+                    </div>);
+                  })()}
+                  <div className="mb-menu-div"></div>
                   {canSettings && <button className="mb-menu-row" onClick={() => { openApp('settings'); setOpMenu(false); }}><Ic n="gear" s={16} /> <span className="mb-menu-lbl">Settings</span> <span className="mb-menu-k">⌘,</span></button>}
                   {can('canCloseDay') && <button className="mb-menu-row" onClick={() => { openApp('till'); setOpMenu(false); }}><Ic n="coins" s={16} /> <span className="mb-menu-lbl">Close out the day</span></button>}
                   <button className="mb-menu-row" onClick={() => { openApp('audit'); setOpMenu(false); }}><Ic n="shield" s={16} /> <span className="mb-menu-lbl">Audit trail</span></button>
                   <button className="mb-menu-row" onClick={() => { toggleLock(); setOpMenu(false); }}><Ic n="lock" s={16} /> <span className="mb-menu-lbl">{locked ? 'Unlock rates' : 'Lock rates'}</span></button>
                   <div className="mb-menu-div"></div>
                   <button className="mb-menu-row" onClick={() => { setOpMenu(false); setDeskLocked(true); }}><Ic n="lock" s={16} /> <span className="mb-menu-lbl">Lock desk</span></button>
-                  <button className="mb-menu-row" onClick={() => { setOpMenu(false); setHandover(true); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch operator</span></button>
+                  <button className="mb-menu-row" onClick={() => { setOpMenu(false); proveMe(() => setHandover(true)); }}><Ic n="users" s={16} /> <span className="mb-menu-lbl">Switch operator</span></button>
                   <div className="mb-menu-div"></div>
-                  <button className="mb-menu-row danger" onClick={() => { setOpMenu(false); logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
+                  <button className="mb-menu-row danger" onClick={() => { setOpMenu(false); if (myHeld.some(p => !p.serverId)) setDropAsk(true); else logout(); }}><Ic n="logout" s={16} /> <span className="mb-menu-lbl">Sign out</span></button>
                 </div>
               )}
             </div>
@@ -2888,17 +4027,24 @@
 
       {/* TENANT BAR — the exchange house using the software */}
       <div id="tenantbar" className={chromeCollapsed ? 'collapsed' : ''}>
-        <div className="tenant-brand">
-          <div className="tenant-logo" title="Business logo — set in Settings → Business profile">
-            {settings.logo ? <img src={settings.logo} alt="logo" style={{ maxWidth: 40, maxHeight: 26, objectFit: 'contain' }} /> : <><Ic n="building" s={17} c={CD.faint} /><span className="tenant-logo-hint">Your logo</span></>}
+        <div className="tenant-brand" style={{ position: 'relative' }}>
+          {/* The logo and the shop name: Locations for the owner, Tills at
+              this branch for everyone else (the design file's "places"). */}
+          <div className="tenant-logo" role="button" tabIndex={0} data-open-places onClick={openPlaces} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlaces(); } }} title={me.role === 'Owner' ? 'Locations' : 'Tills at this branch'} style={{ cursor: stage === 'signup-welcome' ? 'default' : 'pointer' }}>
+            {settings.logo ? <img src={settings.logo} alt="logo" style={{ maxWidth: 40, maxHeight: 34, objectFit: 'contain' }} /> : <Ic n="building" s={23} c={CD.mute} />}
           </div>
           <div className="tenant-meta">
-            <span className="tenant-name">{settings.operatingName || settings.bizName || 'Exchange house'}</span>
-            {stage === 'signup-welcome' ? <span>Open · setting up</span> : <StationSwitcher branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} />}
+            <span className="tenant-name" role="button" tabIndex={0} data-open-places onClick={openPlaces} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlaces(); } }} title={me.role === 'Owner' ? 'Locations' : 'Tills at this branch'} style={{ cursor: stage === 'signup-welcome' ? 'default' : 'pointer' }}>{settings.operatingName || settings.bizName || 'Exchange house'}</span>
+            {stage === 'signup-welcome' ? <span>Open · setting up</span> : <StationSwitcher branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} openRef={tillsOpenRef} />}
           </div>
+          {placesOpen && <LocationsPop branches={branches} station={station} onClose={() => setPlacesOpen(false)} onTills={() => { setPlacesOpen(false); setTimeout(() => tillsOpenRef.current && tillsOpenRef.current(), 0); }} onGo={(b) => { setPlacesOpen(false); setPlaceAsk(b); }} />}
+          {placeAsk && window.CDOS.ChangeLocationAsk && React.createElement(window.CDOS.ChangeLocationAsk, { here: (() => { const hb = branches.find(b => b.id === station.branchId); return hb ? hb.name : 'this location'; })(), onCancel: () => setPlaceAsk(null), onSignOut: () => { log && log('Change of location asked', placeAsk.name); setPlaceAsk(null); logout(); } })}
         </div>
         <div className="tenant-right">
-          {stage !== 'signup-welcome' && <Ticker locked={locked} cfg={tickerCfg} book={lockedBook} />}
+          {stage !== 'signup-welcome' && <Ticker locked={locked} cfg={tickerCfg} book={lockedBook} canLock={canLock} onSetLock={setRatesLock} lockUntil={lockUntil}
+            shows={lay.shows} onShows={(v) => setLay('shows', v)} timeText={(t) => window.CDOS.deskTime(new Date(t), settings.timeFormat, settings.timezone || 'America/Toronto')}
+            feedLine={homeFeeds.marketAt ? { provider: homeFeeds.provider ? String(homeFeeds.provider).replace(/^./, c => c.toUpperCase()) : 'Rate Board feed', text: 'last pull ' + window.CDOS.deskTime(new Date(homeFeeds.marketAt), settings.timeFormat, settings.timezone || 'America/Toronto') + (homeFeeds.autoPublish ? ' \u00b7 the board follows it' : ' \u00b7 the board does not follow it') } : null}
+            onOpenRates={() => openApp(planAllows('pricing') ? 'pricing' : 'rates')} />}
         </div>
       </div>
 
@@ -2934,27 +4080,57 @@
         <div className="appbar-spacer"></div>
       </div>
 
-      {/* RIGHT EDGE — store + ID on the app row */}
-      <div className={'edge-rail' + (chromeCollapsed ? ' collapsed' : '')}>
-        <div className="rail-cell rail-menu"></div>
-        <div className="rail-cell rail-tenant"></div>
-        <div className="rail-cell rail-app">
-          <div className="rail-trio">
-            <button className={'mb-op rail-store' + ((editApps || wins.some(w => w.id === 'store')) ? ' on' : '')} title={(editApps || wins.some(w => w.id === 'store')) ? 'Done — close store & finish editing' : 'App Store — add, remove & upgrade apps'} onClick={toggleStore}><Ic n={(editApps || wins.some(w => w.id === 'store')) ? 'check' : 'storefront'} s={17} /></button>
-            <button className="mb-op" title="Add a verified contact" onClick={() => setAddContactOpen(true)}><Ic n="id" s={17} /></button>
-          </div>
-        </div>
-      </div>
-
       {/* DESKTOP */}
       <div id="desktop">
         {stage === 'signup-welcome' && signupHomeRef.current ? <window.CDOS.SignupHome tenant={signupHomeRef.current} owner={me.name} /> : <div className="desk-watermark"><div className="big">CD·OS</div>the operating system for exchange houses</div>}
+        {stage !== 'signup-welcome' && !wins.some(w => !w.min) && <DeskHome who={me.name} role={me.role} now={clock} tz={settings.timezone || 'America/Toronto'}
+          place={(branches.find(b => b.id === station.branchId) || {}).name || ''} cards={homeCards} onOpen={openHomeCard} isSkipped={homeSkipped} onSkip={skipHome} onRestore={() => saveHomeSkips({})} onSettled={peekCompliance} />}
         {wins.map(w => w.min ? null : (
           <Win key={w.id} win={w} meta={metaFor(w)} active={w.id === activeId} nav={winNav[w.id]}
             onFocus={focusWin} onClose={closeWin} onMin={minWin} onZoom={zoomWin} onDrag={moveWin} onResize={sizeWin} onRestore={restoreWin} onSnap={snapWin} onAdd={duplicateWin}>
             {renderApp(w.id)}
           </Win>
         ))}
+        {stage !== 'signup-welcome' && <DeskTools dayClosed={!!day.closed} can={(id) => orderedApps.includes(id) && planAllows(id)}
+          onNewDeal={quickNewDeal} onContact={() => setAddContactOpen(true)} onOpen={openApp} onSearch={() => setSearchOpen(true)}
+          held={myHeld.map(p => ({ id: p.id, customer: p.held.customer, label: dealLabel(p.held) }))} heldKeep={heldKeep} onPickUp={pickUpDeal} onDrop={(id) => dropDeal(id, true)}
+          till={(() => {
+            const ab = branches.find(b => b.id === station.branchId);
+            const at = ab && (ab.tills || []).find(t => t.id === station.tillId);
+            const toTab = (tab) => () => { setTillTab({ tab, n: Date.now() }); openApp('till'); };
+            const rows2 = [{ label: 'Count the drawer', run: toTab('count') }];
+            if (ab && at) rows2.push({ label: 'Move cash from the vault', hint: 'float', run: () => setMoveCash({ kind: 'issue', bId: ab.id, tId: at.id }) });
+            rows2.push({ label: 'Hand over to another teller', hint: 'PIN', run: () => proveMe(() => setHandover(true)) });
+            if (can('canCloseDay')) rows2.push({ label: day.closed ? 'Reopen or review the day' : 'Reconcile and close the day', run: toTab('reconcile') });
+            return { name: at ? at.name.replace(/\s+\u2014.*/, '') : '', place: ab ? ab.name : '', rows: rows2 };
+          })()} />}
+        {/* One mounted form for each deal, open or on hold. The form is the
+            coded New transaction, unchanged in how it prices and posts. */}
+        {stage === 'desktop' && window.CDOS.TxModal && dealPops.map(p => React.createElement(window.CDOS.TxModal, {
+          key: p.id, rows, clients, setClients, setRows, settings, me, log, rateVersion, cheques, setCheques, chequeSchedule,
+          onOpenCheques: () => { setChequeCaptureSig(Date.now()); openApp('cheques'); },
+          serverBacked: !!srvUser, onServerPosted: refreshLedgerFromServer,
+          prefillClient: p.prefill || undefined, prefillDeal: p.prefillDeal || undefined,
+          deskPop: true, parked: !!p.held || p.by !== me.name, onHold: (sum) => holdDeal(p.id, sum),
+          onClose: () => dropDeal(p.id), onDone: (txId) => { dropDeal(p.id); openTransaction(txId); },
+        }))}
+        {dropAsk && <div className="cd-ask-scrim" role="presentation" onMouseDown={() => setDropAsk(false)}>
+          <div role="alertdialog" aria-label="Deals on hold" className="cd-ask" onMouseDown={e => e.stopPropagation()} data-held-ask>
+            <b>{(n => n === 1 ? 'One deal on hold was not saved' : n + ' deals on hold were not saved')(myHeld.filter(p => !p.serverId).length)}</b>
+            <p>The desk could not keep {myHeld.filter(p => !p.serverId).length === 1 ? 'it' : 'them'} on the server, so signing out drops {myHeld.filter(p => !p.serverId).length === 1 ? 'it' : 'them'}. Nothing was posted and no cash moved.</p>
+            <div className="cd-ask-row">
+              <button type="button" className="cd-ask-no" onClick={() => setDropAsk(false)}>Stay</button>
+              <button type="button" className="cd-ask-yes" onClick={() => { setDropAsk(false); myHeld.filter(p => !p.serverId).forEach(p => dropDeal(p.id, true)); logout(); }}>Sign out anyway</button>
+            </div>
+          </div>
+        </div>}
+        {searchOpen && stage !== 'signup-welcome' && !deskLocked && <DeskSearch rows={rows} flags={flags} clients={clients}
+          seeDeals={orderedApps.includes('ledger') && planAllows('ledger')} seeClients={orderedApps.includes('clients') && planAllows('clients')}
+          apps={visibleApps.map(id => ({ id, title: (APPMETA[baseApp(id)] || {}).title || id, icon: (APPMETA[baseApp(id)] || {}).icon || 'grid4' }))}
+          actions={[{ title: 'New deal', sub: 'Start an exchange or a transfer', run: quickNewDeal }, { title: 'Add a verified contact', sub: 'Put a customer and their ID on file', run: () => setAddContactOpen(true) }, { title: 'Lock the desk', sub: 'Your PIN brings it back', run: () => setDeskLocked(true) }]}
+          onApp={openApp} onClient={openClientProfile} onClientDeals={openLedgerForClient} onNewDealFor={quickNewDeal} attention={homeCards} onAttention={openHomeCard}
+          onDeals={(words) => { setLedgerClient(null); setLedgerSearch({ q: words, n: Date.now() }); openApp('ledger'); }}
+          onClose={() => setSearchOpen(false)} />}
         {phoneMore && (
           <div id="phone-more" role="dialog" aria-label="More">
             {phoneMoreApps.length === 0 && <p className="phone-more-empty">No other apps for this role.</p>}
