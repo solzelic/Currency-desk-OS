@@ -9,7 +9,7 @@ import { createDb, type DbHandle } from "../src/db/index.js";
 import { seed } from "../src/seed.js";
 import { buildApp } from "../src/app.js";
 import { anySignInFlag, readSignInFlags } from "../src/auth/signin-flags.js";
-import { signInPreviewHostAllowed } from "../src/routes/signin-preview.js";
+import { signInPreviewHostAllowed, signInPreviewProcessAllowed } from "../src/routes/signin-preview.js";
 
 const require = createRequire(import.meta.url);
 const adapter = require("../../os-src/signin-adapter.js") as {
@@ -191,5 +191,46 @@ describe("design preview host gate", () => {
     }
     const unknown = await app.inject({ method: "GET", url: "/design-preview/signin/nope", headers: { host: "localhost" } });
     expect(unknown.statusCode).toBe(404);
+  });
+  it("is served only by a staging process or a local one (#809)", () => {
+    expect(signInPreviewProcessAllowed({})).toBe(true);
+    expect(signInPreviewProcessAllowed({ STAGING: "0" })).toBe(true);
+    expect(signInPreviewProcessAllowed({
+      STAGING: "1", RENDER: "true", RENDER_EXTERNAL_HOSTNAME: "currencydesk-staging.onrender.com",
+    })).toBe(true);
+    expect(signInPreviewProcessAllowed({
+      STAGING: "1", RENDER: "true", RENDER_EXTERNAL_HOSTNAME: "staging.currencydeskos.com",
+    })).toBe(true);
+    /* Live: on Render, no STAGING. */
+    expect(signInPreviewProcessAllowed({ RENDER: "true", RENDER_EXTERNAL_HOSTNAME: "currencydesk.onrender.com" })).toBe(false);
+    expect(signInPreviewProcessAllowed({ RENDER_EXTERNAL_HOSTNAME: "currencydeskos.com" })).toBe(false);
+    expect(signInPreviewProcessAllowed({ RENDER_SERVICE_ID: "srv-live" })).toBe(false);
+    /* STAGING set by mistake on live, or set to something other than "1". */
+    expect(signInPreviewProcessAllowed({ STAGING: "1", RENDER: "true", RENDER_EXTERNAL_HOSTNAME: "currencydeskos.com" })).toBe(false);
+    expect(signInPreviewProcessAllowed({ STAGING: "1", RENDER: "true", RENDER_EXTERNAL_HOSTNAME: "currencydesk.onrender.com" })).toBe(false);
+    expect(signInPreviewProcessAllowed({ STAGING: "1" })).toBe(false);
+    expect(signInPreviewProcessAllowed({ STAGING: "true" })).toBe(false);
+  });
+
+  it("404s on a live process even for the staging host and localhost (#809)", async () => {
+    const before = { RENDER: process.env.RENDER, RENDER_EXTERNAL_HOSTNAME: process.env.RENDER_EXTERNAL_HOSTNAME };
+    process.env.RENDER = "true";
+    process.env.RENDER_EXTERNAL_HOSTNAME = "currencydesk.onrender.com";
+    try {
+      for (const host of ["currencydesk-staging.onrender.com", "localhost", "127.0.0.1"]) {
+        for (const url of ["/design-preview/signin", "/design-preview/signin/", "/design-preview/signin/a"]) {
+          const res = await app.inject({ method: "GET", url, headers: { host } });
+          expect(res.statusCode, `${host} ${url}`).toBe(404);
+          expect(res.body).not.toContain("Sign-in preview");
+        }
+      }
+    } finally {
+      for (const [key, value] of Object.entries(before)) {
+        if (value == null) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+    const back = await app.inject({ method: "GET", url: "/design-preview/signin", headers: { host: "localhost" } });
+    expect(back.statusCode).toBe(200);
   });
 });

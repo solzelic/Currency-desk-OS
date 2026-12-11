@@ -1,9 +1,10 @@
 /* Design review for the sign-in frames. Fake data, no auth calls.
    The page is served only for the staging host named below, or for
    localhost. Every other host, including the live site, is 404.
-   x-forwarded-host is not a host. */
+   x-forwarded-host is not a host. The process is checked too (#809):
+   a live process never serves the page, whatever Host it is sent. */
 import type { FastifyInstance } from "fastify";
-import { requestHost } from "../auth/staging-runtime.js";
+import { isProductionRuntime, isStagingHost, requestHost } from "../auth/staging-runtime.js";
 
 export const SIGNIN_PREVIEW_STAGING_HOST = "currencydesk-staging.onrender.com";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
@@ -18,6 +19,20 @@ export function signInPreviewHostAllowed(host: string | string[] | undefined): b
   if (!name) return false;
   if (name === SIGNIN_PREVIEW_STAGING_HOST) return true;
   return LOCAL_HOSTS.has(name);
+}
+
+/* The second check (#809). The Host header comes from the request, so a
+   live process that is sent a staging or localhost Host would pass the
+   first check alone. This one reads the process's own settings, which
+   no request can change. Staging sets STAGING to exactly "1" and runs on
+   a staging hostname. A run on a laptop or in CI is not on Render at
+   all. Anything else, live included, is closed. Read on every request,
+   so nothing is cached at start-up. */
+export function signInPreviewProcessAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (isProductionRuntime(env)) return false;
+  if (env.STAGING === "1") return isStagingHost(requestHost(env.RENDER_EXTERNAL_HOSTNAME), env);
+  if (env.STAGING && env.STAGING !== "0") return false;
+  return !(env.RENDER || env.RENDER_SERVICE_ID || env.RENDER_EXTERNAL_HOSTNAME);
 }
 
 function robots(reply: { header: (k: string, v: string) => void }): void {
@@ -96,7 +111,7 @@ const STATE_PAGE = `<!DOCTYPE html>
 
 export function registerSignInPreviewRoutes(app: FastifyInstance): void {
   const guard = (host: string | string[] | undefined, reply: { code: (n: number) => { send: (b: unknown) => unknown }; header: (k: string, v: string) => void }) => {
-    if (!signInPreviewHostAllowed(host)) return deny(reply);
+    if (!signInPreviewProcessAllowed() || !signInPreviewHostAllowed(host)) return deny(reply);
     robots(reply);
     return null;
   };

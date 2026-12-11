@@ -1,3 +1,20 @@
+## The sign-in design preview also checks the process, not only the Host (#809, 12 December 2026)
+
+Before, `/design-preview/signin` was gated by the request's Host header
+alone: the staging service host or localhost. A live process that was sent
+one of those Hosts would have served the page.
+
+- `signInPreviewProcessAllowed` in `server/src/routes/signin-preview.ts`
+  reads the process's own settings. Staging (STAGING exactly "1" on a
+  staging hostname) and a local run (not on Render) may serve the page.
+  Live, and anything else on Render, gets the same 404 as an unknown host.
+- No new setting. Staging already sets STAGING to "1" for its sign-in
+  role buttons, which use the same hostname check.
+- Tests: the gate on its own for each kind of process, and the three
+  preview routes 404 for the staging and localhost Hosts when the process
+  looks like live. Checked: without the new check, that test fails.
+- Needed before any live promote of #807. Nothing else changes.
+
 ## The board rate field no longer says "Rate unavailable" before an amount (11 December 2026)
 
 On a new transaction, the Board rate field read "Rate unavailable" until an amount was typed and the server had priced it, which read like a fault. It is now empty, with "Enter an amount" in grey before an amount and "Pricing…" while the server prices it. "Rate unavailable" shows only when an amount is in and no rate came back. The field still shows the server's full rate once priced, as before. Browser only (`os-src/cdos-txmodal.jsx`), no server change, no migration. `tests/e2e/quote-truth.spec.ts` checks the pricing state.
