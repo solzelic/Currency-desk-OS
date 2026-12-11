@@ -1270,7 +1270,11 @@
   /* ---- shared 4-digit PIN gate: reused at account switch, till switch, void.
      A proper mandatory-PIN screen — dot indicators + on-screen keypad, and the
      physical keyboard works too. ---- */
-  function PinPrompt({ title, sub, name, staffId, purpose, onOk, onCancel }) {
+  /* A step-up (CD-140): with `action` and `target`, the right PIN mints a
+     token bound to that action and target, and onOk receives the server's
+     answer ({ token, expiresAt }) for the route that spends it. CD-14 asks
+     this way for a supervisor's approval of a fee cut. */
+  function PinPrompt({ title, sub, name, staffId, purpose, action, target, onOk, onCancel }) {
     const [pin, setPin] = React.useState('');
     const [err, setErr] = React.useState('');
     const [shake, setShake] = React.useState(false);
@@ -1332,11 +1336,23 @@
     const submit = async (val) => {
       if (purpose === 'switch') { await submitSwitch(val); return; }
       try {
+        const stepUp = action && target ? { action: action, target: target } : {};
         const res = await fetch('/api/staff/pin/verify', {
           method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin',
-          body: JSON.stringify(staffId ? { staffId: staffId, pin: val } : { pin: val }),
+          body: JSON.stringify(staffId ? { staffId: staffId, pin: val, ...stepUp } : { pin: val, ...stepUp }),
         });
+        if (res.ok && action) {
+          const data = await readBody(res);
+          if (!data || !data.token) { fail('The desk did not return an approval for this PIN.'); return; }
+          onOk && onOk(data);
+          return;
+        }
         if (res.ok) { onOk && onOk(); return; }
+        if (res.status === 403 && action) {
+          const data = await readBody(res);
+          fail((data && data.detail) || 'This PIN cannot approve.');
+          return;
+        }
         if (res.status === 429) { fail('Too many tries — wait a few minutes'); return; }
         if (res.status === 401) { fail(); return; }
         fail(res.status === 409 ? 'No PIN is set yet. Set one in Settings › My account.' : 'Could not check that PIN');
