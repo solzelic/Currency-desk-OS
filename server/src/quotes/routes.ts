@@ -12,6 +12,7 @@ import { currencyCode } from "../ledger/currencies.js";
 import { and, eq } from "drizzle-orm";
 import * as schema from "../db/schema.js";
 import { QuoteService } from "./service.js";
+import { attachPoolErrorHandler } from "../db/pool-error.js";
 async function staffOnTenant(db: Db, tenantId: string, staffId: string): Promise<boolean> {
   if (!tenantId || !staffId) return false;
   try {
@@ -38,7 +39,7 @@ const postBody=z.object({idempotencyKey:z.string().min(1).max(200),purpose:z.str
 /* Rates v2.5 guardrails: why a deal under its margin floor posts anyway. */
 marginOverrideReason:z.string().trim().min(1).max(1000).optional()}).refine(v=>!v.thirdParty||!!v.thirdPartyName,{message:"Third-party name is required.",path:["thirdPartyName"]}).refine(v=>v.thirdParty||!v.thirdPartyName,{message:"Third-party name requires third-party status.",path:["thirdPartyName"]});
 type Resolution={kind:"authenticated";actor:LedgerActor}|{kind:"unauthenticated"}|{kind:"scope_denied"}|{kind:"plan_denied"};
-export function registerQuoteRoutes(app:FastifyInstance,db:Db,databaseUrl:string){const pool=new pg.Pool({connectionString:databaseUrl}),service=new QuoteService(pool,undefined,(tenantId,staffId)=>staffOnTenant(db,tenantId,staffId));app.addHook("onClose",async()=>pool.end());
+export function registerQuoteRoutes(app:FastifyInstance,db:Db,databaseUrl:string){const pool=new pg.Pool({connectionString:databaseUrl});attachPoolErrorHandler(pool);const service=new QuoteService(pool,undefined,(tenantId,staffId)=>staffOnTenant(db,tenantId,staffId));app.addHook("onClose",async()=>pool.end());
 async function actor(req:FastifyRequest):Promise<Resolution>{const user=await resolveSession(db,req.cookies[SESSION_COOKIE]);if(!user)return {kind:"unauthenticated"};if((await tenantPlan(db,user.tenantId))==="basic")return {kind:"plan_denied"};const workspace=await resolveWorkspaceForUser(db,user,req.headers["x-workspace-id"],req.cookies[SESSION_COOKIE]);if(!workspace)return {kind:"scope_denied"};const current={userId:user.id,tenantId:user.tenantId,legalEntityId:user.legalEntityId,branchId:workspace.branchId,workspaceId:workspace.id,tillId:workspace.tillId,role:user.role,authorizedBranchIds:user.authorizedBranchIds};await ensureLedgerPrincipal(pool,current);return {kind:"authenticated",actor:current};}
 /* Contention that survived its retries is not a fault: the transaction
      rolled back whole and nothing was written. Answering 500 INTERNAL_ERROR

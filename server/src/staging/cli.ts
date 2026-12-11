@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import pg from "pg";
 import { isStagingRuntime } from "../auth/staging-runtime.js";
 import { runStagingPinReset } from "./pin-reset.js";
+import { attachPoolErrorHandler } from "../db/pool-error.js";
 
 type Log = { warn: (m: string) => void; error: (m: string) => void };
 
@@ -41,6 +42,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exit(2);
   }
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  attachPoolErrorHandler(pool);
   try {
     if (command === "mark-db") process.exitCode = (await markStagingDatabase(pool)) === "refused" ? 1 : 0;
     else await runStagingPinReset(pool);
