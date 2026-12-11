@@ -16,6 +16,30 @@ This re-cuts #669 onto staging. #669 was based on main and its claim lapsed
 
 Checked with `server/tests/pricing-settings-roles.test.ts`.
 
+## A dropped idle database connection no longer stops the server (CD-59, #550, 11 December 2026)
+
+Neon closes idle connections when it suspends a compute, and a deploy or
+restart drops pooled ones. When that happened to an idle client, `pg.Pool`
+emitted an `error` event that nothing listened for, and Node stopped the
+whole process. Every `pg.Pool` the server makes now has a listener
+(`attachPoolErrorHandler` in `server/src/db/pool-error.ts`): on the pool
+for idle clients, and on each client it hands out. The pool drops the dead
+client and opens a new one on the next query.
+
+The log line holds the error's name, its code and a message cut to 500
+characters with connection strings, `password=` style settings and
+`user:pass@host` removed. It never holds the client object. After boot it
+goes to the app's logger.
+
+The query that was running when a connection dropped still fails, as
+before (see 8 December: it is not run again).
+
+Pools covered: the main database, the ledger, quotes, clients, ID check
+credits, screening, the sign-in ledger pool, the demo populate and staging
+PIN reset at boot, and the ledger migrate, ledger seed and staging CLI
+scripts. Checked with `server/tests/pool-error.test.ts` and
+`server/tests/pool-error-sites.test.ts`.
+
 ## Sign out ends the server session; a closed database connection is not an application error (8 December 2026)
 
 Desk Sign out cleared the browser and left the server session open, so the
