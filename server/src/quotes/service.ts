@@ -7,6 +7,7 @@ import {
 } from "../auth/permissions.js";
 import { pairAllowed, resolvePack } from "../ledger/jurisdiction.js";
 import { assertTradeable, fixedIn, roundTo } from "../ledger/currencies.js";
+import { canadaExchangeLines } from "../ledger/canada-threshold.js";
 import { withSerializationRetry } from "../ledger/retry.js";
 import {
   LedgerError,
@@ -272,8 +273,32 @@ export class QuoteService {
         if (error instanceof LedgerError) throw error;
         throw new LedgerError("INVALID_REQUEST", cashierQuoteMessage(error));
       }
+      /* What the cash is worth for the dollar lines, so the screen shows
+         the tier the post will apply (#631). Both legs: the tier uses
+         the higher one. Null on a desk that is not Canadian. The same
+         call the post makes, with the same board mids. The time is now,
+         which is this quote's deal time. */
+      const foreignMid = (currency: string) => currency === home ? null : new Decimal(leg(currency, false).mid);
+      const line = await canadaExchangeLines(client, pack, {
+        at: new Date(),
+        from: { currency: request.from, amount: terms.input, boardMid: foreignMid(request.from) },
+        to: { currency: request.to, amount: terms.outputAmount, boardMid: foreignMid(request.to) },
+        reportLine: null,
+      });
       await client.query("COMMIT");
-      return this.forReader(role, { from: request.from, to: request.to, inputAmount: fixedIn(terms.input, request.from), outputAmount: fixedIn(terms.outputAmount, request.to), customerRate: fixed(terms.customerRate, 12), feeCad: fixed(terms.fee), spreadCad: fixed(terms.spreadCad), marketMid: fixed(terms.mid, 12), buyOrSellSide: terms.buyOrSellSide }, true);
+      return {
+        ...this.forReader(role, { from: request.from, to: request.to, inputAmount: fixedIn(terms.input, request.from), outputAmount: fixedIn(terms.outputAmount, request.to), customerRate: fixed(terms.customerRate, 12), feeCad: fixed(terms.fee), spreadCad: fixed(terms.spreadCad), marketMid: fixed(terms.mid, 12), buyOrSellSide: terms.buyOrSellSide }, true),
+        threshold: line
+          ? {
+              home: line.idHome.gte("1e15") ? null : fixed(line.idHome),
+              overEveryLine: line.incoming.overEveryLine || line.outgoing.overEveryLine,
+              source: line.recorded.source,
+              stale: line.recorded.stale,
+              rateDate: line.recorded.rateDate,
+              reason: line.recorded.reason,
+            }
+          : null,
+      };
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;

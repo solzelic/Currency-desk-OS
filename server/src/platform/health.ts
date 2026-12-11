@@ -25,6 +25,9 @@ import { stripeBillingConfig } from "../billing/stripe.js";
 import { hasHostedSite } from "../sites.js";
 import { delivery } from "../comms.js";
 import { openServerErrorCount } from "../monitoring/errors.js";
+import type { BocFeedView } from "../ledger/boc-daily.js";
+import { calendarDaysBetween, BOC_STALE_DAYS } from "../rates/boc-calendar.js";
+import { civilTodayInZone } from "../civil-date.js";
 
 export type CheckState = "ok" | "warn" | "down" | "off";
 
@@ -42,7 +45,7 @@ export interface Check {
 
 const RATES_STALE_MINUTES = 180;
 
-export async function systemHealth(db: Db): Promise<{ state: CheckState; checks: Check[] }> {
+export async function systemHealth(db: Db, boc: BocFeedView | null | undefined = undefined): Promise<{ state: CheckState; checks: Check[] }> {
   const checks: Check[] = [];
 
   /* The database. Not "can we connect" — we are already connected — but
@@ -133,6 +136,27 @@ export async function systemHealth(db: Db): Promise<{ state: CheckState; checks:
           : ageMin > RATES_STALE_MINUTES
             ? `Last pull was ${ageMin} minutes ago. Storefronts are showing rates that old.`
             : `Last pull ${ageMin} minute${ageMin === 1 ? "" : "s"} ago, from ${newest!.provider}.`,
+  });
+
+  /* The Bank of Canada rate the dollar lines are measured at. The last
+     pull and the newest date, and nothing else. No secrets. */
+  const bocAge = boc?.newestDate ? calendarDaysBetween(boc.newestDate, civilTodayInZone(new Date(), "America/Toronto")) : null;
+  const bocOld = bocAge != null && bocAge >= BOC_STALE_DAYS;
+  checks.push({
+    id: "boc",
+    title: "Bank of Canada",
+    state: boc === undefined ? "off" : boc === null ? "warn" : boc.ok === false || bocOld ? "down" : boc.lastPulled ? "ok" : "warn",
+    detail: boc === undefined
+      ? "This server has no ledger, so the Bank of Canada rate is not pulled here."
+      : boc === null
+        ? "The Bank of Canada pull could not be read."
+        : !boc.lastPulled
+          ? "No Bank of Canada pull has been recorded."
+          : boc.ok === false
+            ? `The last pull failed${boc.lastPulled ? ` at ${boc.lastPulled}` : ""}. Newest Bank of Canada date ${boc.newestDate ?? "unknown"}.`
+            : bocOld
+              ? `Last pulled ${boc.lastPulled}. Newest Bank of Canada date ${boc.newestDate}, which is ${bocAge} days old.`
+              : `Last pulled ${boc.lastPulled}. Newest Bank of Canada date ${boc.newestDate ?? "unknown"}.`,
   });
 
   /* The one that actually bit. A desk with a public address whose site
