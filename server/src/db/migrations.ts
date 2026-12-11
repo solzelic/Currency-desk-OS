@@ -150,6 +150,8 @@ export const migrations: readonly Migration[] = [
   /* 098 is the maker-checker rule on a takeover's approver (CD-140). A
      ledger table, so not run on PGlite, which has no ledger. */
   ["098_maker_checker_guard", "src/db/migrations/098_maker_checker_guard.sql"],
+  /* 099 is the PIN step-up token table (CD-140, PR 2). */
+  ["099_step_up_tokens", "src/db/migrations/099_step_up_tokens.sql"],
 ] as const;
 
 type MigrationReader = {
