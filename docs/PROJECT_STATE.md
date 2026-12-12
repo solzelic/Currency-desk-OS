@@ -2,6 +2,32 @@
 
 When a signed Didit result is refused (the shop is not a test shop, the runtime is locked, or the reference does not match), the refusal goes in the audit trail as `idv.didit_webhook_refused`. Someone holding one genuine signed body could resend it with a fresh `X-Timestamp`, and every resend added another audit row. Now each refusal is written once per Didit event and reason: the row's detail carries the event id (`didit:<session>:<status>`, no personal data) and a second copy is skipped (`server/src/idv/didit-webhook.ts`, `writeRefusalOnce`, with a transaction lock so copies arriving together don't both write). Nothing changes for a result that is applied, no table or column was added, and no stored row is changed. P3-1 (the timestamp outside the signature) is still open.
 
+## The Assistant window asks the server (CD-326, 11 December 2026)
+
+The AI Assistant window built a summary of the desk in the browser, with a
+margin figure shown to any role, and sent it to a model that only exists
+inside a design preview. On a real desk it always said it could not reach
+the model.
+
+- The window now asks `GET /api/assistant/status` when it opens and sends
+  the conversation to `POST /api/assistant/messages`
+  (`Backend.assistantStatus`, `Backend.askAssistant` in
+  `os-src/cdos-backend.js`). The server reads the book as the person signed
+  in and keeps the key.
+- `deskSnapshot` is gone, and so is the browser's margin arithmetic. The
+  window takes only `me`.
+- When the server says no (not set up, not Premium, role off), the window
+  shows the server's sentence, says Off in the header and disables the
+  input. A failed question stays on screen with a short notice and is not
+  sent again as context.
+- The starter questions are ones the server's reads can answer: the day's
+  takings, the till, the vault, what the desk holds.
+- `compliance-due-count.test.ts` no longer checks the assistant's count of
+  reportable deals, because the window no longer has one. The dash ratchet
+  drops by 5 in `cdos-apps.jsx` and the built `web/app/os.js`.
+
+Same look and layout. Needs the server route from #908. No migration.
+
 ## The desk assistant answers from the server (CD-326, 11 December 2026)
 
 The AI Assistant window called a model from inside the page, which only
