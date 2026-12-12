@@ -3732,9 +3732,33 @@
     }));
   }
 
+  /* One retry key for one attempt at one thing (CD-52, #543). The same
+     payload sent again after a failure gets the same key, so a request
+     that reached the server before the network dropped is not done twice.
+     A changed payload gets a new key. After a success, done() drops the
+     key, so the next attempt, even with the very same payload, is a new
+     request and not a replay of the earlier answer. */
+  function retryKey() {
+    var held = null;
+    function fresh() {
+      return (window.crypto && window.crypto.randomUUID)
+        ? window.crypto.randomUUID()
+        : "k" + Date.now() + Math.random().toString(16).slice(2);
+    }
+    return {
+      for: function (payload) {
+        var shape = JSON.stringify(payload);
+        if (!held || held.shape !== shape) held = { shape: shape, key: fresh() };
+        return held.key;
+      },
+      done: function () { held = null; },
+    };
+  }
+
   window.CDOS = Object.assign(window.CDOS || {}, {
     Backend: {
       request: request,
+      retryKey: retryKey,
       setWorkspace: setWorkspace,
       getWorkspace: getWorkspace,
       // the tills this session's branch has on the ledger, as the server names
@@ -17412,6 +17436,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
     });
     const [handoffOpen, setHandoffOpen] = useState(false);
     const [takeoverOpen, setTakeoverOpen] = useState(false);
+    const takeoverKeys = useRef(null);
     // the operator strip is usually the same person all day, so let it be dismissed
     // to a small chip; the owner can pop it back open when the drawer changes hands.
     const [stripOpen, setStripOpen] = useState(() => {
@@ -17635,11 +17660,15 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
       setTillBusy('handover');
       setSessionErr('');
       try {
-        const key = window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : 'ho' + Date.now();
+        /* Same counts after a failure: same key. After a success: a new
+           key next time, so a later takeover is never an old answer (CD-52). */
+        if (!takeoverKeys.current) takeoverKeys.current = window.CDOS.Backend.retryKey();
+        const key = takeoverKeys.current.for(counts);
         const result = await window.CDOS.Backend.handoverTill({
           idempotencyKey: key,
           counts
         });
+        takeoverKeys.current.done();
         clearAllCounts();
         applySession(result);
         applyBook(await window.CDOS.Backend.loadTillBalances());
