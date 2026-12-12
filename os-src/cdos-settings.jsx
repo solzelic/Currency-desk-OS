@@ -1393,7 +1393,7 @@
       const per = window.CDOS.homePerUnit ? window.CDOS.homePerUnit(c) : 0;
       return per ? (+a || 0) * per : 0;
     };
-    const expList = (() => { const list = rows || []; const today = new Date().toISOString().slice(0, 10); const ym = today.slice(0, 7), yy = today.slice(0, 4); let l = expOpts.range === 'month' ? list.filter(r => String(r.date || '').slice(0, 7) === ym) : expOpts.range === 'year' ? list.filter(r => String(r.date || '').slice(0, 4) === yy) : list.slice(); if (!expOpts.includeVoid) l = l.filter(r => r.status !== 'void'); return l; })();
+    const expList = (() => { const list = rows || []; const today = window.CDOS.deskDay(Date.now(), (window.CDOS.branchZone && window.CDOS.branchZone()) || 'America/Toronto'); const ym = today.slice(0, 7), yy = today.slice(0, 4); let l = expOpts.range === 'month' ? list.filter(r => String(r.date || '').slice(0, 7) === ym) : expOpts.range === 'year' ? list.filter(r => String(r.date || '').slice(0, 4) === yy) : list.slice(); if (!expOpts.includeVoid) l = l.filter(r => r.status !== 'void'); return l; })();
     const exportLedger = () => {
       const esc = (v) => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
       const full = expOpts.cols === 'all';
@@ -1403,7 +1403,7 @@
         ? [x.ref, x.date, x.time, x.customer, x.type, x.inCcy, x.inAmt, x.rate, x.outCcy, x.outAmt, x.fee, cad, x.teller, x.status, x.filed ? (x.filedInfo && x.filedInfo.ref || 'yes') : '', x.notes]
         : [x.ref, x.date, x.customer, x.type, (x.inAmt + ' ' + x.inCcy), (x.outAmt + ' ' + x.outCcy), x.fee, cad]).map(esc).join(','); });
       const blob = new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ledger-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ledger-' + window.CDOS.deskDay(Date.now(), (window.CDOS.branchZone && window.CDOS.branchZone()) || 'America/Toronto') + '.csv'; a.click();
       log && log('Ledger exported', expList.length + ' rows · ' + expOpts.range + (expOpts.includeVoid ? ' · incl. voided' : ''));
       setExported(true); setTimeout(() => setExported(false), 1800);
     };

@@ -125,7 +125,8 @@
   // date predicate: 2026-06-18  2026-06  >2026-06-01  a..b  today  yesterday
   function datePred(v) {
     v = String(v).toLowerCase().trim();
-    const shift = (d, n) => { const t = new Date(d); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); };
+    // civil-day arithmetic: no browser zone, so no daylight-saving slip
+    const shift = (d, n) => window.CDOS.shiftCivilDay(d, n);
     if (v === 'today') v = TODAY; else if (v === 'yesterday') v = shift(TODAY, -1);
     let m;
     if ((m = v.match(/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/))) return { fn: d => d >= m[1] && d <= m[2], label: m[1] + '→' + m[2] };

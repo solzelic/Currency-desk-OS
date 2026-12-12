@@ -351,11 +351,11 @@
        the server reads as everything this till has ever posted. */
     const bookWindow = useMemo(() => {
       if (scope.from || scope.to) {
-        const at = (d, plusDay) => {
-          const t = new Date(d + 'T00:00:00');
-          if (plusDay) t.setDate(t.getDate() + 1);
-          return t.toISOString();
-        };
+        /* A typed day starts at midnight where the branch is, not where
+           the browser is: a Toronto book read from a Jerusalem laptop
+           asked for a window seven hours off. */
+        const zone = (window.CDOS.branchZone && window.CDOS.branchZone()) || 'America/Toronto';
+        const at = (d, plusDay) => window.CDOS.midnightInZone(plusDay ? window.CDOS.shiftCivilDay(d, 1) : d, zone).toISOString();
         return { from: scope.from ? at(scope.from) : undefined, to: scope.to ? at(scope.to, true) : undefined };
       }
       const days = (RANGES.find(r => r[0] === range) || [])[2];
