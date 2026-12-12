@@ -12,6 +12,25 @@ carried tomorrow's date. The client card in New transaction started its
   way, as the Ledger already does.
 - `tests/desk-time.test.mjs` drops both baselines.
 
+## A client's ID number shows its last 4 until someone opens it (12 December 2026)
+
+Found walking staging as the owner: Omar Haddad's profile showed the whole
+passport number in the Identification card, while the ID check card under
+it said only the last 4 are shown.
+
+- `IdNumber` in `os-src/cdos-clients.jsx` shows "•••• 0334" with a Show
+  button, for the primary ID and every additional ID on the profile. Show
+  puts "ID number viewed" on the desk's activity list, as opening the scan
+  already does. Hide covers it again.
+- The edit form and the KYC export still carry the whole number, because
+  those are where staff type it and where the record is printed for a
+  file. Health cards stay hidden as before.
+- The number still lives unencrypted in the client's document row on the
+  server (the ID check keeps its own encrypted copy). Moving it is a
+  stored-data change and waits for the database question.
+
+Same look. Browser only. No migration.
+
 ## Top bar menus open over the deal pop-up (12 December 2026)
 
 With a deal open, the Notifications tray, the compliance menu and the
