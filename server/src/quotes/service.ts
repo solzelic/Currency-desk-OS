@@ -24,6 +24,7 @@ import { RATES_SYNC_HEADROOM_SECONDS, ratesSyncIntervalMs } from "../rates/sync-
 import { dealMarginPct, enforceOf, floorFor, readDeskSettings } from "../rates/guardrails.js";
 import { FEE_APPROVE_ACTION, FEE_APPROVER_ROLES, feeCheck, pricingFeeOf, type FeeCheck } from "../rates/deal-fee.js";
 import { holdForCustomer, TELLER_HOLD_MESSAGE } from "../screening/gate.js";
+import { quoteTtlSeconds } from "./ttl.js";
 
 Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 /* A currency, as a code. This was a four-way union — CAD, USD, EUR, GBP
@@ -536,7 +537,7 @@ export class QuoteService {
       const quoteId = `qt_${randomUUID()}`,
         now = new Date(),
         expiresAt = new Date(
-          now.getTime() + Number(process.env.QUOTE_TTL_SECONDS ?? 60) * 1000,
+          now.getTime() + quoteTtlSeconds() * 1000,
         );
       await client.query(
         "INSERT INTO quotes (quote_id,tenant_id,legal_entity_id,branch_id,workspace_id,till_id,customer_id,created_by,direction,from_currency,to_currency,input_amount,output_amount,market_mid,from_mid,to_mid,customer_rate,buy_or_sell_side,fee_cad,spread_cad,rate_board_publication_id,market_snapshot_id,rate_source_type,status,expires_at,created_at,supersedes_quote_id,pricing_fee_cad,fee_changed_by,fee_changed_at,fee_change_reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,'active',$24,$25,$26,$27,$28,CASE WHEN $28::text IS NULL THEN NULL ELSE now() END,$29)",

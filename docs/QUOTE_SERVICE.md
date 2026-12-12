@@ -22,7 +22,7 @@ and direction, runs `calculateQuoteTerms`, and writes nothing. The exchange
 card shows only a frozen quote: both amounts and `customerRate`. The figure
 on the card before that freeze is the preview.
 
-Active quotes expire after `QUOTE_TTL_SECONDS` (60 seconds by default).
+Active quotes expire after `QUOTE_TTL_SECONDS`: a whole number of seconds from 1 to 300, and 60 when it is missing or anything else (`server/src/quotes/ttl.ts`, CD-56).
 `RATE_BOARD_MAX_AGE_SECONDS` defaults to 300. `QUOTE_OVERRIDE_MAX_DEVIATION`
 defaults to `0.05` (5%). All money and rate response fields are decimal
 strings.
