@@ -3251,6 +3251,19 @@
       setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
       await syncTillFromServer();
     };
+    /* Search reads the deals this desk already has. Until the Ledger had
+       been opened that was none, so a deal searched for straight after
+       sign-in was "not found" (staging walk, 12 Dec). Opening search
+       fetches the book once, the same call the Ledger makes; the rows it
+       already shows stay while it loads. */
+    useEffect(() => {
+      if (!searchOpen || !srvUser || !window.CDOS.Backend || !window.CDOS.Backend.loadLedger) return;
+      let gone = false;
+      window.CDOS.Backend.loadLedger()
+        .then(serverRows => { if (!gone && Array.isArray(serverRows)) setRows(current => window.CDOS.Backend.mergeRows(current, serverRows)); })
+        .catch(() => {});
+      return () => { gone = true; };
+    }, [searchOpen, srvUser && srvUser.staffId]);
     const quickNewDeal = (forName) => {
       /* A button hands its click event here; only a name is a name. */
       const prefill = typeof forName === 'string' ? forName : '';
