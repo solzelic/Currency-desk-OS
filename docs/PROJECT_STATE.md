@@ -1,3 +1,11 @@
+## The staff PIN test no longer fails on a random audit id (11 December 2026)
+
+`server/tests/pin.test.ts` checked that the audit row for ignored staff
+PINs does not contain the PIN "4821". It stringified the whole row,
+including its random UUID, so a UUID holding "4821" failed the test with
+no PIN anywhere (seen on #906). The check now covers every field of the
+row except its id. No product change.
+
 ## The sign-in design preview also checks the process, not only the Host (#809, 12 December 2026)
 
 Before, `/design-preview/signin` was gated by the request's Host header

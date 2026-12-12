@@ -786,8 +786,11 @@ describe("a snapshot PIN cannot open someone else's account", () => {
     const added = after.filter((row) => !beforeIds.has(row.id));
     expect(added).toHaveLength(1);
     expect(added[0]?.detail).toMatchObject({ count: 2, codes: ["j.masri"] });
-    expect(JSON.stringify(added[0])).not.toContain("4821");
-    expect(JSON.stringify(added[0])).not.toContain("5566");
+    /* Check every field but the row's random id: a UUID can hold "4821"
+       by chance, which failed this test on #906 with no PIN anywhere. */
+    const { id: _id, ...kept } = added[0]!;
+    expect(JSON.stringify(kept)).not.toContain("4821");
+    expect(JSON.stringify(kept)).not.toContain("5566");
   });
 
   it("scrubs a health number on read and on save while it still strips the till PIN", async () => {
