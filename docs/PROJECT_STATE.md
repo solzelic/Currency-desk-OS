@@ -24,6 +24,19 @@ Found walking staging as the owner. Same look; wording and data only.
 
 Browser only. No migration.
 
+## A frozen quote's lapse reads in the desk's clock (12 December 2026)
+
+The New transaction pop-up said when a frozen quote lapses in the
+browser's own zone and 24-hour form, with seconds. A laptop set to
+Jerusalem showed a Toronto desk's quote lapsing seven hours later.
+
+- `os-src/cdos-desk-time.js` adds `deskTimeSeconds`, the desk clock with
+  seconds, for a clock as short as a quote's minute.
+- `os-src/cdos-txmodal.jsx` shows the lapse with it, in the desk's 12h or
+  24h setting and the branch's zone.
+- `tests/desk-time.test.mjs` checks the new helper and drops the
+  pop-up's baseline by one.
+
 ## A client's ID number shows its last 4 until someone opens it (12 December 2026)
 
 Found walking staging as the owner: Omar Haddad's profile showed the whole
