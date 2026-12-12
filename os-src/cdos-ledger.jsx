@@ -41,6 +41,10 @@
   const homeCcy = () => { const pack = deskPack(); return (pack && pack.homeCurrency) || (reportingLimit(null) || {}).currency || null; };
   const homeOf = (amt, ccy) => { const home = homeCcy(); if (!home) return null; if (ccy === home) return +amt || 0; if (home !== 'CAD') return null; const rate = crossRate('CAD', ccy); return rate ? (+amt || 0) / rate : null; };
   const fmtHome = (v) => v == null ? '—' : fmt(v, homeCcy() || 'CAD');
+  /* A total over deals in several currencies is in the desk's own money,
+     and says which: "$1,443.30" beside EUR and USD rows read as dollars of
+     nobody in particular (staging walk, 12 Dec). */
+  const fmtTotal = (v) => v == null ? fmtHome(v) : fmtHome(v) + ' ' + (homeCcy() || 'CAD');
   /* `sumHome` stood here — a total that converted every leg at today's
      board mid. Every figure that used it now goes through `sumDealHome`,
      which counts the leg that IS the desk's own currency and counts
@@ -1376,7 +1380,7 @@ ${(parseFloat(fee)||0)>0?`<div class="r"><span class="k">Commission</span><span>
           <div className="flex-1 overflow-auto px-5 py-4">
             {tab === 'volume' && (<div>
               <div className="grid grid-cols-3 gap-2 mb-4">
-                <Kpi label="Total pay-in" value={fmtHome(d.vol)} />
+                <Kpi label="Total pay-in" value={fmtTotal(d.vol)} />
                 <Kpi label="Transactions" value={d.n} />
                 <Kpi label="Avg. ticket" value={fmtHome(avgTicket)} />
               </div>
@@ -1824,7 +1828,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
             between two foreign currencies would produce a number in
             neither of them, and a total quietly missing a deal reads as
             complete — docs/ABSENT_FIGURES.md. */}
-        <StatCard label="Pay-in volume" value={stats.n ? fmtHome(stats.vol) : '—'} sub={!stats.n ? 'nothing posted in this range' : stats.unvalued ? `${stats.unvalued} deal${stats.unvalued === 1 ? '' : 's'} this book cannot value · view breakdown ›` : 'view breakdown ›'} onClick={() => stats.n && setBreakdown('volume')} />
+        <StatCard label="Pay-in volume" value={stats.n ? fmtTotal(stats.vol) : '—'} sub={!stats.n ? 'nothing posted in this range' : stats.unvalued ? `${stats.unvalued} deal${stats.unvalued === 1 ? '' : 's'} this book cannot value · view breakdown ›` : 'view breakdown ›'} onClick={() => stats.n && setBreakdown('volume')} />
         <StatCard label="Fees collected" value={stats.n ? fmtHome(stats.fees) : '—'} sub={earningsHidden ? (stats.n ? null : 'nothing posted in this range') : (stats.n ? 'view earnings ›' : 'nothing posted in this range')} onClick={earningsHidden ? undefined : () => stats.n && setBreakdown('fees')} />
         <StatCard label="Reportable deals" value={dueN > 0 ? `${dueN} open` : (stats.rpt > 0 ? 'all filed' : '0')} sub={stats.rpt > 0 ? `${stats.rpt} total` : null} flag={dueN > 0} onClick={() => setViewToggle('RPT')} active={view === 'RPT'} />
       </div>
@@ -1893,7 +1897,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         <div className="ml-auto flex items-center gap-3 text-[11.5px]" style={{ color: CD.mute, fontVariantNumeric: 'tabular-nums' }}>
           <span><b style={{ color: CD.ink }}>{result.count}</b> {result.count === 1 ? 'record' : 'records'}</span>
           <span style={{ width: 1, height: 11, background: CD.line }}></span>
-          <span>{result.posted ? fmtHome(result.vol) : '—'} <span style={{ color: CD.faint }}>vol</span></span>
+          <span>{result.posted ? fmtTotal(result.vol) : '—'} <span style={{ color: CD.faint }}>vol</span></span>
           <span>{result.posted ? fmtHome(result.fees) : '—'} <span style={{ color: CD.faint }}>fees</span></span>
         </div>
       </div>
