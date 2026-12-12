@@ -35,7 +35,7 @@ const BASELINE: Record<string, number> = {
   "design/site/CurrencyDesk Legal.dc.html": 0,
   "design/site/CurrencyDesk Mobile.dc.html": 1,
   "design/site/CurrencyDesk Site.dc.html": 0,
-  "os-src/cdos-apps.jsx": 7,
+  "os-src/cdos-apps.jsx": 2,
   "os-src/cdos-backend.js": 3,
   "os-src/cdos-base.jsx": 7,
   "os-src/cdos-branches.jsx": 31,
@@ -97,7 +97,7 @@ const BASELINE: Record<string, number> = {
   "server/src/routes/tenantState.ts": 2,
   "server/src/state/contract.ts": 1,
   "server/src/state/shape.ts": 10,
-  "web/app/os.js": 691,
+  "web/app/os.js": 686,
 };
 const FIXED: Array<[string, string]> = [
   ["os-src/cdos-branches.jsx", "Drag someone onto a branch to assign them, or onto a till to post them to that drawer"],

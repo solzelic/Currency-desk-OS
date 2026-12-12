@@ -283,6 +283,13 @@
       tillOccupant: tillOccupant,
       customerPayload: customerPayload,
       syncCustomer: syncCustomer,
+      /* CD-326. The desk assistant. The server decides who may ask. */
+      assistantStatus: function () {
+        return request("/api/assistant/status");
+      },
+      askAssistant: function (messages) {
+        return request("/api/assistant/messages", { method: "POST", body: JSON.stringify({ messages: messages }), timeoutMs: 120000 });
+      },
       previewQuote: function (payload) {
         return request("/api/quotes/preview", { method: "POST", body: JSON.stringify(payload) });
       },
