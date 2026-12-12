@@ -261,12 +261,16 @@ describe("confirm rate limit", () => {
     const ref = created.json().quote.ref as string;
     clearRateBuckets();
     const slug = "yorkfx";
+    /* Refs are minted at random from Q-1000 to Q-9999, so any ref in that
+       range can belong to a real quote in the shared test database. Q-0999
+       sits below the range and can never be minted. */
+    const absent = "Q-0999";
 
     for (let n = 1; n <= CONFIRM_MAX; n++) {
-      const res = await confirm(slug, "Q-1000", `192.0.2.${n}`);
+      const res = await confirm(slug, absent, `192.0.2.${n}`);
       expect(res.statusCode, `confirm ${n}`).toBe(404);
     }
-    const missing = await confirm(slug, "Q-1000", "192.0.2.40");
+    const missing = await confirm(slug, absent, "192.0.2.40");
     const real = await confirm(slug, ref, "192.0.2.41");
     expect(missing.statusCode).toBe(429);
     expect(real.statusCode).toBe(429);
