@@ -1,3 +1,20 @@
+## A deal number never repeats one already written (12 December 2026)
+
+A deal number is the branch's day and six characters, and it has to be
+unique across every shop. Two deals could draw the same six characters
+on the same day, and the second post failed with a server error. The
+simulated shop hit it on day 3. Once the platform posts a few thousand
+deals in a day this becomes likely.
+
+- `server/src/ledger/branch-day.ts` adds `mintTransactionRef`: it checks
+  the name is free and draws again if it is taken. The format stays
+  `CD-YYMMDD-xxxxxx`, and the id's own tail is still tried first.
+- Every place that names a deal uses it: counter deals, cheques and
+  obligations (`service.ts`, `cheques.ts`, `obligations.ts`).
+- `server/tests/deal-ref-collision.test.ts` checks the free name, the
+  redraw, a second clash and the stop after eight draws.
+- No migration and no stored data change.
+
 ## A frozen quote's lapse reads in the desk's clock (12 December 2026)
 
 The New transaction pop-up said when a frozen quote lapses in the
