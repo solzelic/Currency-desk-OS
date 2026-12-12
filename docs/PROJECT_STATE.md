@@ -11,6 +11,23 @@ Jerusalem showed a Toronto desk's quote lapsing seven hours later.
 - `tests/desk-time.test.mjs` checks the new helper and drops the
   pop-up's baseline by one.
 
+## A quote never lasts past five minutes (CD-56, #547, server part of CD-211, 11 December 2026)
+
+`QUOTE_TTL_SECONDS` was read as any number, so an hour, a day or a typo
+made a rate that could be posted long after anyone stood behind it.
+
+- `server/src/quotes/ttl.ts`: a whole number of seconds from 1 to 300 is
+  used; missing, blank, a fraction, 0, negative, over 300 or not a number
+  falls back to 60. Quote creation uses it.
+- Boot no longer refuses to start on a bad `QUOTE_TTL_SECONDS`; it warns
+  once and uses 60. The other two number settings still refuse.
+- Posting an expired quote and posting a quote twice were already refused
+  and are still tested in `quote.postgres.test.ts`, which now also checks
+  that `QUOTE_TTL_SECONDS=3600` makes a 60 second quote.
+- Not in this PR: the desk timer following the server's `expiresAt` and
+  dropping the 15 minute `rateLockMins` setting. Those change the timer and
+  Settings screens and wait for a design pass.
+
 ## Names in account emails are escaped (CD-160, CD-161, 11 December 2026)
 
 The verification email put the business name into its HTML as typed, and
