@@ -1,3 +1,20 @@
+## The sign-in design preview also checks the process, not only the Host (#809, 12 December 2026)
+
+Before, `/design-preview/signin` was gated by the request's Host header
+alone: the staging service host or localhost. A live process that was sent
+one of those Hosts would have served the page.
+
+- `signInPreviewProcessAllowed` in `server/src/routes/signin-preview.ts`
+  reads the process's own settings. Staging (STAGING exactly "1" on a
+  staging hostname) and a local run (not on Render) may serve the page.
+  Live, and anything else on Render, gets the same 404 as an unknown host.
+- No new setting. Staging already sets STAGING to "1" for its sign-in
+  role buttons, which use the same hostname check.
+- Tests: the gate on its own for each kind of process, and the three
+  preview routes 404 for the staging and localhost Hosts when the process
+  looks like live. Checked: without the new check, that test fails.
+- Needed before any live promote of #807. Nothing else changes.
+
 ## A resent Didit result writes one refusal, not one per resend (#824 P3-7, 12 December 2026)
 
 When a signed Didit result is refused (the shop is not a test shop, the runtime is locked, or the reference does not match), the refusal goes in the audit trail as `idv.didit_webhook_refused`. Someone holding one genuine signed body could resend it with a fresh `X-Timestamp`, and every resend added another audit row. Now each refusal is written once per Didit event and reason: the row's detail carries the event id (`didit:<session>:<status>`, no personal data) and a second copy is skipped (`server/src/idv/didit-webhook.ts`, `writeRefusalOnce`, with a transaction lock so copies arriving together don't both write). Nothing changes for a result that is applied, no table or column was added, and no stored row is changed. P3-1 (the timestamp outside the signature) is still open.
