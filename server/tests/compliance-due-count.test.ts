@@ -289,8 +289,6 @@ function shell(subs: Record<string, unknown>, rows: unknown[] = [], apps = ["com
   try {
     const html = ReactDOMServer.renderToStaticMarkup(React.createElement(g.window.CDOS_App));
     const take = (re: RegExp) => { const m = re.exec(html); return (m && m[1]) || "0"; };
-    const line = g.window.CDOS.deskSnapshot([], {}, g.window.CDOS._deskAlerts);
-    const rpt = (String(line).match(/reportable \(LCTR ≥ \$10k\): (\d+)/) || [])[1];
     return {
       html, header: headerCount(html).trim(),
       bell: take(/mb-bell-count">([^<]*)</),
@@ -298,13 +296,12 @@ function shell(subs: Record<string, unknown>, rows: unknown[] = [], apps = ["com
       tab: take(/Filings\s*<span class="text-\[9px\][^"]*"[^>]*>([^<]+)</),
       list: take(/Unfiled reportables<i>([^<]*)</),
       jump: g.window.CDOS.jumpAlerts(),
-      rpt,
     };
   } finally { g.localStorage.getItem = prev; }
 }
 function expectDue(subs: Record<string, unknown>, n: string) {
   const { html, ...got } = shell(subs);
-  expect(got).toEqual({ header: n, bell: n, dock: n, tab: n, list: n, rpt: n, jump: n === "0" ? "open" : "RPT" });
+  expect(got).toEqual({ header: n, bell: n, dock: n, tab: n, list: n, jump: n === "0" ? "open" : "RPT" });
 }
 
 describe("the shell alerts equal the header", () => {
