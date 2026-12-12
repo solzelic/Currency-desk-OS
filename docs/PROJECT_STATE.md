@@ -1,3 +1,19 @@
+## Top bar menus open over the deal pop-up (12 December 2026)
+
+With a deal open, the Notifications tray, the compliance menu and the
+account menu opened behind the New transaction pop-up. The pop-up is drawn
+on the page itself, so lifting the top bar inside the desk could not put
+its menus above it. Found on the overnight staging walk.
+
+- `OverDeal` in `os-src/cdos-os.jsx` draws one of these menus on a layer
+  of its own (`.mb-over-deal`, `os-src/york-os.css`) while a deal is open,
+  sized and placed like the bar or button it hangs from, so it opens where
+  it always did. With no deal open nothing changes.
+- Clicks inside the lifted menu no longer close it; text size carries over.
+- `tests/e2e/deal-pop.spec.ts` checks the tray is the thing on top.
+
+No migration. No stored data changes.
+
 ## Names in account emails are escaped (CD-160, CD-161, 11 December 2026)
 
 The verification email put the business name into its HTML as typed, and
