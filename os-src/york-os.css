@@ -4151,19 +4151,19 @@ html[data-cdtheme="dark"] .dm-seg button.on { border-color: var(--green); color:
   #os.ts-on [data-station-place], #os.ts-on [data-station-till] { font-size: calc(12px * var(--ts, 1)) !important; }
   #os.ts-on .tk-code, #os.ts-on .tk-price { font-size: calc(11px * var(--ts, 1)); }
   #os.ts-on .tk-chg, #os.ts-on .tk-badge { font-size: calc(9.5px * var(--ts, 1)); }
-  #os.ts-on .mb-menu-row { font-size: calc(13px * var(--ts, 1)); }
-  #os.ts-on .mb-menu-row small { font-size: calc(9px * var(--ts, 1)); }
+  #os.ts-on .mb-menu-row, .mb-over-deal.ts-on .mb-menu-row { font-size: calc(13px * var(--ts, 1)); }
+  #os.ts-on .mb-menu-row small, .mb-over-deal.ts-on .mb-menu-row small { font-size: calc(9px * var(--ts, 1)); }
   #os.ts-on .dm-two b { font-size: calc(13px * var(--ts, 1)); }
   #os.ts-on .dm-two i { font-size: calc(9.5px * var(--ts, 1)); }
-  #os.ts-on .bell-row-name { font-size: calc(13.5px * var(--ts, 1)); }
+  #os.ts-on .bell-row-name, .mb-over-deal.ts-on .bell-row-name { font-size: calc(13.5px * var(--ts, 1)); }
   #os.ts-on .dhome-greet b { font-size: calc(22px * var(--ts, 1)); }
   #os.ts-on .dhome-card h3 { font-size: calc(16.5px * var(--ts, 1)); }
   #os.ts-on .dhome-card p { font-size: calc(13px * var(--ts, 1)); }
   #os.ts-on .dhome-btn { font-size: calc(11px * var(--ts, 1)); }
   #os.ts-on .dhome-skip { font-size: calc(12.5px * var(--ts, 1)); }
-  #os.ts-on .tray-hd b { font-size: calc(14px * var(--ts, 1)); }
-  #os.ts-on .tray-tt b, #os.ts-on .tray-body p, #os.ts-on .tray-empty p { font-size: calc(12.5px * var(--ts, 1)); }
-  #os.ts-on .tray-tt i { font-size: calc(9.5px * var(--ts, 1)); }
+  #os.ts-on .tray-hd b, .mb-over-deal.ts-on .tray-hd b { font-size: calc(14px * var(--ts, 1)); }
+  #os.ts-on .tray-tt b, #os.ts-on .tray-body p, #os.ts-on .tray-empty p, .mb-over-deal.ts-on .tray-tt b, .mb-over-deal.ts-on .tray-body p, .mb-over-deal.ts-on .tray-empty p { font-size: calc(12.5px * var(--ts, 1)); }
+  #os.ts-on .tray-tt i, .mb-over-deal.ts-on .tray-tt i { font-size: calc(9.5px * var(--ts, 1)); }
   #os.ts-on .spot .hd input { font-size: calc(22px * var(--ts, 1)); }
   #os.ts-on .spot .tx b { font-size: calc(13px * var(--ts, 1)); }
   #os.ts-on .fbar .fb.fbsearch .lb { font-size: calc(9.5px * var(--ts, 1)); }
@@ -4213,6 +4213,11 @@ button.tk-badge:focus-visible, button.tk-badge.open { box-shadow: 0 0 0 2px rgba
   .cd-tx-overlay.desk-pop > .cd-tx { max-height: calc(100vh - 76px - var(--cdos-banner, 0px)) !important; }
   #os.deal-open #menubar { position: relative; z-index: 9300; }
 }
+/* A menu that drops from the top bar while a deal is open is drawn on a
+   layer of its own, the size and place of what it hangs from, over the
+   pop-up. The layer itself takes no clicks; the menu in it does. */
+.mb-over-deal { position: fixed; z-index: 9350; pointer-events: none; color: var(--ink); }
+.mb-over-deal > * { pointer-events: auto; }
 .fbar .fb.fbhold { width: auto; padding: 0 12px; background: #FFF8E6; border: 1px solid rgba(185,128,28,0.35); color: #6B4A12; font-family: var(--f-display); font-size: 12.5px; white-space: nowrap; }
 .fbar .fb.fbhold:hover, .fbar .fb.fbhold.on { background: #FFF4D6; }
 .fbar .fb.fbhold .lb { display: inline-flex; align-items: baseline; }
