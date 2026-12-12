@@ -571,6 +571,7 @@
     const [handoffs, setHandoffs] = useState(() => { try { return JSON.parse(localStorage.getItem(HANDOFF_KEY) || '[]') || []; } catch (e) { return []; } });
     const [handoffOpen, setHandoffOpen] = useState(false);
     const [takeoverOpen, setTakeoverOpen] = useState(false);
+    const takeoverKeys = useRef(null);
     // the operator strip is usually the same person all day, so let it be dismissed
     // to a small chip; the owner can pop it back open when the drawer changes hands.
     const [stripOpen, setStripOpen] = useState(() => { try { return localStorage.getItem('cdos_till_strip_open') !== '0'; } catch (e) { return true; } });
@@ -690,8 +691,12 @@
       setTillBusy('handover');
       setSessionErr('');
       try {
-        const key = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : ('ho' + Date.now());
+        /* Same counts after a failure: same key. After a success: a new
+           key next time, so a later takeover is never an old answer (CD-52). */
+        if (!takeoverKeys.current) takeoverKeys.current = window.CDOS.Backend.retryKey();
+        const key = takeoverKeys.current.for(counts);
         const result = await window.CDOS.Backend.handoverTill({ idempotencyKey: key, counts });
+        takeoverKeys.current.done();
         clearAllCounts();
         applySession(result);
         applyBook(await window.CDOS.Backend.loadTillBalances());
