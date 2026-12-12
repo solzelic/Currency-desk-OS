@@ -1,7 +1,7 @@
 /* ============================================================
    CurrencyDesk OS — added apps
-   • Assistant  : in-OS chat window powered by window.claude.complete,
-                  primed with a live snapshot of the desk.
+   • Assistant  : in-OS chat window. Asks the desk's server, which
+                  reads the book as the person signed in (CD-326).
    • LoanCalc   : amortised loan / payment calculator.
    Both register on window.CDOS so cdos-os.jsx can mount them.
    ============================================================ */
@@ -11,38 +11,6 @@
 
   /* steel-blue identity for the AI feature (kept low-chroma, brand-adjacent) */
   const AI = { ink: '#2f5c8a', soft: '#eaf0f7', line: '#cfdcea', mute: '#5d7a9c' };
-
-  /* ---------- live desk snapshot fed to the model ---------- */
-  function deskSnapshot(rows, clients, alerts) {
-    const live = (rows || []).filter(r => r.status !== 'void');
-    const vol = live.reduce((s, r) => s + (+r.inAmt || 0), 0);
-    const fees = live.reduce((s, r) => s + (+r.fee || 0), 0);
-    let margin = 0;
-    live.forEach(x => { if (!x.inAmt || !x.outAmt) return; const mid = (+x.inAmt) * crossRate(x.inCcy, x.outCcy); const diff = mid - (+x.outAmt); if (diff > 0) margin += diff / (perCadLive(x.outCcy) || 1); });
-    const byCcy = {}; live.forEach(x => { byCcy[x.inCcy] = (byCcy[x.inCcy] || 0) + (+x.inAmt || 0); });
-    const topCcy = Object.entries(byCcy).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, v]) => `${c} ${num(v)}`).join(', ');
-    let rates = '';
-    try {
-      const cfg = JSON.parse(localStorage.getItem('yorkfx_rates_v1') || 'null');
-      const home = (window.CDOS.deskHomeCcy && window.CDOS.deskHomeCcy()) || 'CAD';
-      const list = (typeof CUR !== 'undefined' ? CUR : []).filter(c => c.code !== home).slice(0, 8);
-      rates = list.map(c => { const r = cfg && cfg.rows && cfg.rows[c.code]; const mid = r && r.mid > 0 ? r.mid : (home === 'CAD' ? (1 / c.perCadDefault) : null); return mid ? `${c.code}=${Number(mid).toFixed(4)} ${home}` : null; }).filter(Boolean).join(', ');
-    } catch (e) {}
-    const locked = (() => { try { return localStorage.getItem('yorkfx_rates_locked') === '1'; } catch (e) { return false; } })();
-    const home = (window.CDOS.deskHomeCcy && window.CDOS.deskHomeCcy()) || 'CAD';
-    return [
-      `Records: ${live.length}. Pay-in volume: ${fmt(vol, home)}. Fees: ${fmt(fees, home)}. Est. FX margin: ${fmt(margin, home)}.`,
-      `Top pay-in currencies: ${topCcy || 'none yet'}.`,
-      `Open compliance items — reportable (LCTR ≥ $10k): ${alerts.rpt}, possible structuring: ${alerts.str}, KYC/ID gaps: ${alerts.id}.`,
-      `Mid rates (${home} per unit): ${rates || 'using defaults'}. Rate board is currently ${locked ? 'LOCKED' : 'LIVE'}.`,
-      `Clients on file: ${Object.keys(clients || {}).length}.`
-    ].join('\n');
-  }
-
-  const SYSTEM = (snap) => `You are the assistant inside CurrencyDesk OS — back-office software for a Canadian currency exchange house (a registered MSB). You help the teller/owner with their day: reading the ledger, explaining compliance (LCTR/large cash transaction reports at the CAD $10,000 threshold, 24h aggregation, structuring, KYC/ID requirements under FINTRAC), reasoning about FX margin and rates, and drafting short notes. Be concise, practical and plain-spoken — a few sentences or a tight list. Use CAD and real figures from the snapshot when relevant. You are not a lawyer; for edge cases say so briefly. Never invent transactions that aren't in the snapshot.
-
-CURRENT DESK SNAPSHOT
-${snap}`;
 
   function Bubble({ role, children }) {
     const me = role === 'user';
@@ -60,38 +28,58 @@ ${snap}`;
     );
   }
 
-  function Assistant({ rows, clients, alerts, me }) {
-    const [msgs, setMsgs] = useState([]);            // {role, content}
+  /* CD-326. The window asks the desk's server, which reads the book as the
+     person signed in and calls the model with a key only the server holds.
+     The browser sends the words and shows the answer. It builds no
+     snapshot of the desk and does no money arithmetic of its own. */
+  const ASK_FAILED = 'I could not answer just now. Nothing on the desk changed. Try again in a minute.';
+
+  function Assistant({ me }) {
+    const [msgs, setMsgs] = useState([]);            // {role, content, local?}
     const [draft, setDraft] = useState('');
     const [busy, setBusy] = useState(false);
+    /* null while asking the server; then { available, message? } */
+    const [status, setStatus] = useState(null);
     const scroller = useRef(null);
-    const snap = useMemo(() => deskSnapshot(rows, clients, alerts), [rows, clients, alerts]);
+    const backend = window.CDOS.Backend;
 
     useEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs, busy]);
 
+    useEffect(() => {
+      let live = true;
+      if (!backend || !backend.assistantStatus) { setStatus({ available: false, message: 'The assistant is not set up on this desk yet.' }); return; }
+      backend.assistantStatus()
+        .then(s => { if (live) setStatus(s && s.available ? { available: true } : { available: false, message: (s && s.message) || 'The assistant is not set up on this desk yet.' }); })
+        .catch(e => { if (live) setStatus({ available: false, message: (e && e.status === 404) ? 'The assistant is not set up on this desk yet.' : (e && e.message) || ASK_FAILED }); });
+      return () => { live = false; };
+    }, []);
+
     const CHIPS = [
-      'Summarise today’s compliance flags',
       'How much have I made so far today?',
-      'Which clients are missing ID?',
-      'Explain the $10k LCTR rule simply'
+      'How much cash is in my till?',
+      'What does the vault hold?',
+      'Which currencies do we hold the most of?'
     ];
+
+    const ready = !!(status && status.available);
 
     const send = async (text) => {
       const q = (text != null ? text : draft).trim();
-      if (!q || busy) return;
+      if (!q || busy || !ready) return;
       const next = [...msgs, { role: 'user', content: q }];
       setMsgs(next); setDraft(''); setBusy(true);
       try {
-        const primed = [
-          { role: 'user', content: SYSTEM(snap) + '\n\nReply only to my next message. Acknowledge with one short line.' },
-          { role: 'assistant', content: `Ready — I'm watching the desk for you, ${me ? me.name.split(/[ .]/)[0] : 'there'}.` },
-          ...next
-        ];
-        if (!(window.claude && window.claude.complete)) throw new Error('offline');
-        const reply = await window.claude.complete({ messages: primed });
-        setMsgs(m => [...m, { role: 'assistant', content: (reply || '').trim() || '…' }]);
+        /* Only real turns go to the server; a local notice stays on screen. */
+        const turns = next.filter(m => !m.local).slice(-20).map(m => ({ role: m.role, content: m.content }));
+        const res = await backend.askAssistant(turns);
+        const answer = (res && typeof res.answer === 'string' && res.answer.trim()) || ASK_FAILED;
+        setMsgs(m => [...m, { role: 'assistant', content: answer, local: !(res && res.answer) }]);
       } catch (e) {
-        setMsgs(m => [...m, { role: 'assistant', content: "I can't reach the model right now — this assistant only responds inside the live preview. Try again in a moment." }]);
+        const said = e && e.message && e.code !== 'NETWORK_ERROR' && e.code !== 'TIMEOUT' && e.code !== 'REQUEST_FAILED' ? e.message : ASK_FAILED;
+        /* The question stays on screen, so it is dropped from what is sent
+           next time along with this notice. */
+        setMsgs(m => [...m.slice(0, -1), { role: 'user', content: q, local: true }, { role: 'assistant', content: said, local: true }]);
+        if (e && (e.code === 'ASSISTANT_UNAVAILABLE' || e.code === 'PLAN_NOT_ENTITLED' || e.code === 'ASSISTANT_ROLE_OFF')) setStatus({ available: false, message: said });
       } finally { setBusy(false); }
     };
 
@@ -101,9 +89,11 @@ ${snap}`;
           <div className="ai-logo"><Ic n="sparkle" s={20} c="var(--cd-on-ink)" /></div>
           <div className="ai-id">
             <b>AI Assistant</b>
-            <span>CurrencyDesk OS · trained on your desk</span>
+            <span>CurrencyDesk OS · reads your desk</span>
           </div>
-          <span className="ai-status"><span className="ai-dot"></span>Live</span>
+          {ready
+            ? <span className="ai-status"><span className="ai-dot"></span>Live</span>
+            : <span className="ai-status" style={{ opacity: 0.7 }}>{status ? 'Off' : '…'}</span>}
         </div>
 
         <div className="ai-scroll" ref={scroller}>
@@ -111,10 +101,16 @@ ${snap}`;
             <div className="ai-empty">
               <div className="ai-logo big"><Ic n="sparkle" s={30} c="var(--cd-on-ink)" /></div>
               <div className="ai-empty-t">How can I help at the desk?</div>
-              <div className="ai-empty-s">Ask about the ledger, compliance, rates or margins. I read your live numbers.</div>
-              <div className="ai-chips">
-                {CHIPS.map(c => <button key={c} className="ai-chip" onClick={() => send(c)}>{c}</button>)}
+              <div className="ai-empty-s">
+                {status && !status.available
+                  ? status.message
+                  : 'Ask about your till, the vault, what the desk holds and how the day is going. I read the same figures your screens show you.'}
               </div>
+              {ready && (
+                <div className="ai-chips">
+                  {CHIPS.map(c => <button key={c} className="ai-chip" onClick={() => send(c)}>{c}</button>)}
+                </div>
+              )}
             </div>
           )}
           {msgs.map((m, i) => <Bubble key={i} role={m.role}>{m.content}</Bubble>)}
@@ -127,10 +123,10 @@ ${snap}`;
         </div>
 
         <div className="ai-bar">
-          <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={1}
+          <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={1} disabled={!ready}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder="Ask the desk assistant…" className="ai-input" />
-          <button className="ai-send" disabled={busy || !draft.trim()} onClick={() => send()} title="Send"><Ic n="send" s={16} c="var(--cd-on-ink)" /></button>
+            placeholder={ready ? 'Ask the desk assistant…' : 'The assistant is off on this desk'} className="ai-input" />
+          <button className="ai-send" disabled={busy || !ready || !draft.trim()} onClick={() => send()} title="Send"><Ic n="send" s={16} c="var(--cd-on-ink)" /></button>
         </div>
       </div>
     );
@@ -303,5 +299,5 @@ ${snap}`;
     </div>);
   }
 
-  window.CDOS = Object.assign(window.CDOS || {}, { Assistant, LoanCalc, AppStore, COMING, STORE_DESC, deskSnapshot });
+  window.CDOS = Object.assign(window.CDOS || {}, { Assistant, LoanCalc, AppStore, COMING, STORE_DESC });
 })();
