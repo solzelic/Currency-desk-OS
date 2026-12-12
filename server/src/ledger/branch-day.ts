@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import { civilTodayInZone } from "../civil-date.js";
 import { branchZone as branchZoneOnClient } from "./branch-zone.js";
@@ -36,4 +37,44 @@ export async function branchRefDay(
   now: Date,
 ): Promise<string> {
   return civilTodayInZone(now, await branchZoneOnClient(client, branchId)).slice(2).replace(/-/g, "");
+}
+
+/* A CD- reference is the branch's day and six hex characters, and it
+   is unique across every shop (ledger_transactions.transaction_ref).
+   Six characters give 16.7 million names a day. Two deals drawing the
+   same name becomes likely once the platform posts a few thousand
+   deals in one day, and the second post then failed with a 500.
+   So the name is checked before it is used, and a taken name is
+   drawn again. The id's own tail is tried first, so a reference
+   still ends in its transaction id whenever it can. */
+const REF_DRAWS = 8;
+
+export async function freeTransactionRef(
+  client: Pick<pg.PoolClient, "query">,
+  day: string,
+  transactionId: string,
+  draw: () => string = () => randomBytes(3).toString("hex"),
+): Promise<string> {
+  let tail = transactionId.slice(-6);
+  for (let attempt = 0; attempt < REF_DRAWS; attempt += 1) {
+    const ref = `CD-${day}-${tail}`;
+    const taken = await client.query(
+      "SELECT 1 FROM ledger_transactions WHERE transaction_ref = $1",
+      [ref],
+    );
+    if (!taken.rowCount) return ref;
+    tail = draw();
+  }
+  throw new Error("no free deal reference after " + REF_DRAWS + " draws");
+}
+
+/* The reference a post writes: the branch's civil day, then a free
+   six-character name. */
+export async function mintTransactionRef(
+  client: pg.PoolClient,
+  branchId: string,
+  now: Date,
+  transactionId: string,
+): Promise<string> {
+  return freeTransactionRef(client, await branchRefDay(client, branchId, now), transactionId);
 }
