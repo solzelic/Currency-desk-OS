@@ -2,6 +2,22 @@
 
 When a signed Didit result is refused (the shop is not a test shop, the runtime is locked, or the reference does not match), the refusal goes in the audit trail as `idv.didit_webhook_refused`. Someone holding one genuine signed body could resend it with a fresh `X-Timestamp`, and every resend added another audit row. Now each refusal is written once per Didit event and reason: the row's detail carries the event id (`didit:<session>:<status>`, no personal data) and a second copy is skipped (`server/src/idv/didit-webhook.ts`, `writeRefusalOnce`, with a transaction lock so copies arriving together don't both write). Nothing changes for a result that is applied, no table or column was added, and no stored row is changed. P3-1 (the timestamp outside the signature) is still open.
 
+## Top bar menus open over the deal pop-up (12 December 2026)
+
+With a deal open, the Notifications tray, the compliance menu and the
+account menu opened behind the New transaction pop-up. The pop-up is drawn
+on the page itself, so lifting the top bar inside the desk could not put
+its menus above it. Found on the overnight staging walk.
+
+- `OverDeal` in `os-src/cdos-os.jsx` draws one of these menus on a layer
+  of its own (`.mb-over-deal`, `os-src/york-os.css`) while a deal is open,
+  sized and placed like the bar or button it hangs from, so it opens where
+  it always did. With no deal open nothing changes.
+- Clicks inside the lifted menu no longer close it; text size carries over.
+- `tests/e2e/deal-pop.spec.ts` checks the tray is the thing on top.
+
+No migration. No stored data changes.
+
 ## Till times follow the desk's clock (12 December 2026)
 
 The Cash Drawer wrote its own times. The session line and "since" said
