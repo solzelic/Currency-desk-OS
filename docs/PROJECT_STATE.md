@@ -21,6 +21,32 @@ grey.
 - Staging still needs a fresh board, or market sync on, for demos to
   price (part 3 of #810, not code).
 
+## The Assistant window asks the server (CD-326, 11 December 2026)
+
+The AI Assistant window built a summary of the desk in the browser, with a
+margin figure shown to any role, and sent it to a model that only exists
+inside a design preview. On a real desk it always said it could not reach
+the model.
+
+- The window now asks `GET /api/assistant/status` when it opens and sends
+  the conversation to `POST /api/assistant/messages`
+  (`Backend.assistantStatus`, `Backend.askAssistant` in
+  `os-src/cdos-backend.js`). The server reads the book as the person signed
+  in and keeps the key.
+- `deskSnapshot` is gone, and so is the browser's margin arithmetic. The
+  window takes only `me`.
+- When the server says no (not set up, not Premium, role off), the window
+  shows the server's sentence, says Off in the header and disables the
+  input. A failed question stays on screen with a short notice and is not
+  sent again as context.
+- The starter questions are ones the server's reads can answer: the day's
+  takings, the till, the vault, what the desk holds.
+- `compliance-due-count.test.ts` no longer checks the assistant's count of
+  reportable deals, because the window no longer has one. The dash ratchet
+  drops by 5 in `cdos-apps.jsx` and the built `web/app/os.js`.
+
+Same look and layout. Needs the server route from #908. No migration.
+
 ## The desk assistant answers from the server (CD-326, 11 December 2026)
 
 The AI Assistant window called a model from inside the page, which only
