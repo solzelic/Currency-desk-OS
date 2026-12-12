@@ -2,6 +2,22 @@
 
 When a signed Didit result is refused (the shop is not a test shop, the runtime is locked, or the reference does not match), the refusal goes in the audit trail as `idv.didit_webhook_refused`. Someone holding one genuine signed body could resend it with a fresh `X-Timestamp`, and every resend added another audit row. Now each refusal is written once per Didit event and reason: the row's detail carries the event id (`didit:<session>:<status>`, no personal data) and a second copy is skipped (`server/src/idv/didit-webhook.ts`, `writeRefusalOnce`, with a transaction lock so copies arriving together don't both write). Nothing changes for a result that is applied, no table or column was added, and no stored row is changed. P3-1 (the timestamp outside the signature) is still open.
 
+## Names in account emails are escaped (CD-160, CD-161, 11 December 2026)
+
+The verification email put the business name into its HTML as typed, and
+the password reset and CurrencyDesk ID emails did the same with the staff
+name, sign-in ID, temporary password and ID. A name with `<` or `&` in it
+could break the email or carry markup into it.
+
+- `verificationEmail`, `tempPasswordEmail` and `cdIdEmail` in
+  `server/src/email.ts` now pass every interpolated value through `esc`
+  from `server/src/emails/design.ts`, the same helper the designed emails
+  use. The plain-text bodies and subjects are unchanged.
+- `server/tests/account-email-escaping.test.ts` sends a hostile name
+  through each one.
+
+No migration. No change to who receives these emails or when.
+
 ## The Assistant window asks the server (CD-326, 11 December 2026)
 
 The AI Assistant window built a summary of the desk in the browser, with a
