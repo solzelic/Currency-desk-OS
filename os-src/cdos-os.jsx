@@ -3736,7 +3736,7 @@
         case 'settings': return <SettingsView {...{ perms, setPerms, settings, setSettings, me, transfersOn, moreRoom: chromeCollapsed, setMoreRoom: setChromeCollapsed, serverRole: srvUser && srvUser.role, serverStaffId: srvUser && srvUser.staffId, log, tickerCfg, setTicker, branches, setBranches, branchMoves, setBranchMoves, jump: settingsJump, rows, setRows, clients, setClients, onOpenLedger: () => openApp('ledger'), askPin, reqPin, station, onSignOut: logout }} />;
         case 'calc': return <Calc settings={settings} />;
         case 'loan': return <LoanCalc />;
-        case 'assistant': return <Assistant rows={rows} clients={clients} alerts={alerts} me={me} />;
+        case 'assistant': return <Assistant me={me} />;
         case 'reports': return <Reports rows={rows} clients={clients} settings={settings} me={me} baseline={baseline} receipts={receipts} day={day} station={station} branches={branches} openSignal={reportOpen} />;
         case 'pricing': return <Pricing settings={settings} setSettings={setSettings} me={me} log={log} serverRole={srvUser ? srvUser.role : null} />;
         case 'store': return <AppStore installed={storeInstalled} available={storeAvailable} locked={storeLocked} plan={activePlan} coming={COMING || []} onAdd={restoreApp} onRemove={removeApp} onOpen={openApp} onUpgrade={() => openSettingsTab('billing')} />;
