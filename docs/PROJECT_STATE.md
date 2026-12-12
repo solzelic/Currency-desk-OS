@@ -6,6 +6,83 @@ including its random UUID, so a UUID holding "4821" failed the test with
 no PIN anywhere (seen on #906). The check now covers every field of the
 row except its id. No product change.
 
+## Till times follow the desk's clock (12 December 2026)
+
+The Cash Drawer wrote its own times. The session line and "since" said
+"07:15 p.m." in 12-hour form while "Last counted" said "19:15", and both
+used the browser's zone, so a laptop in another zone showed another hour
+for the same Toronto till.
+
+- `clockOf`, `atLabel` and the closed-at stamp in `os-src/cdos-till.jsx`
+  now call `window.CDOS.deskTime` and `deskStamp` with the desk's Time
+  format setting and the branch zone, like the rest of the desk.
+- `tests/desk-time.test.mjs` drops the till from the baseline of screens
+  that still format times themselves.
+
+No migration. Stored stamps are unchanged.
+
+## A till takeover never replays an earlier takeover's answer (CD-52, #543, 11 December 2026)
+
+Taking over a till made a fresh retry key on every press. So a retry after
+the network dropped could hand the till over twice, and nothing kept a
+later takeover from being an old answer if a key were ever reused.
+
+- `window.CDOS.Backend.retryKey()` (`os-src/cdos-backend.js`) keeps one key
+  for one attempt: the same counts sent again after a failure get the same
+  key, changed counts get a new one, and `done()` after a success drops it,
+  so the next takeover, even with the very same counts, is a new request.
+- The till's Take over sheet (`os-src/cdos-till.jsx`) uses it.
+- `server/tests/till-takeover-key.test.ts` runs the real backend file and
+  checks all three cases, and that the source and the built desk use it.
+
+## A simulated shop runs ten days, and the structuring watch keeps to its seven days (CD-323, second slice, 12 December 2026)
+
+Builds on the first slice. Still sandboxed: nothing runs on staging or live,
+and nothing is added to the database's shape.
+
+- `planRun` in `server/src/simulation/generate.ts` plans ten days, oldest
+  first, each one a `planDay`, from one seed.
+- Two plants cross days. "Spread" is four deals on four days, all inside
+  the seven-day window, so the watch must name that customer with all four
+  deals and their exact total. "Edge" is three deals eight to ten days
+  back and one today: together over the line, but only one is inside the
+  window, so the watch must not name it. Each day's own plant must be
+  named while its day is inside the window and not after.
+- The test posts each day through the real quote and post routes, then
+  moves that day back in time in its own database (the deal-row trigger is
+  off for that one statement, as other ledger suites do for clean-up).
+  The books must still reconcile across all ten days.
+- Checked against a wrong window: with the watch set to ten days, the test
+  fails.
+- Still to come: business-date close and open between days, five shops,
+  five years, more plant kinds, and the filing block for a simulated shop
+  (needs a database change, held).
+
+## A simulated shop runs a day through the real routes (CD-323, first slice, 11 December 2026)
+
+A first, sandboxed piece of the simulation harness. Nothing runs on staging
+or live, and nothing is added to the database's shape.
+
+- `server/src/simulation/generate.ts` plans one shop's day from a seed: the
+  same seed always plans the same day. Customers have messy names (stray
+  spaces, odd case, accents) and every one starts with `SIM `. Amounts carry
+  odd cents. Deals buy and sell USD, EUR and GBP against CAD.
+- A plan carries its plants, problems put there on purpose. This slice
+  plants structuring: four cash deals from one customer, each under the
+  CAD 3,000 ID line and the CAD 10,000 reporting line, together over it.
+  Normal customers stay under a third of the line for the whole day, so
+  only a plant can be flagged.
+- `server/src/simulation/check.ts` holds the read-only checks: every deal
+  has a journal, every journal balances, and the till holds its opening
+  plus its movements, per currency.
+- `server/tests/simulation-shop.postgres.test.ts` runs the day through
+  `POST /api/quotes` and `/post` on a test shop in its own database, then
+  asks for all three checks and for the structuring watch to name the
+  planted customer and nobody else.
+- Still to come: many days with business-date close and open, five shops,
+  five years, more plant kinds, and a hard block on filing for a simulated
+  shop, which needs its own marker on the shop (a database change, held).
+
 ## A quote never lasts past five minutes (CD-56, #547, server part of CD-211, 11 December 2026)
 
 `QUOTE_TTL_SECONDS` was read as any number, so an hour, a day or a typo
