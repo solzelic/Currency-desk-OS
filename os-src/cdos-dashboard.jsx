@@ -258,7 +258,13 @@
       const cl = {};
       live.forEach(r => { const k = r.customer || '—'; const c = cl[k] || (cl[k] = { name: k, vol: 0, earn: 0, n: 0 }); c.vol += (homeOf(r.inAmt, r.inCcy) || 0); c.earn += earnOf(r); c.n++; });
       const topClients = Object.values(cl).sort((a, b) => b.vol - a.vol).slice(0, 5);
-      const tl = {}; live.forEach(r => { tl[r.teller || '—'] = (tl[r.teller || '—'] || 0) + earnOf(r); });
+      /* The ledger names who posted a deal by a tenant-scoped principal
+         id ("tnt-yorkfx:m.costa"). Shown as the person on the staff list,
+         as Reports does, else the bare staff id. Walk of 12 Dec: Desk
+         performance printed the raw id. */
+      const roster = (settings && Array.isArray(settings.employees) && settings.employees.length) ? settings.employees : (window.CDOS.STAFF || []);
+      const personOf = (id) => { const sid = String(id == null ? '' : id).split(':').pop(); if (!sid) return '—'; const f = roster.find(x => x && (x.staffId === sid || x.name === sid)); return (f && f.name) || sid; };
+      const tl = {}; live.forEach(r => { const who = personOf(r.teller); tl[who] = (tl[who] || 0) + earnOf(r); });
       const tellers = Object.entries(tl).sort((a, b) => b[1] - a[1]);
       const corrM = {}; live.forEach(r => { const k = r.inCcy + ' → ' + r.outCcy; const c = corrM[k] || (corrM[k] = { route: k, vol: 0, n: 0 }); c.vol += (homeOf(r.inAmt, r.inCcy) || 0); c.n++; });
       const corridors = Object.values(corrM).sort((a, b) => b.vol - a.vol).slice(0, 5);
