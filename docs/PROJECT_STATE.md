@@ -21,6 +21,20 @@ had never published a rate for them, while the Rates board quoted all three.
 
 Read only. No migration, no stored data changed.
 
+## The till picker names who holds a till, not "you" for wherever this desk points (12 December 2026)
+
+Found walking staging as the owner: the till drop-down said "Till 1 · you"
+while the deal pop-up and the Cash drawer both said m.costa held Till 1
+(an open session since Dec 9). The picker wrote "you" for whichever till
+this desk was pointed at, whoever the ledger said was on it.
+
+- `StationSwitcher` in `os-src/cdos-os.jsx` now says "you" only when the
+  ledger's open session on that till is this person's, or nobody's. When it
+  is someone else's, the line reads "Till 1 · m.costa on now, you are
+  pointed here", so all three places name the same person.
+- A session open for days is not flagged yet; that is in the till and vault
+  rework draft for Sol's review.
+
 ## Small fixes from the staging walk: search, rates panel, ledger totals, Desk performance (12 December 2026)
 
 Found walking staging as the owner. Same look; wording and data only.
