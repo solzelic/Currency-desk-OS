@@ -1456,7 +1456,7 @@
     publishedBook, applyBook, bookSig,
     defaultBaseline, defaultReceipts, holdings,
     /* the two "todays", kept apart on purpose — see the note above */
-    wallClock, businessDate, setBusinessDate, refreshBusinessDate, businessDayWindow,
+    wallClock, businessDate, setBusinessDate, refreshBusinessDate, businessDayWindow, midnightInZone, shiftCivilDay,
     /* the one reporting line, and the pack it comes from */
     reportingLimit, overReportingLimit, identificationLimit,
     deskPack, deskReports, deskIdLines, deskIdThresholds, setDeskIdThresholds, setDeskPack, refreshJurisdiction, useDeskFacts,

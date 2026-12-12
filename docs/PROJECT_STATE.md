@@ -1,3 +1,19 @@
+## Day counts on the desk ignore the browser's zone (12 December 2026)
+
+Three screens counted days in the browser's own time zone. On a laptop set
+to Jerusalem (UTC+2), Cash a cheque showed "At risk until" a day early, and
+a custom date range in Reports asked the book for a window starting at
+Jerusalem midnight instead of the branch's. Search's "yesterday" could slip
+a day across a daylight-saving change.
+
+- `midnightInZone` and `shiftCivilDay` in `os-src/cdos-base.jsx` are now on
+  `window.CDOS`. Cheques and Search shift days with `shiftCivilDay`; the
+  Reports custom window starts and ends at midnight in the branch's zone.
+- `tests/desk-time.test.mjs` drops the Cheques and Search baseline entries.
+
+No migration. The server still sets the stored hold date; this is the
+preview and the query window only.
+
 ## Names in account emails are escaped (CD-160, CD-161, 11 December 2026)
 
 The verification email put the business name into its HTML as typed, and

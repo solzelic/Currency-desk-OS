@@ -2855,6 +2855,8 @@
     setBusinessDate,
     refreshBusinessDate,
     businessDayWindow,
+    midnightInZone,
+    shiftCivilDay,
     /* the one reporting line, and the pack it comes from */
     reportingLimit,
     overReportingLimit,
@@ -30411,11 +30413,8 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
   // date predicate: 2026-06-18  2026-06  >2026-06-01  a..b  today  yesterday
   function datePred(v) {
     v = String(v).toLowerCase().trim();
-    const shift = (d, n) => {
-      const t = new Date(d);
-      t.setDate(t.getDate() + n);
-      return t.toISOString().slice(0, 10);
-    };
+    // civil-day arithmetic: no browser zone, so no daylight-saving slip
+    const shift = (d, n) => window.CDOS.shiftCivilDay(d, n);
     if (v === 'today') v = TODAY;else if (v === 'yesterday') v = shift(TODAY, -1);
     let m;
     if (m = v.match(/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/)) return {
@@ -44884,11 +44883,10 @@ var CDOS_CHEQUE_FEE = (function () {
   const Portal = ({
     children
   }) => ReactDOM.createPortal(children, document.body);
-  const addDays = (date, n) => {
-    const d = new Date(date + 'T00:00:00');
-    d.setDate(d.getDate() + (+n || 0));
-    return d.toISOString().slice(0, 10);
-  };
+  /* A hold is counted in civil days. The browser's own zone is not part of
+     it: at UTC+2, local midnight is the day before in UTC, and the slice
+     showed the release a day early. */
+  const addDays = (date, n) => window.CDOS.shiftCivilDay(date, +n || 0);
   const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
 
   /* ---- default fee schedule by cheque type (editable in the Fee schedule tab) ---- */
@@ -57898,11 +57896,11 @@ ${(filing.map || []).map(blockHTML).join('')}
        the server reads as everything this till has ever posted. */
     const bookWindow = useMemo(() => {
       if (scope.from || scope.to) {
-        const at = (d, plusDay) => {
-          const t = new Date(d + 'T00:00:00');
-          if (plusDay) t.setDate(t.getDate() + 1);
-          return t.toISOString();
-        };
+        /* A typed day starts at midnight where the branch is, not where
+           the browser is: a Toronto book read from a Jerusalem laptop
+           asked for a window seven hours off. */
+        const zone = window.CDOS.branchZone && window.CDOS.branchZone() || 'America/Toronto';
+        const at = (d, plusDay) => window.CDOS.midnightInZone(plusDay ? window.CDOS.shiftCivilDay(d, 1) : d, zone).toISOString();
         return {
           from: scope.from ? at(scope.from) : undefined,
           to: scope.to ? at(scope.to, true) : undefined
