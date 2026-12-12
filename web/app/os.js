@@ -9666,7 +9666,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     };
     const expList = (() => {
       const list = rows || [];
-      const today = new Date().toISOString().slice(0, 10);
+      const today = window.CDOS.deskDay(Date.now(), window.CDOS.branchZone && window.CDOS.branchZone() || 'America/Toronto');
       const ym = today.slice(0, 7),
         yy = today.slice(0, 4);
       let l = expOpts.range === 'month' ? list.filter(r => String(r.date || '').slice(0, 7) === ym) : expOpts.range === 'year' ? list.filter(r => String(r.date || '').slice(0, 4) === yy) : list.slice();
@@ -9690,7 +9690,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'ledger-' + new Date().toISOString().slice(0, 10) + '.csv';
+      a.download = 'ledger-' + window.CDOS.deskDay(Date.now(), window.CDOS.branchZone && window.CDOS.branchZone() || 'America/Toronto') + '.csv';
       a.click();
       log && log('Ledger exported', expList.length + ' rows · ' + expOpts.range + (expOpts.includeVoid ? ' · incl. voided' : ''));
       setExported(true);
@@ -37621,7 +37621,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       const h = live.filter(r => r.customer === name);
       const home = deskHome();
       const winDays = settings && settings.structuringDays || 30;
-      const cutoff = new Date(Date.now() - winDays * 86400000).toISOString().slice(0, 10);
+      const cutoff = window.CDOS.deskDay(Date.now() - winDays * 86400000, window.CDOS.branchZone && window.CDOS.branchZone() || 'America/Toronto');
       let total = 0,
         windowCad = 0,
         unknown = false;

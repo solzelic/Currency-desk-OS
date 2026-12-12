@@ -1,3 +1,17 @@
+## Ledger export and the client card count the desk's day (12 December 2026)
+
+Two places took "today" from the UTC clock. After 7 pm in Toronto the
+ledger export's "This month" and "This year" picked the next UTC day, so
+on the last evening of a month it found nothing, and the file name
+carried tomorrow's date. The client card in New transaction started its
+30-day deal window from the UTC day too.
+
+- `os-src/cdos-settings.jsx` takes the export's today and file date
+  from `deskDay` in the branch's zone.
+- `os-src/cdos-txmodal.jsx` starts the client card's window the same
+  way, as the Ledger already does.
+- `tests/desk-time.test.mjs` drops both baselines.
+
 ## Day counts on the desk ignore the browser's zone (12 December 2026)
 
 Three screens counted days in the browser's own time zone. On a laptop set

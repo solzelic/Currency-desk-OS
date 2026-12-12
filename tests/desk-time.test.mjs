@@ -140,8 +140,7 @@ const BASELINE = {
   "os-src/cdos-backend.js": { time: 0, day: 1 },
   "os-src/cdos-import.jsx": { time: 0, day: 2 },
   "os-src/cdos-kyc.jsx": { time: 0, day: 1 },
-  "os-src/cdos-settings.jsx": { time: 0, day: 2 },
-  "os-src/cdos-txmodal.jsx": { time: 1, day: 1 },
+  "os-src/cdos-txmodal.jsx": { time: 1, day: 0 },
 };
 
 const TIME = /toLocaleTimeString/g;
