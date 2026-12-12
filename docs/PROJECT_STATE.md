@@ -1,3 +1,12 @@
+## Browser test screenshots are kept from every run (CD-98, #586, part of CD-205, 11 December 2026)
+
+- `tests/e2e/idv-counter.spec.ts` wrote its screenshots to
+  `/opt/cursor/artifacts`, a folder that exists on one machine only. They
+  now go to `test-results/idv-counter-shots` (or `SCREENSHOT_DIR`).
+- The browser job uploads `playwright-report/` and `test-results/` on every
+  run, not only a failed one, so a green run's screenshots can be checked.
+- `server/tests/e2e-shot-paths.test.ts` keeps both true.
+
 ## Small fixes from the staging walk: search, rates panel, ledger totals, Desk performance (12 December 2026)
 
 Found walking staging as the owner. Same look; wording and data only.
