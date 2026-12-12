@@ -17,6 +17,54 @@ it said only the last 4 are shown.
 
 Same look. Browser only. No migration.
 
+## A simulated shop runs ten days, and the structuring watch keeps to its seven days (CD-323, second slice, 12 December 2026)
+
+Builds on the first slice. Still sandboxed: nothing runs on staging or live,
+and nothing is added to the database's shape.
+
+- `planRun` in `server/src/simulation/generate.ts` plans ten days, oldest
+  first, each one a `planDay`, from one seed.
+- Two plants cross days. "Spread" is four deals on four days, all inside
+  the seven-day window, so the watch must name that customer with all four
+  deals and their exact total. "Edge" is three deals eight to ten days
+  back and one today: together over the line, but only one is inside the
+  window, so the watch must not name it. Each day's own plant must be
+  named while its day is inside the window and not after.
+- The test posts each day through the real quote and post routes, then
+  moves that day back in time in its own database (the deal-row trigger is
+  off for that one statement, as other ledger suites do for clean-up).
+  The books must still reconcile across all ten days.
+- Checked against a wrong window: with the watch set to ten days, the test
+  fails.
+- Still to come: business-date close and open between days, five shops,
+  five years, more plant kinds, and the filing block for a simulated shop
+  (needs a database change, held).
+
+## A simulated shop runs a day through the real routes (CD-323, first slice, 11 December 2026)
+
+A first, sandboxed piece of the simulation harness. Nothing runs on staging
+or live, and nothing is added to the database's shape.
+
+- `server/src/simulation/generate.ts` plans one shop's day from a seed: the
+  same seed always plans the same day. Customers have messy names (stray
+  spaces, odd case, accents) and every one starts with `SIM `. Amounts carry
+  odd cents. Deals buy and sell USD, EUR and GBP against CAD.
+- A plan carries its plants, problems put there on purpose. This slice
+  plants structuring: four cash deals from one customer, each under the
+  CAD 3,000 ID line and the CAD 10,000 reporting line, together over it.
+  Normal customers stay under a third of the line for the whole day, so
+  only a plant can be flagged.
+- `server/src/simulation/check.ts` holds the read-only checks: every deal
+  has a journal, every journal balances, and the till holds its opening
+  plus its movements, per currency.
+- `server/tests/simulation-shop.postgres.test.ts` runs the day through
+  `POST /api/quotes` and `/post` on a test shop in its own database, then
+  asks for all three checks and for the structuring watch to name the
+  planted customer and nobody else.
+- Still to come: many days with business-date close and open, five shops,
+  five years, more plant kinds, and a hard block on filing for a simulated
+  shop, which needs its own marker on the shop (a database change, held).
+
 ## A quote never lasts past five minutes (CD-56, #547, server part of CD-211, 11 December 2026)
 
 `QUOTE_TTL_SECONDS` was read as any number, so an hour, a day or a typo
