@@ -133,7 +133,6 @@ const BASELINE = {
   "os-src/cdos-import.jsx": { time: 0, day: 2 },
   "os-src/cdos-kyc.jsx": { time: 0, day: 1 },
   "os-src/cdos-settings.jsx": { time: 0, day: 2 },
-  "os-src/cdos-till.jsx": { time: 2, day: 0 },
   "os-src/cdos-txmodal.jsx": { time: 2, day: 1 },
 };
 
