@@ -30812,7 +30812,7 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
   /* A total over deals in several currencies is in the desk's own money,
      and says which: "$1,443.30" beside EUR and USD rows read as dollars of
      nobody in particular (staging walk, 12 Dec). */
-  const fmtTotal = v => v == null ? '—' : fmt(v, homeCcy() || 'CAD') + ' ' + (homeCcy() || 'CAD');
+  const fmtTotal = v => v == null ? fmtHome(v) : fmtHome(v) + ' ' + (homeCcy() || 'CAD');
   /* `sumHome` stood here — a total that converted every leg at today's
      board mid. Every figure that used it now goes through `sumDealHome`,
      which counts the leg that IS the desk's own currency and counts
