@@ -201,7 +201,11 @@ test("switching tills moves the ledger, and the count lands on the till the scre
     await expect(page.getByText(/Session #\d+ open/)).toBeVisible({ timeout: 20_000 });
   }
 
-  await page.locator('button:has-text("CAD")').first().click();
+  /* The CAD row of the Cash Drawer itself. Other windows on the desk can
+     carry a CAD button too (the Ledger's volume card names the desk's
+     currency), so the row is looked for inside the drawer's own window. */
+  const drawer = page.locator(".win").filter({ hasText: /ledger till/i }).last();
+  await drawer.locator('button:has-text("CAD")').first().click();
   await page.getByRole("button", { name: /Enter total/i }).first().click();
   await page.locator('input[placeholder="0.00"]').first().fill(COUNTED);
   await page.getByRole("button", { name: /Save count/i }).first().click();
