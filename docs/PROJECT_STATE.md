@@ -2,6 +2,25 @@
 
 When a signed Didit result is refused (the shop is not a test shop, the runtime is locked, or the reference does not match), the refusal goes in the audit trail as `idv.didit_webhook_refused`. Someone holding one genuine signed body could resend it with a fresh `X-Timestamp`, and every resend added another audit row. Now each refusal is written once per Didit event and reason: the row's detail carries the event id (`didit:<session>:<status>`, no personal data) and a second copy is skipped (`server/src/idv/didit-webhook.ts`, `writeRefusalOnce`, with a transaction lock so copies arriving together don't both write). Nothing changes for a result that is applied, no table or column was added, and no stored row is changed. P3-1 (the timestamp outside the signature) is still open.
 
+## A client's ID number shows its last 4 until someone opens it (12 December 2026)
+
+Found walking staging as the owner: Omar Haddad's profile showed the whole
+passport number in the Identification card, while the ID check card under
+it said only the last 4 are shown.
+
+- `IdNumber` in `os-src/cdos-clients.jsx` shows "•••• 0334" with a Show
+  button, for the primary ID and every additional ID on the profile. Show
+  puts "ID number viewed" on the desk's activity list, as opening the scan
+  already does. Hide covers it again.
+- The edit form and the KYC export still carry the whole number, because
+  those are where staff type it and where the record is printed for a
+  file. Health cards stay hidden as before.
+- The number still lives unencrypted in the client's document row on the
+  server (the ID check keeps its own encrypted copy). Moving it is a
+  stored-data change and waits for the database question.
+
+Same look. Browser only. No migration.
+
 ## Top bar menus open over the deal pop-up (12 December 2026)
 
 With a deal open, the Notifications tray, the compliance menu and the
