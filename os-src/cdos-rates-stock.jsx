@@ -51,7 +51,7 @@
       byCode[c.currency] = { qty: Number(c.quantity), basis: n(c.costBasisHome), cost: n(c.avgCostHome), market: n(c.marketValueHome), gain: n(c.unrealizedPnlHome),
         vault: c.vault ? Number(c.vault.quantity) : 0, till: c.till ? Number(c.till.quantity) : 0 };
     });
-    return { hasCost: 'costBasisHome' in pos, byCode, unpriced: pos.unpricedCurrencies || [],
+    return { hasCost: 'costBasisHome' in pos, byCode, unpriced: pos.unpricedCurrencies || [], unvalued: pos.unvaluedCurrencies || [],
       totals: { basis: n(pos.costBasisHome), market: n(pos.marketValueHome), gain: n(pos.unrealizedPnlHome) } };
   }
 
@@ -226,8 +226,8 @@
     const lowList = lines.filter(l => l.status !== 'ok').map(l => l.c);
     const big = (v, tone) => css('font-family:var(--m);font-size:20px;font-weight:700;margin-top:5px;color:' + tone + ';');
     const stats = [
-      { label: 'Cash at cost', value: totCost !== null ? home + ' ' + money(totCost) : '·', note: pos.hasCost ? 'What you paid for everything on hand' : 'Your role does not see what the cash cost', vStyle: big(0, 'var(--ink)') },
-      { label: 'At market', value: totMkt !== null ? home + ' ' + money(totMkt) : '·', note: totMkt !== null ? 'At the rates you last published' : 'Not known for every currency held', vStyle: big(0, 'var(--primary-deep)') },
+      { label: 'Cash at cost', value: totCost !== null ? home + ' ' + money(totCost) : '·', note: !pos.hasCost ? 'Your role does not see what the cash cost' : totCost !== null ? 'What you paid for everything on hand' : pos.unpriced.length ? 'No cost recorded for ' + pos.unpriced.join(', ') : 'Not known for every currency held', vStyle: big(0, 'var(--ink)') },
+      { label: 'At market', value: totMkt !== null ? home + ' ' + money(totMkt) : '·', note: totMkt !== null ? 'At the rates you last published' : pos.unvalued.length ? 'No published rate for ' + pos.unvalued.join(', ') : 'Not known for every currency held', vStyle: big(0, 'var(--primary-deep)') },
       { label: 'If sold at market', value: totGain !== null ? (totGain >= 0 ? '+' : '−') + home + ' ' + money(Math.abs(totGain)) : '·', note: 'Before spread or fees', vStyle: big(0, totGain !== null && totGain < 0 ? 'var(--clay)' : 'var(--primary-deep)') },
       { label: 'Running low', value: String(lowList.length), note: lowList.length ? lowList.join(', ') + ' below the line' : 'Nothing below its reorder point', vStyle: big(0, lowList.length ? 'var(--clay)' : 'var(--ink)') },
     ];

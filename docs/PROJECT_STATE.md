@@ -15,6 +15,30 @@ Found walking staging as the owner.
 - Cancel on a started deal now asks "Discard this deal?" on a desk too, as
   it already did on a phone. The X still puts the deal on hold.
 
+## Small fixes from the staging walk: search, rates panel, ledger totals, Desk performance (12 December 2026)
+
+Found walking staging as the owner. Same look; wording and data only.
+
+- Search (Ctrl+K) found no deals until the Ledger had been opened, because
+  it searched the rows this browser already had. Opening search now fetches
+  the book once, the same call the Ledger makes (`os-src/cdos-os.jsx`).
+- The currency panel in Rates said "1.5% above and below the market" while
+  the board sold at 1.52% over, because the desk sells at mid / (1 - m). It
+  now says "1.5% under the market when you buy, 1.52% over it when you
+  sell". The "You sell at" tile's small line said "Buy at …" right beside
+  the "You buy at" tile; it now says "Over market", or "You buy at …" when
+  the middle tile shows what the cash cost (`os-src/cdos-rates.jsx`).
+- Rates › Cost & stock: under a dot, "Cash at cost" said "What you paid for
+  everything on hand". It now names the currencies with no recorded cost,
+  and "At market" names those with no published rate
+  (`os-src/cdos-rates-stock.jsx`).
+- Ledger totals over deals in several currencies name the currency
+  ("$1,443.30 CAD"), on the Pay-in volume card, the breakdown and the
+  filter line (`os-src/cdos-ledger.jsx`).
+- Dashboard › Desk performance printed the ledger's raw id
+  ("tnt-yorkfx:m.costa"). It now shows the person from the staff list, as
+  Reports does (`os-src/cdos-dashboard.jsx`).
+
 Browser only. No migration.
 
 ## A frozen quote's lapse reads in the desk's clock (12 December 2026)

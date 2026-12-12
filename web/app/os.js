@@ -15147,9 +15147,21 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tbody tr{border-bot
         c.n++;
       });
       const topClients = Object.values(cl).sort((a, b) => b.vol - a.vol).slice(0, 5);
+      /* The ledger names who posted a deal by a tenant-scoped principal
+         id ("tnt-yorkfx:m.costa"). Shown as the person on the staff list,
+         as Reports does, else the bare staff id. Walk of 12 Dec: Desk
+         performance printed the raw id. */
+      const roster = settings && Array.isArray(settings.employees) && settings.employees.length ? settings.employees : window.CDOS.STAFF || [];
+      const personOf = id => {
+        const sid = String(id == null ? '' : id).split(':').pop();
+        if (!sid) return '—';
+        const f = roster.find(x => x && (x.staffId === sid || x.name === sid));
+        return f && f.name || sid;
+      };
       const tl = {};
       live.forEach(r => {
-        tl[r.teller || '—'] = (tl[r.teller || '—'] || 0) + earnOf(r);
+        const who = personOf(r.teller);
+        tl[who] = (tl[who] || 0) + earnOf(r);
       });
       const tellers = Object.entries(tl).sort((a, b) => b[1] - a[1]);
       const corrM = {};
@@ -30912,6 +30924,10 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     return rate ? (+amt || 0) / rate : null;
   };
   const fmtHome = v => v == null ? '—' : fmt(v, homeCcy() || 'CAD');
+  /* A total over deals in several currencies is in the desk's own money,
+     and says which: "$1,443.30" beside EUR and USD rows read as dollars of
+     nobody in particular (staging walk, 12 Dec). */
+  const fmtTotal = v => v == null ? fmtHome(v) : fmtHome(v) + ' ' + (homeCcy() || 'CAD');
   /* `sumHome` stood here — a total that converted every leg at today's
      board mid. Every figure that used it now goes through `sumDealHome`,
      which counts the leg that IS the desk's own currency and counts
@@ -34701,7 +34717,7 @@ ${(parseFloat(fee) || 0) > 0 ? `<div class="r"><span class="k">Commission</span>
       className: "grid grid-cols-3 gap-2 mb-4"
     }, /*#__PURE__*/React.createElement(Kpi, {
       label: "Total pay-in",
-      value: fmtHome(d.vol)
+      value: fmtTotal(d.vol)
     }), /*#__PURE__*/React.createElement(Kpi, {
       label: "Transactions",
       value: d.n
@@ -35858,7 +35874,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }, y);
     })))), /*#__PURE__*/React.createElement(StatCard, {
       label: "Pay-in volume",
-      value: stats.n ? fmtHome(stats.vol) : '—',
+      value: stats.n ? fmtTotal(stats.vol) : '—',
       sub: !stats.n ? 'nothing posted in this range' : stats.unvalued ? `${stats.unvalued} deal${stats.unvalued === 1 ? '' : 's'} this book cannot value · view breakdown ›` : 'view breakdown ›',
       onClick: () => stats.n && setBreakdown('volume')
     }), /*#__PURE__*/React.createElement(StatCard, {
@@ -36169,7 +36185,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         height: 11,
         background: CD.line
       }
-    }), /*#__PURE__*/React.createElement("span", null, result.posted ? fmtHome(result.vol) : '—', " ", /*#__PURE__*/React.createElement("span", {
+    }), /*#__PURE__*/React.createElement("span", null, result.posted ? fmtTotal(result.vol) : '—', " ", /*#__PURE__*/React.createElement("span", {
       style: {
         color: CD.faint
       }
@@ -65157,6 +65173,7 @@ ${(filing.map || []).map(blockHTML).join('')}
       hasCost: 'costBasisHome' in pos,
       byCode,
       unpriced: pos.unpricedCurrencies || [],
+      unvalued: pos.unvaluedCurrencies || [],
       totals: {
         basis: n(pos.costBasisHome),
         market: n(pos.marketValueHome),
@@ -65605,12 +65622,12 @@ ${(filing.map || []).map(blockHTML).join('')}
     const stats = [{
       label: 'Cash at cost',
       value: totCost !== null ? home + ' ' + money(totCost) : '·',
-      note: pos.hasCost ? 'What you paid for everything on hand' : 'Your role does not see what the cash cost',
+      note: !pos.hasCost ? 'Your role does not see what the cash cost' : totCost !== null ? 'What you paid for everything on hand' : pos.unpriced.length ? 'No cost recorded for ' + pos.unpriced.join(', ') : 'Not known for every currency held',
       vStyle: big(0, 'var(--ink)')
     }, {
       label: 'At market',
       value: totMkt !== null ? home + ' ' + money(totMkt) : '·',
-      note: totMkt !== null ? 'At the rates you last published' : 'Not known for every currency held',
+      note: totMkt !== null ? 'At the rates you last published' : pos.unvalued.length ? 'No published rate for ' + pos.unvalued.join(', ') : 'Not known for every currency held',
       vStyle: big(0, 'var(--primary-deep)')
     }, {
       label: 'If sold at market',
@@ -66221,7 +66238,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, {
       label: 'You sell at',
       value: pair ? fx(pair.sell) : '·',
-      note: pair ? 'Buy at ' + fx(pair.buy) : 'No rate',
+      note: !pair ? 'No rate' : cost ? 'You buy at ' + fx(pair.buy) : 'Over market',
       bg: 'rgba(29,107,69,0.06)'
     }];
     const tr = track(!row.custom, readOnly);
@@ -66297,7 +66314,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       style: css('display:block;font-size:14px;')
     }, "Use the default spread"), /*#__PURE__*/React.createElement("span", {
       style: css('display:block;font-size:12px;color:var(--mute);margin-top:2px;')
-    }, row.custom ? 'Off: ' + row.code + ' has its own spread.' : defPct.toFixed(1) + '% above and below the market.')), /*#__PURE__*/React.createElement("button", {
+    }, row.custom ? 'Off: ' + row.code + ' has its own spread.' : defPct.toFixed(1) + '% under the market when you buy, ' + (defPct / (1 - defPct / 100)).toFixed(2) + '% over it when you sell.')), /*#__PURE__*/React.createElement("button", {
       type: "button",
       role: "switch",
       "aria-checked": !row.custom,
@@ -85335,6 +85352,21 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
       await syncTillFromServer();
     };
+    /* Search reads the deals this desk already has. Until the Ledger had
+       been opened that was none, so a deal searched for straight after
+       sign-in was "not found" (staging walk, 12 Dec). Opening search
+       fetches the book once, the same call the Ledger makes; the rows it
+       already shows stay while it loads. */
+    useEffect(() => {
+      if (!searchOpen || !srvUser || !window.CDOS.Backend || !window.CDOS.Backend.loadLedger) return;
+      let gone = false;
+      window.CDOS.Backend.loadLedger().then(serverRows => {
+        if (!gone && Array.isArray(serverRows)) setRows(current => window.CDOS.Backend.mergeRows(current, serverRows));
+      }).catch(() => {});
+      return () => {
+        gone = true;
+      };
+    }, [searchOpen, srvUser && srvUser.staffId]);
     const quickNewDeal = forName => {
       /* A button hands its click event here; only a name is a name. */
       const prefill = typeof forName === 'string' ? forName : '';
