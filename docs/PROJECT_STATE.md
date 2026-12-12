@@ -1,3 +1,22 @@
+## The deal pop-up reads the shop's day and asks before Cancel throws a deal away (12 December 2026)
+
+Found walking staging as the owner.
+
+- The ticket said Dec 12 at 8:13 pm on Dec 11 in Toronto. `wallClock()` in
+  `os-src/cdos-base.jsx` took the day from the computer's clock, so any
+  machine not set to the shop's zone was a day out after 7 pm. It now reads
+  the day in the branch's zone (Toronto until the server says otherwise),
+  and the ticket's header and footer read it when drawn, not at page load.
+- At 17,500 CAD the checklist said "ID required over $10,000.00" while the
+  side panel and the client file said ID from $3,000. The line now names
+  the desk's ID floor ("from $3,000.00"), and the reporting line only when
+  there is no floor.
+- "a LCTR" reads "an LCTR".
+- Cancel on a started deal now asks "Discard this deal?" on a desk too, as
+  it already did on a phone. The X still puts the deal on hold.
+
+Browser only. No migration.
+
 ## The Assistant window asks the server (CD-326, 11 December 2026)
 
 The AI Assistant window built a summary of the desk in the browser, with a

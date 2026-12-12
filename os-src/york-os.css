@@ -3055,6 +3055,27 @@ html[data-cdtheme="dark"] .cdos-tour-next:hover { background: #fff; }
    --page-gutter, --color-border, --gray-900, and --control-h-sm are
    not in this repo yet. The literals below are those tokens. tokens.css
    lands in a later PR. */
+/* Cancel on a started deal asks first (the phone sheet already did).
+   On a desk the question sits over the ticket itself; the phone block
+   below keeps its bottom sheet. */
+.cd-tx-discard {
+  position: fixed;
+  inset: 0;
+  z-index: 100001;
+  background: var(--cd-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cd-tx-discard-sheet {
+  width: min(340px, calc(100% - 32px));
+  background: var(--cd-panel);
+  border: 1px solid var(--cd-line, rgba(0,0,0,.1));
+  border-radius: 14px;
+  padding: 18px 16px 16px;
+  box-shadow: 0 18px 40px rgba(0,0,0,.18);
+}
+
 @media (max-width: 599px) {
   .cd-tx, .cd-tx * { box-sizing: border-box; }
   /* The 430px rule lifts every other dialog above the bottom bar.

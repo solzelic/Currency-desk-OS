@@ -288,7 +288,16 @@
      change does not own keep working — but it is a SNAPSHOT taken when
      the page loaded. Anything that must survive a desk left open
      overnight should call wallClock() or businessDate() instead. */
-  const wallClock = () => new Date().toLocaleDateString('en-CA');   // YYYY-MM-DD, local
+  /* The day on the shop's own calendar. A desk in Toronto opened on a
+     computer set to UTC used to read tomorrow's date after 7 pm, so the
+     deal ticket said Dec 12 while the shop was still on Dec 11. The
+     branch's zone is known from the start (Toronto until the server says
+     otherwise); a zone the browser cannot use falls back to this
+     machine's own day. */
+  const wallClock = () => {
+    try { return new Date().toLocaleDateString('en-CA', { timeZone: _branchZone }); }
+    catch (_) { return new Date().toLocaleDateString('en-CA'); }
+  };   // YYYY-MM-DD, the shop's day
   /* What the server says this till's trading day is. Null until a session
      has been read — and null means "not known yet", so businessDate()
      falls back to the wall clock rather than to a made-up date. */
