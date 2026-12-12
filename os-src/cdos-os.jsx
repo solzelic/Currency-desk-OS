@@ -1309,7 +1309,7 @@
      a desk with no ledger sees — there, those tills are the only book there
      is — but nothing in either mode claims an operator the server has not
      named. See tillOccupant in cdos-backend.js. */
-  function StationSwitcher({ branches, station, setStation, log, lockTill, me, gate, ledgerScope, onSelectLedgerTill, onHandover, onOpenDrawer, chip, openRef }) {
+  function StationSwitcher({ branches, station, setStation, log, lockTill, me, myId, gate, ledgerScope, onSelectLedgerTill, onHandover, onOpenDrawer, chip, openRef }) {
     const [open, setOpen] = useState(false);
     if (openRef) openRef.current = () => setOpen(true);
     const [pending, setPending] = useState(null);   // option key awaiting confirmation
@@ -1340,6 +1340,7 @@
           note: t.teller ? 'posted to ' + t.teller : '',
           on: station.tillId === t.id,
         }));
+    const isMine = (who) => { const w = String(who || '').toLowerCase(); return !!w && [myId, me && me.staffId, me && me.name].some(x => x && String(x).split(':').pop().toLowerCase() === w); };
     const at = options.find(o => o.on) || null;
     const canSwitch = !lockTill && options.length >= 1;
     const pick = (key) => { setOpen(false); setErr(''); if (!at || key !== at.key) setPending(key); };
@@ -1359,7 +1360,12 @@
         {options.map(o => (
           <button key={o.key} onClick={() => pick(o.key)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: o.on ? CD.brassSoft : 'transparent', border: 0, cursor: 'pointer', textAlign: 'left' }}>
             <Ic n="wallet" s={13} c={o.on ? CD.ink : CD.mute} />
-            <span style={{ flex: 1, fontSize: 12, color: CD.ink }}>{o.name}<span style={{ color: CD.faint }}>{o.on ? ' · you' : (o.occupant ? ' · ' + o.occupant + ' on now' : (o.note ? ' · ' + o.note : ''))}</span></span>
+            {/* "you" only when the ledger's open session is this person's, or
+                nobody's. Staging walk, 12 Dec: Till 1 read "· you" for the
+                owner while m.costa had held it open since Dec 9, and the deal
+                pop-up and the drawer both named m.costa. The picker now says
+                who the ledger says is on it, the same as the other two. */}
+            <span style={{ flex: 1, fontSize: 12, color: CD.ink }}>{o.name}<span style={{ color: CD.faint }}>{o.occupant && !isMine(o.occupant) ? ' · ' + o.occupant + ' on now' + (o.on ? ', you are pointed here' : '') : o.on ? ' · you' : (o.note ? ' · ' + o.note : '')}</span></span>
             {o.on && <Ic n="check" s={13} c={CD.ink} />}
           </button>))}
         {/* The design file's till drop-down: the tills and who is on each,
@@ -3998,7 +4004,7 @@
                  bar no longer says which till this is, so the till goes up beside
                  the clock. The stylesheet shows it only then. */
               if (stage === 'signup-welcome') return null;
-              return <React.Fragment><StationSwitcher chip branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} /><span className="mb-till-div" aria-hidden="true"></span></React.Fragment>;
+              return <React.Fragment><StationSwitcher chip branches={branches} station={station} setStation={setStation} log={log} me={me} myId={srvUser && srvUser.staffId} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} /><span className="mb-till-div" aria-hidden="true"></span></React.Fragment>;
             })()}
             <span className="mb-clock"><Ic n="clock" s={12} /> <b><span className="mb-clock-face">{window.CDOS.deskTime(clock, settings.timeFormat, settings.timezone || 'America/Toronto')}</span><span className="mb-clock-sizer" aria-hidden="true">{(settings.timeFormat || '12h') === '24h' ? '23:59' : '12:45 pm'}</span></b></span>
             <span className="mb-op-div"></span>
@@ -4052,7 +4058,7 @@
           </div>
           <div className="tenant-meta">
             <span className="tenant-name" role="button" tabIndex={0} data-open-places onClick={openPlaces} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlaces(); } }} title={me.role === 'Owner' ? 'Locations' : 'Tills at this branch'} style={{ cursor: stage === 'signup-welcome' ? 'default' : 'pointer' }}>{settings.operatingName || settings.bizName || 'Exchange house'}</span>
-            {stage === 'signup-welcome' ? <span>Open · setting up</span> : <StationSwitcher branches={branches} station={station} setStation={setStation} log={log} me={me} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} openRef={tillsOpenRef} />}
+            {stage === 'signup-welcome' ? <span>Open · setting up</span> : <StationSwitcher branches={branches} station={station} setStation={setStation} log={log} me={me} myId={srvUser && srvUser.staffId} gate={tillGate} lockTill={(ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner'} ledgerScope={ledgerScope} onSelectLedgerTill={selectLedgerTill} onHandover={() => proveMe(() => setHandover(true))} onOpenDrawer={() => openApp('till')} openRef={tillsOpenRef} />}
           </div>
           {placesOpen && <LocationsPop branches={branches} station={station} onClose={() => setPlacesOpen(false)} onTills={() => { setPlacesOpen(false); setTimeout(() => tillsOpenRef.current && tillsOpenRef.current(), 0); }} onGo={(b) => { setPlacesOpen(false); setPlaceAsk(b); }} />}
           {placeAsk && window.CDOS.ChangeLocationAsk && React.createElement(window.CDOS.ChangeLocationAsk, { here: (() => { const hb = branches.find(b => b.id === station.branchId); return hb ? hb.name : 'this location'; })(), onCancel: () => setPlaceAsk(null), onSignOut: () => { log && log('Change of location asked', placeAsk.name); setPlaceAsk(null); logout(); } })}
