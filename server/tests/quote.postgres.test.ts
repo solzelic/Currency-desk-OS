@@ -495,6 +495,23 @@ postgres("quote service against real PostgreSQL", () => {
     });
     expect(old.json().customerRate).toBe("1.372000000000");
   });
+  it("never makes a quote that lasts past 300 seconds, whatever QUOTE_TTL_SECONDS says (CD-56)", async () => {
+    await reset();
+    const before = process.env.QUOTE_TTL_SECONDS;
+    process.env.QUOTE_TTL_SECONDS = "3600";
+    try {
+      const made = await app.inject({
+        method: "POST", url: "/api/quotes", cookies: await cookie(), payload: { ...body, inputAmount: "321.00" },
+      });
+      expect(made.statusCode, made.body).toBe(201);
+      const life = new Date(made.json().expiresAt).getTime() - Date.now();
+      expect(life).toBeGreaterThan(50_000);
+      expect(life).toBeLessThanOrEqual(60_000);
+    } finally {
+      if (before === undefined) delete process.env.QUOTE_TTL_SECONDS;
+      else process.env.QUOTE_TTL_SECONDS = before;
+    }
+  });
   it("rejects stale, expired, cancelled, malformed, and wrong-workspace quote requests", async () => {
     /* Two days, not one hour. The quote cap is 70 minutes (see
        `boardMaxAgeSeconds`), so an hour is inside it and two days is

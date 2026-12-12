@@ -2,6 +2,23 @@
 
 When a signed Didit result is refused (the shop is not a test shop, the runtime is locked, or the reference does not match), the refusal goes in the audit trail as `idv.didit_webhook_refused`. Someone holding one genuine signed body could resend it with a fresh `X-Timestamp`, and every resend added another audit row. Now each refusal is written once per Didit event and reason: the row's detail carries the event id (`didit:<session>:<status>`, no personal data) and a second copy is skipped (`server/src/idv/didit-webhook.ts`, `writeRefusalOnce`, with a transaction lock so copies arriving together don't both write). Nothing changes for a result that is applied, no table or column was added, and no stored row is changed. P3-1 (the timestamp outside the signature) is still open.
 
+## A quote never lasts past five minutes (CD-56, #547, server part of CD-211, 11 December 2026)
+
+`QUOTE_TTL_SECONDS` was read as any number, so an hour, a day or a typo
+made a rate that could be posted long after anyone stood behind it.
+
+- `server/src/quotes/ttl.ts`: a whole number of seconds from 1 to 300 is
+  used; missing, blank, a fraction, 0, negative, over 300 or not a number
+  falls back to 60. Quote creation uses it.
+- Boot no longer refuses to start on a bad `QUOTE_TTL_SECONDS`; it warns
+  once and uses 60. The other two number settings still refuse.
+- Posting an expired quote and posting a quote twice were already refused
+  and are still tested in `quote.postgres.test.ts`, which now also checks
+  that `QUOTE_TTL_SECONDS=3600` makes a 60 second quote.
+- Not in this PR: the desk timer following the server's `expiresAt` and
+  dropping the 15 minute `rateLockMins` setting. Those change the timer and
+  Settings screens and wait for a design pass.
+
 ## Names in account emails are escaped (CD-160, CD-161, 11 December 2026)
 
 The verification email put the business name into its HTML as typed, and
