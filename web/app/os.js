@@ -26693,6 +26693,60 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       }
     }, value || 'Not set')));
   }
+  /* An ID number on the profile shows its last 4 until someone asks to
+     see it, the same way the scan beside it stays covered. The number is
+     already in this browser (the edit form needs it), so this is about
+     the screen a client or a passer-by can read over the counter, not
+     about where the number is kept. Opening it adds a line to the
+     desk's activity list. Walk of 12 Dec: the profile showed the whole
+     number while the ID check card said only the last 4 are shown. */
+  function IdNumber({
+    num,
+    who,
+    what,
+    log
+  }) {
+    const [shown, setShown] = useState(false);
+    const raw = String(num || '').trim();
+    if (!raw) return null;
+    const tail = raw.replace(/\s+/g, '').slice(-4);
+    const short = raw.replace(/\s+/g, '').length <= 4;
+    if (shown || short) {
+      return /*#__PURE__*/React.createElement("span", {
+        className: "inline-flex items-center gap-2"
+      }, /*#__PURE__*/React.createElement("span", {
+        style: {
+          fontFamily: 'Space Mono, monospace'
+        }
+      }, raw), !short && /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        onClick: () => setShown(false),
+        className: "text-[11px] underline",
+        style: {
+          color: CD.mute
+        }
+      }, "Hide"));
+    }
+    return /*#__PURE__*/React.createElement("span", {
+      className: "inline-flex items-center gap-2"
+    }, /*#__PURE__*/React.createElement("span", {
+      style: {
+        fontFamily: 'Space Mono, monospace'
+      },
+      "aria-label": `ID number ending ${tail}`
+    }, '\u2022\u2022\u2022\u2022 ' + tail), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      title: "Shows the whole number. The desk notes that it was opened.",
+      onClick: () => {
+        setShown(true);
+        log && log('ID number viewed', `${who || ''}${what ? ' · ' + what : ''}`.trim());
+      },
+      className: "text-[11px] underline",
+      style: {
+        color: CD.mute
+      }
+    }, "Show"));
+  }
   function EditField({
     label,
     children,
@@ -29214,7 +29268,12 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     }), !isHealthType(rec.idType) && /*#__PURE__*/React.createElement(KV, {
       icon: "scroll",
       label: "Number",
-      value: rec.idNum,
+      value: rec.idNum ? /*#__PURE__*/React.createElement(IdNumber, {
+        num: rec.idNum,
+        who: name,
+        what: IDT.shownIdType(rec.idType) || 'primary ID',
+        log: log
+      }) : '',
       mono: true
     }), /*#__PURE__*/React.createElement(KV, {
       icon: "calendar",
@@ -29252,7 +29311,12 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
     }), !isHealthType(d.type) && /*#__PURE__*/React.createElement(KV, {
       icon: "scroll",
       label: "Number",
-      value: d.num,
+      value: d.num ? /*#__PURE__*/React.createElement(IdNumber, {
+        num: d.num,
+        who: name,
+        what: IDT.shownIdType(d.type) || 'additional ID',
+        log: log
+      }) : '',
       mono: true
     }), /*#__PURE__*/React.createElement(KV, {
       icon: "calendar",
