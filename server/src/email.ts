@@ -10,7 +10,7 @@
    ============================================================ */
 import { randomInt, createHash, timingSafeEqual } from "node:crypto";
 import { testMailbox } from "./email-test-mailbox.js";
-import { applicationReceived, codeEmail, contactReceivedEmail, passwordResetEmail, youreIn } from "./emails/design.js";
+import { applicationReceived, codeEmail, contactReceivedEmail, esc, passwordResetEmail, youreIn } from "./emails/design.js";
 
 export { contactReceivedEmail, passwordResetEmail };
 
@@ -176,6 +176,10 @@ export function inviteEmail(o: InviteOpts): { subject: string; text: string; htm
   });
 }
 
+/* Names, sign-in IDs and business names below are typed by people, so
+   every one goes into the HTML escaped (CD-160, CD-161). A shop called
+   "A&B <Exchange>" must arrive as that text, not as markup. */
+
 /* Support reset somebody's password. They get a temporary one and have to
    pick their own before the desk opens. */
 export function tempPasswordEmail(o: { name: string; tempPassword: string; signInId: string }): { subject: string; text: string; html: string } {
@@ -188,8 +192,8 @@ export function tempPasswordEmail(o: { name: string; tempPassword: string; signI
   const html =
     `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:440px;margin:0 auto;color:#0a0a0a">` +
     `<div style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8a8a8a;margin-bottom:18px">CurrencyDesk</div>` +
-    `<div style="font-size:15px;line-height:1.6;color:#444">${o.name}, we reset your password. Sign in as <b style="color:#0a0a0a">${o.signInId}</b> with this temporary password:</div>` +
-    `<div style="font-family:'Space Mono',ui-monospace,monospace;font-size:26px;font-weight:700;letter-spacing:.12em;margin:20px 0;padding:16px 0;text-align:center;background:#f4f3f0;border-radius:12px">${o.tempPassword}</div>` +
+    `<div style="font-size:15px;line-height:1.6;color:#444">${esc(o.name)}, we reset your password. Sign in as <b style="color:#0a0a0a">${esc(o.signInId)}</b> with this temporary password:</div>` +
+    `<div style="font-family:'Space Mono',ui-monospace,monospace;font-size:26px;font-weight:700;letter-spacing:.12em;margin:20px 0;padding:16px 0;text-align:center;background:#f4f3f0;border-radius:12px">${esc(o.tempPassword)}</div>` +
     `<div style="font-size:13px;color:#8a8a8a;line-height:1.6">You will pick your own straight away. Every signed-in device has been signed out. If you did not ask for this, reply now.</div>` +
     `</div>`;
   return { subject, text, html };
@@ -205,8 +209,8 @@ export function cdIdEmail(o: { name: string; cdId: string; replaced: boolean }):
   const html =
     `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:440px;margin:0 auto;color:#0a0a0a">` +
     `<div style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8a8a8a;margin-bottom:18px">CurrencyDesk</div>` +
-    `<div style="font-size:15px;line-height:1.6;color:#444">${o.name}, this is your CurrencyDesk ID. Sign in with it, and quote it whenever you write to us.</div>` +
-    `<div style="font-family:'Space Mono',ui-monospace,monospace;font-size:28px;font-weight:700;letter-spacing:.14em;margin:20px 0;padding:16px 0;text-align:center;background:#f4f3f0;border-radius:12px">${o.cdId}</div>` +
+    `<div style="font-size:15px;line-height:1.6;color:#444">${esc(o.name)}, this is your CurrencyDesk ID. Sign in with it, and quote it whenever you write to us.</div>` +
+    `<div style="font-family:'Space Mono',ui-monospace,monospace;font-size:28px;font-weight:700;letter-spacing:.14em;margin:20px 0;padding:16px 0;text-align:center;background:#f4f3f0;border-radius:12px">${esc(o.cdId)}</div>` +
     (o.replaced ? `<div style="font-size:13px;color:#8a8a8a">This replaces your previous ID, which no longer works.</div>` : "") +
     `</div>`;
   return { subject, text, html };
@@ -222,8 +226,8 @@ export function verificationEmail(code: string, businessName: string): { subject
   const html =
     `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:440px;margin:0 auto;color:#0a0a0a">` +
     `<div style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8a8a8a;margin-bottom:18px">CurrencyDesk</div>` +
-    `<div style="font-size:15px;line-height:1.6;color:#444">Enter this code to finish creating your desk${businessName ? ` for <b style="color:#0a0a0a">${businessName}</b>` : ""}:</div>` +
-    `<div style="font-family:'Space Mono',ui-monospace,monospace;font-size:34px;font-weight:700;letter-spacing:.28em;margin:20px 0;padding:16px 0;text-align:center;background:#f4f3f0;border-radius:12px">${code}</div>` +
+    `<div style="font-size:15px;line-height:1.6;color:#444">Enter this code to finish creating your desk${businessName ? ` for <b style="color:#0a0a0a">${esc(businessName)}</b>` : ""}:</div>` +
+    `<div style="font-family:'Space Mono',ui-monospace,monospace;font-size:34px;font-weight:700;letter-spacing:.28em;margin:20px 0;padding:16px 0;text-align:center;background:#f4f3f0;border-radius:12px">${esc(code)}</div>` +
     `<div style="font-size:13px;color:#8a8a8a">It expires in 10 minutes. If you didn't request this, ignore this email.</div>` +
     `</div>`;
   return { subject, text, html };
