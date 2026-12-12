@@ -1132,7 +1132,21 @@
      change does not own keep working — but it is a SNAPSHOT taken when
      the page loaded. Anything that must survive a desk left open
      overnight should call wallClock() or businessDate() instead. */
-  const wallClock = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local
+  /* The day on the shop's own calendar. A desk in Toronto opened on a
+     computer set to UTC used to read tomorrow's date after 7 pm, so the
+     deal ticket said Dec 12 while the shop was still on Dec 11. The
+     branch's zone is known from the start (Toronto until the server says
+     otherwise); a zone the browser cannot use falls back to this
+     machine's own day. */
+  const wallClock = () => {
+    try {
+      return new Date().toLocaleDateString('en-CA', {
+        timeZone: _branchZone
+      });
+    } catch (_) {
+      return new Date().toLocaleDateString('en-CA');
+    }
+  }; // YYYY-MM-DD, the shop's day
   /* What the server says this till's trading day is. Null until a session
      has been read — and null means "not known yet", so businessDate()
      falls back to the wall clock rather than to a made-up date. */
@@ -36726,6 +36740,13 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     const fn = window.CDOS.formatPhoneMoney;
     return typeof fn === 'function' ? fn(n, ccy) : num(n) + (ccy ? ' ' + ccy : '');
   };
+  /* "an LCTR", "a report": letters read out by name take "an" when the
+     first one sounds like a vowel (A, E, F, H, I, L, M, N, O, R, S, X). */
+  const anArticle = word => {
+    const w = String(word || '');
+    if (/^[A-Z]{2,}$/.test(w)) return /^[AEFHILMNORSX]/.test(w) ? 'an' : 'a';
+    return /^[aeiou]/i.test(w) ? 'an' : 'a';
+  };
   const phoneDay = iso => {
     if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return iso || '';
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -38605,7 +38626,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       hand: handPosted,
       warn: !!customer && !idOk,
       label: handPosted ? 'ID typed by hand, not checked' : `${custLabel} identified`,
-      sub: !customer ? `ID required ${single ? `over ${limit.label}` : isSend ? 'for remittance' : idFloor == null ? 'on every deal' : 'over ' + fmt(idFloor, home)}. Search or add them` : !idOk ? phoneSheet ? 'ID not recorded yet' : `Their ID is ${kyc}. Fix it on the client file` : null
+      sub: !customer ? `ID required ${isSend ? 'for remittance' : idFloor != null ? 'from ' + fmt(idFloor, home) : single ? `at ${limit.label}` : 'on every deal'}. Search or add them` : !idOk ? phoneSheet ? 'ID not recorded yet' : `Their ID is ${kyc}. Fix it on the client file` : null
     });else reqs.push({
       key: 'cust',
       ok: !!customer.trim(),
@@ -39378,7 +39399,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }));
     }))), /*#__PURE__*/React.createElement("span", {
       className: "cd-tx-quiet cd-v28-who"
-    }, me.name, " \xB7 ", phoneDay(TODAY))) : /*#__PURE__*/React.createElement("div", {
+    }, me.name, " \xB7 ", phoneDay(window.CDOS.wallClock ? window.CDOS.wallClock() : TODAY))) : /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5"
     }, /*#__PURE__*/React.createElement("span", {
       className: "grid place-items-center",
@@ -39402,7 +39423,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       style: {
         color: CD.mute
       }
-    }, meta.short, " \xB7 ", me.name, " \xB7 ", phoneDay(TODAY)))), /*#__PURE__*/React.createElement("div", {
+    }, meta.short, " \xB7 ", me.name, " \xB7 ", phoneDay(window.CDOS.wallClock ? window.CDOS.wallClock() : TODAY)))), /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-1.5"
     }, deskPop && /*#__PURE__*/React.createElement("span", {
       className: "cd-v28-keys",
@@ -40549,7 +40570,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       });
       const v = unpriced ? 0 : inCadEquiv || 0;
       const stage = TH != null && single ? 'report' : idFloor != null && v >= idFloor ? 'id' : 'under';
-      const said = paused ? 'The rules are not set, so the desk cannot say yet.' : stage === 'report' ? 'ID, and a ' + (regime.largeCode || 'report') + ' is due.' : stage === 'id' ? 'A name and their ID.' : 'A name. No ID needed.';
+      const said = paused ? 'The rules are not set, so the desk cannot say yet.' : stage === 'report' ? 'ID, and ' + anArticle(regime.largeCode || 'report') + ' ' + (regime.largeCode || 'report') + ' is due.' : stage === 'id' ? 'A name and their ID.' : 'A name. No ID needed.';
       const packName = packNow && (packNow.name || packNow.jurisdiction);
       return /*#__PURE__*/React.createElement("div", {
         className: "cd-v28-needs",
@@ -40936,7 +40957,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         fontSize: 14
       }
     }), /*#__PURE__*/React.createElement("button", {
-      onClick: onClose,
+      onClick: () => dealDirty ? setDiscardAsk(true) : onClose(),
       className: "cd-tx-cancel w-full py-2 text-[12px]",
       style: {
         color: CD.mute
@@ -40946,7 +40967,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       "data-v28-strip": true
     }, /*#__PURE__*/React.createElement("span", {
       className: "d"
-    }), /*#__PURE__*/React.createElement("b", null, serverQuote ? 'Frozen quote' : 'Draft'), isExchange && dealSide && /*#__PURE__*/React.createElement("span", null, dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross ' + inCcy + ' to ' + outCcy), !isExchange && /*#__PURE__*/React.createElement("span", null, meta.short), /*#__PURE__*/React.createElement("span", null, me.name), /*#__PURE__*/React.createElement("span", null, phoneDay(TODAY), " \xB7 ", window.CDOS.deskTime ? window.CDOS.deskTime(new Date(nowMs), settings && settings.timeFormat, settings && settings.timezone || 'America/Toronto') : ''), packNow && (packNow.name || packNow.jurisdiction) && /*#__PURE__*/React.createElement("span", {
+    }), /*#__PURE__*/React.createElement("b", null, serverQuote ? 'Frozen quote' : 'Draft'), isExchange && dealSide && /*#__PURE__*/React.createElement("span", null, dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross ' + inCcy + ' to ' + outCcy), !isExchange && /*#__PURE__*/React.createElement("span", null, meta.short), /*#__PURE__*/React.createElement("span", null, me.name), /*#__PURE__*/React.createElement("span", null, phoneDay(window.CDOS.wallClock ? window.CDOS.wallClock() : TODAY), " \xB7 ", window.CDOS.deskTime ? window.CDOS.deskTime(new Date(nowMs), settings && settings.timeFormat, settings && settings.timezone || 'America/Toronto') : ''), packNow && (packNow.name || packNow.jurisdiction) && /*#__PURE__*/React.createElement("span", {
       className: "r"
     }, packNow.name || packNow.jurisdiction, " rules")), discardAsk && /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-discard",
