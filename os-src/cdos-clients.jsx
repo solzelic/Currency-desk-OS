@@ -1474,8 +1474,11 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
             <TxnList rows={mine} flags={flags} onOpen={() => onOpenLedger(name)} highlightRef={highlightTx} />
           </div>
         </div>
+        {/* Inside the file's panel, which stops clicks. The sheet is a portal,
+            but React still passes its clicks up through this tree, and the
+            backdrop below closes the whole file on a click (#835). */}
+        {fixId && window.CDOS.RecordIdSheet && React.createElement(window.CDOS.RecordIdSheet, { name, rec, setClients, log, onClose: () => setFixId(false), onDone: () => setFixId(false) })}
       </div>
-      {fixId && window.CDOS.RecordIdSheet && React.createElement(window.CDOS.RecordIdSheet, { name, rec, setClients, log, onClose: () => setFixId(false), onDone: () => setFixId(false) })}
     </div>);
   }
 

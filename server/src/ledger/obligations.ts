@@ -78,7 +78,7 @@ import {
   philippinesCashPayout,
   philippinesPurposeRequired,
 } from "./philippines-pack.js";
-import { branchRefDay } from "./branch-day.js";
+import { branchRefDay, mintTransactionRef } from "./branch-day.js";
 import {
   assertIndiaPurpose,
   LedgerError,
@@ -800,7 +800,7 @@ export class ObligationService {
 
       const now = new Date();
       const transactionId = `tx_${randomUUID()}`;
-      const transactionRef = `CD-${await branchRefDay(client, actor.branchId, now)}-${transactionId.slice(-6)}`;
+      const transactionRef = await mintTransactionRef(client, actor.branchId, now, transactionId);
       await this.writeTransaction(client, actor, {
         transactionId,
         transactionRef,
@@ -1088,7 +1088,7 @@ export class ObligationService {
 
       const now = new Date();
       const transactionId = `tx_${randomUUID()}`;
-      const transactionRef = `CD-${await branchRefDay(client, actor.branchId, now)}-${transactionId.slice(-6)}`;
+      const transactionRef = await mintTransactionRef(client, actor.branchId, now, transactionId);
       const settling = ending === "settled";
       /* No pack: new deals paused; voids and settling existing deals
          still work. Paying out or writing off an obligation already on

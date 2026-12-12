@@ -543,6 +543,42 @@ describe("didit routes", () => {
     await handle.db.execute(sql`UPDATE idv_inquiries SET status = 'failed' WHERE provider_ref = ${session}`);
   });
 
+  it("writes one refusal however often the same signed body is resent (#824)", async () => {
+    const session = "8a8a8a8a-9b9b-4c0c-8d1d-e2e2e2e2e2e3";
+    await handle.db.execute(sql`
+      INSERT INTO idv_inquiries (reference_id, shop_id, branch_id, teller_id, provider, provider_ref, client_id, requested_tier, status)
+      VALUES ('ref-replay', ${DEMO.legalEntityId}, ${DEMO.branchId}, 'm.costa', 'didit', ${session}, 'cli-didit', '3', 'starting')
+    `);
+    await handle.db.update(schema.tenants).set({ isTestShop: false }).where(eq(schema.tenants.id, DEMO.tenantId));
+    const raw = Buffer.from(JSON.stringify({
+      webhook_type: "status.updated",
+      session_id: session,
+      status: "Approved",
+      vendor_data: "ref-replay",
+    }));
+    const now = Math.floor(Date.now() / 1000);
+    const sends = await Promise.all([0, 1, 2, 3].map((n) => app.inject({
+      method: "POST", url: "/api/webhooks/idv/didit", payload: raw.toString("utf8"),
+      headers: headers(raw, now - n),
+    })));
+    for (const res of sends) {
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toEqual({ received: true, dropped: true });
+    }
+    const again = await app.inject({
+      method: "POST", url: "/api/webhooks/idv/didit", payload: raw.toString("utf8"),
+      headers: headers(raw, now + 1),
+    });
+    expect(again.statusCode, again.body).toBe(200);
+    await handle.db.update(schema.tenants).set({ isTestShop: true }).where(eq(schema.tenants.id, DEMO.tenantId));
+    const refused = await handle.db.execute(sql`
+      SELECT detail->>'reason' AS reason, detail->>'eventId' AS event_id FROM audit_events
+       WHERE action = 'idv.didit_webhook_refused' AND detail->>'eventId' LIKE ${`didit:${session}:%`}
+    `);
+    expect(refused.rows).toEqual([{ reason: "not_test_shop", event_id: `didit:${session}:Approved` }]);
+    await handle.db.execute(sql`UPDATE idv_inquiries SET status = 'failed' WHERE provider_ref = ${session}`);
+  });
+
   it("rejects a vendor_data value that is not the stored reference", async () => {
     const session = "77777777-8888-4999-8aaa-bbbbbbbbbbbb";
     await handle.db.execute(sql`
