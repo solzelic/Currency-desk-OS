@@ -30,11 +30,17 @@ import { siteDomainRefreshIntervalMs, startSiteDomainRefresh } from "./sites.js"
 import { applyResetStaffPassword } from "./auth/break-glass.js";
 import { attachPoolErrorHandler, setPoolErrorLog } from "./db/pool-error.js";
 import { runStagingPinReset } from "./staging/pin-reset.js";
+import { QUOTE_TTL_DEFAULT_SECONDS, QUOTE_TTL_MAX_SECONDS, quoteTtlSeconds } from "./quotes/ttl.js";
 
 
-for (const key of ["QUOTE_TTL_SECONDS", "RATE_BOARD_MAX_AGE_SECONDS", "QUOTE_OVERRIDE_MAX_DEVIATION"] as const) {
+for (const key of ["RATE_BOARD_MAX_AGE_SECONDS", "QUOTE_OVERRIDE_MAX_DEVIATION"] as const) {
   const value = process.env[key];
   if (value !== undefined && (!Number.isFinite(Number(value)) || Number(value) <= 0)) throw new Error(`Invalid ${key}`);
+}
+/* A quote's life is clamped, not refused (CD-56): a value it cannot use
+   falls back to 60 seconds, and boot says so once. */
+if (process.env.QUOTE_TTL_SECONDS !== undefined && String(quoteTtlSeconds()) !== process.env.QUOTE_TTL_SECONDS.trim()) {
+  console.warn(`QUOTE_TTL_SECONDS is not a whole number from 1 to ${QUOTE_TTL_MAX_SECONDS}; quotes last ${QUOTE_TTL_DEFAULT_SECONDS} seconds.`);
 }
 if (process.env.NODE_ENV === "production" && (!process.env.DATABASE_URL || !process.env.SEED_PASSWORD)) throw new Error("DATABASE_URL and SEED_PASSWORD are required in production.");
 if (process.env.NODE_ENV === "production" && !process.env.PLATFORM_MFA_KEY?.trim()) throw new Error("PLATFORM_MFA_KEY is required in production.");
