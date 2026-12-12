@@ -138,10 +138,8 @@ const BASELINE = {
      Home (which uses the helper) is drawn over that header. */
   "design/onboarding/signup-v2.1/CurrencyDesk Sign-up v2.1.dc.html": { time: 1, day: 0 },
   "os-src/cdos-backend.js": { time: 0, day: 1 },
-  "os-src/cdos-cheques.jsx": { time: 0, day: 1 },
   "os-src/cdos-import.jsx": { time: 0, day: 2 },
   "os-src/cdos-kyc.jsx": { time: 0, day: 1 },
-  "os-src/cdos-search.jsx": { time: 0, day: 1 },
   "os-src/cdos-txmodal.jsx": { time: 1, day: 0 },
 };
 
