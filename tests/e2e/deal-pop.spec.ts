@@ -69,6 +69,13 @@ test("New deal opens over the desk with no window behind it, the top bar stays l
   /* The top bar still works with the pop-up open. */
   await page.getByRole("button", { name: "Notifications" }).click();
   await expect(page.locator("[data-today-tray]")).toBeVisible();
+  /* ...and its menu opens over the pop-up, not behind it. */
+  const trayOnTop = await page.locator("[data-today-tray]").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(40, r.height / 2));
+    return !!(hit && el.contains(hit));
+  });
+  expect(trayOnTop).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-today-tray]")).toHaveCount(0);
 
