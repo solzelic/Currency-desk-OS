@@ -725,6 +725,24 @@ export class LedgerReportingService {
           ORDER BY currency,workspace_id`,
         [actor.tenantId, actor.legalEntityId, actor.branchId],
       );
+      /* The board the branch last published from Rates (rate_boards).
+         Its mids are home currency per one unit, the board convention.
+         ledger_rates above is filled when a desk is set up and copied to
+         new tills; a currency the shop added to its board afterwards was
+         never in it, so the Vault, Cost & stock and the Dashboard said
+         "no board rate published" for currencies the branch quotes every
+         day (staging walk, 12 Dec). A board row answers only where
+         ledger_rates has none, so no figure that was already shown moves,
+         and only a row the board shows, because a hidden row is not a
+         rate anybody published. */
+      const board = await client.query(
+        `SELECT board_rows
+           FROM rate_boards
+          WHERE tenant_id=$1 AND legal_entity_id=$2 AND branch_id=$3
+          ORDER BY published_at DESC
+          LIMIT 1`,
+        [actor.tenantId, actor.legalEntityId, actor.branchId],
+      );
       await client.query("COMMIT");
 
       type Box = { quantity: Decimal; avgCost: Decimal | null };
@@ -753,6 +771,18 @@ export class LedgerReportingService {
           if (perCad.gt(0)) {
             unitHome.set(String(item.currency).trim(), new Decimal(1).div(perCad));
           }
+        }
+        const rows = (board.rows[0]?.board_rows ?? {}) as Record<string, { mid?: unknown; show?: boolean } | null>;
+        for (const [code, row] of Object.entries(rows)) {
+          const currency = String(code).trim();
+          if (!row || row.show === false || unitHome.has(currency)) continue;
+          let mid: Decimal;
+          try {
+            mid = new Decimal(row.mid as Decimal.Value);
+          } catch {
+            continue;
+          }
+          if (mid.isFinite() && mid.gt(0)) unitHome.set(currency, mid);
         }
       }
 
