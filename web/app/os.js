@@ -80999,6 +80999,53 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, "Skip all for today"))));
   }
 
+  /* A menu that drops from the top bar while a deal is open. The deal
+     pop-up is drawn on the page itself, over the whole desk, so a menu left
+     inside the bar opened behind it. While a deal is open the menu is drawn
+     on a layer of its own, over the pop-up, at the same place under the bar
+     it always opens at. With no deal open nothing changes. */
+  const overDeal = t => !!(t && t.closest && t.closest('.mb-over-deal'));
+  function OverDeal({
+    from,
+    children
+  }) {
+    const spot = useRef(null);
+    const os = document.getElementById('os');
+    const lift = !!(os && os.classList.contains('deal-open'));
+    const [box, setBox] = useState(null);
+    useLayoutEffect(() => {
+      if (!lift) return;
+      const put = () => {
+        const el = spot.current && spot.current.closest(from);
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        setBox({
+          left: r.left,
+          top: r.top,
+          width: r.width,
+          height: r.height
+        });
+      };
+      put();
+      window.addEventListener('resize', put);
+      return () => window.removeEventListener('resize', put);
+    }, [lift, from]);
+    if (!lift) return children;
+    const ts = os.classList.contains('ts-on');
+    return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+      ref: spot,
+      hidden: true
+    }), box && ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+      className: 'mb-over-deal' + (ts ? ' ts-on' : ''),
+      style: {
+        left: box.left,
+        top: box.top,
+        width: box.width,
+        height: box.height,
+        '--ts': os.style.getPropertyValue('--ts') || 1
+      }
+    }, children), document.body));
+  }
   /* ====================== TODAY (the bell and its tray) ======================
      Built to the bell in the design file. Two signals sit in the top bar
      with a line between them: the triangle is compliance, the bell is
@@ -81024,7 +81071,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     useEffect(() => {
       if (!on) return;
       const h = e => {
-        if (ref.current && !ref.current.contains(e.target)) setOn(false);
+        if (ref.current && !ref.current.contains(e.target) && !overDeal(e.target)) setOn(false);
       };
       const k = e => {
         if (e.key === 'Escape') setOn(false);
@@ -81093,7 +81140,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     })), left > 0 && /*#__PURE__*/React.createElement("span", {
       className: "mb-today-count",
       key: 'c' + left
-    }, left)), on && /*#__PURE__*/React.createElement("div", {
+    }, left)), on && /*#__PURE__*/React.createElement(OverDeal, {
+      from: "#menubar"
+    }, /*#__PURE__*/React.createElement("div", {
       className: "tray",
       role: "dialog",
       "aria-label": "Today",
@@ -81210,7 +81259,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       type: "button",
       className: "tray-restore",
       onClick: onRestore
-    }, "Restore skipped"))));
+    }, "Restore skipped")))));
   }
 
   /* ====================== DESK TOOLS (the floating bar) ======================
@@ -83883,7 +83932,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     useEffect(() => {
       if (!bellMenu) return;
       const h = e => {
-        if (bellRef.current && !bellRef.current.contains(e.target)) setBellMenu(false);
+        if (bellRef.current && !bellRef.current.contains(e.target) && !overDeal(e.target)) setBellMenu(false);
       };
       document.addEventListener('mousedown', h);
       return () => document.removeEventListener('mousedown', h);
@@ -84064,6 +84113,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       if (!acctMenu) return;
       const h = e => {
         if (e.target && e.target.closest && e.target.closest('.mb-acct-wrap')) return;
+        if (overDeal(e.target)) return;
         setAcctMenu(false);
       };
       document.addEventListener('mousedown', h);
@@ -86439,7 +86489,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, /*#__PURE__*/React.createElement("b", null, me.name), /*#__PURE__*/React.createElement("i", null, me.role)), /*#__PURE__*/React.createElement(Ic, {
       n: "chev",
       s: 13
-    })), acctMenu && /*#__PURE__*/React.createElement("div", {
+    })), acctMenu && /*#__PURE__*/React.createElement(OverDeal, {
+      from: ".mb-acct-wrap"
+    }, /*#__PURE__*/React.createElement("div", {
       className: "mb-menu acct-menu mb-menu-solid",
       role: "menu"
     }, /*#__PURE__*/React.createElement("div", {
@@ -86530,7 +86582,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 16
     }), " ", /*#__PURE__*/React.createElement("span", {
       className: "mb-menu-lbl"
-    }, "Add someone to today ", /*#__PURE__*/React.createElement("i", null, "\xB7 Employees")))));
+    }, "Add someone to today ", /*#__PURE__*/React.createElement("i", null, "\xB7 Employees"))))));
     return /*#__PURE__*/React.createElement("div", {
       id: "os",
       className: [lay.dock === 'left' ? 'apps-left' : '', lay.dock === 'bottom' ? 'apps-bottom' : '', lay.tick === 'off' ? 'no-ticker' : '', lay.tick === 'full' ? 'tick-full' : '', chromeCollapsed ? 'bars-off' : '', dealOpen ? 'deal-open' : '', lay.chip ? '' : 'no-till-chip', lay.text !== 'm' ? 'ts-on' : ''].filter(Boolean).join(' '),
@@ -86818,7 +86870,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       s: 17
     }), alertCount > 0 && /*#__PURE__*/React.createElement("span", {
       className: "mb-bell-count"
-    }, alertCount)), bellMenu && /*#__PURE__*/React.createElement("div", {
+    }, alertCount)), bellMenu && /*#__PURE__*/React.createElement(OverDeal, {
+      from: "#menubar"
+    }, /*#__PURE__*/React.createElement("div", {
       className: "mb-menu bell-menu mb-menu-solid",
       role: "menu"
     }, /*#__PURE__*/React.createElement("div", {
@@ -86971,7 +87025,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         setBellMenu(false);
         openApp('compliance');
       }
-    }, "+", alertList.kyc.length - 3, " more \u2192"))))), /*#__PURE__*/React.createElement("span", {
+    }, "+", alertList.kyc.length - 3, " more \u2192")))))), /*#__PURE__*/React.createElement("span", {
       className: "mb-sig-sep",
       "aria-hidden": "true"
     }), /*#__PURE__*/React.createElement(TodayBell, {
