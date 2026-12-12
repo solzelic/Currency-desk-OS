@@ -243,7 +243,7 @@
     const trio = [
       { label: 'Market', value: row.mid ? fx(row.mid) : 'No rate', note: row.pinned ? 'Pinned by you' : 'Market mid', bg: '#fff' },
       cost ? { label: 'You paid', value: fx(cost), note: stock.method, bg: '#fff' } : { label: 'You buy at', value: pair ? fx(pair.buy) : '·', note: 'Under market', bg: '#fff' },
-      { label: 'You sell at', value: pair ? fx(pair.sell) : '·', note: pair ? 'Buy at ' + fx(pair.buy) : 'No rate', bg: 'rgba(29,107,69,0.06)' },
+      { label: 'You sell at', value: pair ? fx(pair.sell) : '·', note: !pair ? 'No rate' : cost ? 'You buy at ' + fx(pair.buy) : 'Over market', bg: 'rgba(29,107,69,0.06)' },
     ];
     const tr = track(!row.custom, readOnly);
     const step = by => onSpread(Math.min(8, Math.max(0, Math.round((row.spreadPct + by) * 10) / 10)));
@@ -264,7 +264,7 @@
           </div>
           <div style={css('padding:14px 16px;border-radius:14px;background:' + (t === 'green' ? 'var(--green-soft)' : t === 'amber' ? 'var(--amber-soft)' : 'var(--clay-soft)') + ';color:' + (t === 'green' ? 'var(--primary-deep)' : t === 'amber' ? 'var(--amber)' : 'var(--clay)') + ';')}><div style={css('font-family:var(--m);font-size:9.5px;letter-spacing:0.14em;text-transform:uppercase;font-weight:700;')}>{head}</div><div style={css('font-size:14px;line-height:1.5;margin-top:5px;')}>{line}</div></div>
           <div style={css('padding:14px 16px;border-radius:14px;background:#fff;border:1px solid var(--line);')}>
-            <div style={css('display:flex;align-items:center;gap:12px;')}><span style={css('flex:1;min-width:0;')}><b style={css('display:block;font-size:14px;')}>Use the default spread</b><span style={css('display:block;font-size:12px;color:var(--mute);margin-top:2px;')}>{row.custom ? 'Off: ' + row.code + ' has its own spread.' : defPct.toFixed(1) + '% above and below the market.'}</span></span>
+            <div style={css('display:flex;align-items:center;gap:12px;')}><span style={css('flex:1;min-width:0;')}><b style={css('display:block;font-size:14px;')}>Use the default spread</b><span style={css('display:block;font-size:12px;color:var(--mute);margin-top:2px;')}>{row.custom ? 'Off: ' + row.code + ' has its own spread.' : defPct.toFixed(1) + '% under the market when you buy, ' + (defPct / (1 - defPct / 100)).toFixed(2) + '% over it when you sell.'}</span></span>
               <button type="button" role="switch" aria-checked={!row.custom} aria-label="Use the default spread" disabled={readOnly} onClick={() => onSpread(row.custom ? null : Math.round(defPct * 10) / 10)} style={tr.track}><span style={tr.knob} /></button></div>
             {row.custom && <div style={css('display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--hair);')}>
               <div><div style={css('font-family:var(--m);font-size:9.5px;letter-spacing:0.14em;text-transform:uppercase;color:var(--mute);margin-bottom:7px;')}>Spread</div><div style={css('display:flex;align-items:center;gap:5px;')}>
