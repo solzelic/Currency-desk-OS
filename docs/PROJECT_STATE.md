@@ -17,6 +17,20 @@ Found walking staging as the owner.
 
 Browser only. No migration.
 
+## A till takeover never replays an earlier takeover's answer (CD-52, #543, 11 December 2026)
+
+Taking over a till made a fresh retry key on every press. So a retry after
+the network dropped could hand the till over twice, and nothing kept a
+later takeover from being an old answer if a key were ever reused.
+
+- `window.CDOS.Backend.retryKey()` (`os-src/cdos-backend.js`) keeps one key
+  for one attempt: the same counts sent again after a failure get the same
+  key, changed counts get a new one, and `done()` after a success drops it,
+  so the next takeover, even with the very same counts, is a new request.
+- The till's Take over sheet (`os-src/cdos-till.jsx`) uses it.
+- `server/tests/till-takeover-key.test.ts` runs the real backend file and
+  checks all three cases, and that the source and the built desk use it.
+
 ## A simulated shop runs ten days, and the structuring watch keeps to its seven days (CD-323, second slice, 12 December 2026)
 
 Builds on the first slice. Still sandboxed: nothing runs on staging or live,
