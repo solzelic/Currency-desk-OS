@@ -1132,7 +1132,21 @@
      change does not own keep working — but it is a SNAPSHOT taken when
      the page loaded. Anything that must survive a desk left open
      overnight should call wallClock() or businessDate() instead. */
-  const wallClock = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local
+  /* The day on the shop's own calendar. A desk in Toronto opened on a
+     computer set to UTC used to read tomorrow's date after 7 pm, so the
+     deal ticket said Dec 12 while the shop was still on Dec 11. The
+     branch's zone is known from the start (Toronto until the server says
+     otherwise); a zone the browser cannot use falls back to this
+     machine's own day. */
+  const wallClock = () => {
+    try {
+      return new Date().toLocaleDateString('en-CA', {
+        timeZone: _branchZone
+      });
+    } catch (_) {
+      return new Date().toLocaleDateString('en-CA');
+    }
+  }; // YYYY-MM-DD, the shop's day
   /* What the server says this till's trading day is. Null until a session
      has been read — and null means "not known yet", so businessDate()
      falls back to the wall clock rather than to a made-up date. */
@@ -3746,6 +3760,23 @@
     }));
   }
 
+  /* Why the desk could not price a deal (#810). The preview used to
+     swallow the server's refusal, so the form sat on Pending and Rate
+     unavailable with no reason. A board too old to price from is the
+     usual one: the server refuses every deal until rates are published
+     again. Nothing is said for a preview that was simply superseded. */
+  var QUOTE_REFUSALS = {
+    RATE_PUBLICATION_STALE: "The published rates are too old to price a deal. A manager publishes new rates, then try again.",
+    RATE_NOT_AVAILABLE: "This currency has no published rate on this desk, so it can't be priced.",
+  };
+  function quoteRefusalLine(err) {
+    if (!err) return "";
+    if (err.name === "AbortError") return "";
+    var code = err.code || "";
+    if (QUOTE_REFUSALS[code]) return QUOTE_REFUSALS[code];
+    return err.message || "The desk could not price this deal. Try again.";
+  }
+
   /* One retry key for one attempt at one thing (CD-52, #543). The same
      payload sent again after a failure gets the same key, so a request
      that reached the server before the network dropped is not done twice.
@@ -3809,6 +3840,7 @@
       previewQuote: function (payload) {
         return request("/api/quotes/preview", { method: "POST", body: JSON.stringify(payload) });
       },
+      quoteRefusalLine: quoteRefusalLine,
       createQuote: function (payload) {
         return request("/api/quotes", { method: "POST", body: JSON.stringify(payload) });
       },
@@ -36726,6 +36758,13 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     const fn = window.CDOS.formatPhoneMoney;
     return typeof fn === 'function' ? fn(n, ccy) : num(n) + (ccy ? ' ' + ccy : '');
   };
+  /* "an LCTR", "a report": letters read out by name take "an" when the
+     first one sounds like a vowel (A, E, F, H, I, L, M, N, O, R, S, X). */
+  const anArticle = word => {
+    const w = String(word || '');
+    if (/^[A-Z]{2,}$/.test(w)) return /^[AEFHILMNORSX]/.test(w) ? 'an' : 'a';
+    return /^[aeiou]/i.test(w) ? 'an' : 'a';
+  };
   const phoneDay = iso => {
     if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return iso || '';
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -38110,6 +38149,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     const [tqOpen, setTqOpen] = useState(false);
     const [serverQuote, setServerQuote] = useState(null);
     const [preview, setPreview] = useState(null);
+    const [previewError, setPreviewError] = useState('');
     const [serverBusy, setServerBusy] = useState(false);
     const [serverError, setServerError] = useState('');
     const [serverHeld, setServerHeld] = useState(false);
@@ -38313,10 +38353,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
     useEffect(() => {
       if (!isExchange || !(parseFloat(inAmt) > 0) || !window.CDOS.Backend || !window.CDOS.Backend.previewQuote) {
         setPreview(null);
+        setPreviewError('');
         return undefined;
       }
       let dead = false;
       setPreview(null);
+      setPreviewError('');
       const timer = setTimeout(() => {
         window.CDOS.Backend.previewQuote({
           from: inCcy,
@@ -38330,8 +38372,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
           direction: inCcy === home ? 'customer_buy_foreign' : outCcy === home ? 'customer_sell_foreign' : 'customer_cross'
         }).then(q => {
           if (!dead) setPreview(q);
-        }).catch(() => {
-          if (!dead) setPreview(null);
+        }).catch(err => {
+          if (dead) return;
+          setPreview(null);
+          /* Say why, and stop showing Pending (#810). */
+          const line = window.CDOS.Backend.quoteRefusalLine ? window.CDOS.Backend.quoteRefusalLine(err) : '';
+          setPreviewError(line);
         });
       }, 80);
       return () => {
@@ -38386,7 +38432,10 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       rounded: false
     };
     const exchangeRateLine = liveFace.text ? '1 ' + inCcy + ' = ' + liveFace.text + ' ' + outCcy : heldRateText ? '1 ' + inCcy + ' = ' + heldRateText + ' ' + outCcy : '';
-    const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText);
+    const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText && !previewError);
+    /* The server refused to price this deal. The go button would only ask
+       again and be refused the same way, so it waits for a change. */
+    const rateRefused = !!(isExchange && previewError && !serverQuote);
 
     // Home value of the cash the customer hands over (threshold basis).
     const toHome = (amount, ccy) => {
@@ -38605,7 +38654,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       hand: handPosted,
       warn: !!customer && !idOk,
       label: handPosted ? 'ID typed by hand, not checked' : `${custLabel} identified`,
-      sub: !customer ? `ID required ${single ? `over ${limit.label}` : isSend ? 'for remittance' : idFloor == null ? 'on every deal' : 'over ' + fmt(idFloor, home)}. Search or add them` : !idOk ? phoneSheet ? 'ID not recorded yet' : `Their ID is ${kyc}. Fix it on the client file` : null
+      sub: !customer ? `ID required ${isSend ? 'for remittance' : idFloor != null ? 'from ' + fmt(idFloor, home) : single ? `at ${limit.label}` : 'on every deal'}. Search or add them` : !idOk ? phoneSheet ? 'ID not recorded yet' : `Their ID is ${kyc}. Fix it on the client file` : null
     });else reqs.push({
       key: 'cust',
       ok: !!customer.trim(),
@@ -39378,7 +39427,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       }));
     }))), /*#__PURE__*/React.createElement("span", {
       className: "cd-tx-quiet cd-v28-who"
-    }, me.name, " \xB7 ", phoneDay(TODAY))) : /*#__PURE__*/React.createElement("div", {
+    }, me.name, " \xB7 ", phoneDay(window.CDOS.wallClock ? window.CDOS.wallClock() : TODAY))) : /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-2.5"
     }, /*#__PURE__*/React.createElement("span", {
       className: "grid place-items-center",
@@ -39402,7 +39451,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       style: {
         color: CD.mute
       }
-    }, meta.short, " \xB7 ", me.name, " \xB7 ", phoneDay(TODAY)))), /*#__PURE__*/React.createElement("div", {
+    }, meta.short, " \xB7 ", me.name, " \xB7 ", phoneDay(window.CDOS.wallClock ? window.CDOS.wallClock() : TODAY)))), /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-1.5"
     }, deskPop && /*#__PURE__*/React.createElement("span", {
       className: "cd-v28-keys",
@@ -40549,7 +40598,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       });
       const v = unpriced ? 0 : inCadEquiv || 0;
       const stage = TH != null && single ? 'report' : idFloor != null && v >= idFloor ? 'id' : 'under';
-      const said = paused ? 'The rules are not set, so the desk cannot say yet.' : stage === 'report' ? 'ID, and a ' + (regime.largeCode || 'report') + ' is due.' : stage === 'id' ? 'A name and their ID.' : 'A name. No ID needed.';
+      const said = paused ? 'The rules are not set, so the desk cannot say yet.' : stage === 'report' ? 'ID, and ' + anArticle(regime.largeCode || 'report') + ' ' + (regime.largeCode || 'report') + ' is due.' : stage === 'id' ? 'A name and their ID.' : 'A name. No ID needed.';
       const packName = packNow && (packNow.name || packNow.jurisdiction);
       return /*#__PURE__*/React.createElement("div", {
         className: "cd-v28-needs",
@@ -40872,7 +40921,16 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         borderRadius: 9,
         color: CD.flag
       }
-    }, /*#__PURE__*/React.createElement("b", null, "Nothing was posted."), " ", serverError), serverBacked && isExchange ? /*#__PURE__*/React.createElement(React.Fragment, null, serverQuote && /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("b", null, "Nothing was posted."), " ", serverError), rateRefused && /*#__PURE__*/React.createElement("div", {
+      "data-testid": "deal-rate-refused",
+      role: "alert",
+      className: "px-3 py-2 text-[11px]",
+      style: {
+        background: CD.flagSoft,
+        borderRadius: 9,
+        color: CD.flag
+      }
+    }, previewError), serverBacked && isExchange ? /*#__PURE__*/React.createElement(React.Fragment, null, serverQuote && /*#__PURE__*/React.createElement("div", {
       className: "px-3 py-2 text-[11px]",
       style: {
         background: CD.greenSoft,
@@ -40903,12 +40961,12 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       c: "currentColor"
     }), " ", stepsLabel) : /*#__PURE__*/React.createElement("button", {
       onClick: serverQuote ? requestPost : getServerQuote,
-      disabled: !canSave || serverBusy || quotePending,
+      disabled: !canSave || serverBusy || quotePending || rateRefused,
       className: "cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold",
       style: {
         borderRadius: 9,
-        background: !canSave || serverBusy || quotePending ? CD.line : CD.ink,
-        color: !canSave || serverBusy || quotePending ? CD.faint : 'var(--cd-on-ink)'
+        background: !canSave || serverBusy || quotePending || rateRefused ? CD.line : CD.ink,
+        color: !canSave || serverBusy || quotePending || rateRefused ? CD.faint : 'var(--cd-on-ink)'
       }
     }, /*#__PURE__*/React.createElement(Ic, {
       n: serverQuote ? 'check' : 'lock',
@@ -40936,7 +40994,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         fontSize: 14
       }
     }), /*#__PURE__*/React.createElement("button", {
-      onClick: onClose,
+      onClick: () => dealDirty ? setDiscardAsk(true) : onClose(),
       className: "cd-tx-cancel w-full py-2 text-[12px]",
       style: {
         color: CD.mute
@@ -40946,7 +41004,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
       "data-v28-strip": true
     }, /*#__PURE__*/React.createElement("span", {
       className: "d"
-    }), /*#__PURE__*/React.createElement("b", null, serverQuote ? 'Frozen quote' : 'Draft'), isExchange && dealSide && /*#__PURE__*/React.createElement("span", null, dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross ' + inCcy + ' to ' + outCcy), !isExchange && /*#__PURE__*/React.createElement("span", null, meta.short), /*#__PURE__*/React.createElement("span", null, me.name), /*#__PURE__*/React.createElement("span", null, phoneDay(TODAY), " \xB7 ", window.CDOS.deskTime ? window.CDOS.deskTime(new Date(nowMs), settings && settings.timeFormat, settings && settings.timezone || 'America/Toronto') : ''), packNow && (packNow.name || packNow.jurisdiction) && /*#__PURE__*/React.createElement("span", {
+    }), /*#__PURE__*/React.createElement("b", null, serverQuote ? 'Frozen quote' : 'Draft'), isExchange && dealSide && /*#__PURE__*/React.createElement("span", null, dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross ' + inCcy + ' to ' + outCcy), !isExchange && /*#__PURE__*/React.createElement("span", null, meta.short), /*#__PURE__*/React.createElement("span", null, me.name), /*#__PURE__*/React.createElement("span", null, phoneDay(window.CDOS.wallClock ? window.CDOS.wallClock() : TODAY), " \xB7 ", window.CDOS.deskTime ? window.CDOS.deskTime(new Date(nowMs), settings && settings.timeFormat, settings && settings.timezone || 'America/Toronto') : ''), packNow && (packNow.name || packNow.jurisdiction) && /*#__PURE__*/React.createElement("span", {
       className: "r"
     }, packNow.name || packNow.jurisdiction, " rules")), discardAsk && /*#__PURE__*/React.createElement("div", {
       className: "cd-tx-discard",
@@ -81764,6 +81822,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     log,
     lockTill,
     me,
+    myId,
     gate,
     ledgerScope,
     onSelectLedgerTill,
@@ -81807,6 +81866,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       note: t.teller ? 'posted to ' + t.teller : '',
       on: station.tillId === t.id
     }));
+    const isMine = who => {
+      const w = String(who || '').toLowerCase();
+      return !!w && [myId, me && me.staffId, me && me.name].some(x => x && String(x).split(':').pop().toLowerCase() === w);
+    };
     const at = options.find(o => o.on) || null;
     const canSwitch = !lockTill && options.length >= 1;
     const pick = key => {
@@ -81886,7 +81949,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       style: {
         color: CD.faint
       }
-    }, o.on ? ' · you' : o.occupant ? ' · ' + o.occupant + ' on now' : o.note ? ' · ' + o.note : '')), o.on && /*#__PURE__*/React.createElement(Ic, {
+    }, o.occupant && !isMine(o.occupant) ? ' · ' + o.occupant + ' on now' + (o.on ? ', you are pointed here' : '') : o.on ? ' · you' : o.note ? ' · ' + o.note : '')), o.on && /*#__PURE__*/React.createElement(Ic, {
       n: "check",
       s: 13,
       c: CD.ink
@@ -87207,6 +87270,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         setStation: setStation,
         log: log,
         me: me,
+        myId: srvUser && srvUser.staffId,
         gate: tillGate,
         lockTill: (ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner',
         ledgerScope: ledgerScope,
@@ -87414,6 +87478,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       setStation: setStation,
       log: log,
       me: me,
+      myId: srvUser && srvUser.staffId,
       gate: tillGate,
       lockTill: (ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner',
       ledgerScope: ledgerScope,

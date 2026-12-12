@@ -83,6 +83,13 @@
     const fn = window.CDOS.formatPhoneMoney;
     return typeof fn === 'function' ? fn(n, ccy) : (num(n) + (ccy ? ' ' + ccy : ''));
   };
+  /* "an LCTR", "a report": letters read out by name take "an" when the
+     first one sounds like a vowel (A, E, F, H, I, L, M, N, O, R, S, X). */
+  const anArticle = (word) => {
+    const w = String(word || '');
+    if (/^[A-Z]{2,}$/.test(w)) return /^[AEFHILMNORSX]/.test(w) ? 'an' : 'a';
+    return /^[aeiou]/i.test(w) ? 'an' : 'a';
+  };
   const phoneDay = (iso) => {
     if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return iso || '';
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -554,6 +561,7 @@
     const [tqOpen, setTqOpen] = useState(false);
     const [serverQuote, setServerQuote] = useState(null);
     const [preview, setPreview] = useState(null);
+    const [previewError, setPreviewError] = useState('');
     const [serverBusy, setServerBusy] = useState(false);
     const [serverError, setServerError] = useState('');
     const [serverHeld, setServerHeld] = useState(false);
@@ -700,10 +708,12 @@
     useEffect(() => {
       if (!isExchange || !(parseFloat(inAmt) > 0) || !window.CDOS.Backend || !window.CDOS.Backend.previewQuote) {
         setPreview(null);
+        setPreviewError('');
         return undefined;
       }
       let dead = false;
       setPreview(null);
+      setPreviewError('');
       const timer = setTimeout(() => {
         window.CDOS.Backend.previewQuote({
           from: inCcy,
@@ -713,7 +723,13 @@
              is sent; left out, the answer carries the shop's fee. */
           ...(sentFee !== null ? { feeCad: window.CDOS.Backend.asMoney(parseFloat(sentFee) || 0) } : {}),
           direction: inCcy === home ? 'customer_buy_foreign' : outCcy === home ? 'customer_sell_foreign' : 'customer_cross',
-        }).then((q) => { if (!dead) setPreview(q); }).catch(() => { if (!dead) setPreview(null); });
+        }).then((q) => { if (!dead) setPreview(q); }).catch((err) => {
+          if (dead) return;
+          setPreview(null);
+          /* Say why, and stop showing Pending (#810). */
+          const line = window.CDOS.Backend.quoteRefusalLine ? window.CDOS.Backend.quoteRefusalLine(err) : '';
+          setPreviewError(line);
+        });
       }, 80);
       return () => { dead = true; clearTimeout(timer); };
     }, [isExchange, inCcy, outCcy, inAmt, sentFee, home]);
@@ -746,7 +762,10 @@
     const serverRateText = liveQuote && liveQuote.customerRate != null ? String(liveQuote.customerRate) : '';
     const liveFace = typedRate ? { text: typedRate, rounded: false } : (liveQuote && window.CDOS.frozenRateFace ? window.CDOS.frozenRateFace(liveQuote.customerRate, liveQuote.inputAmount, liveQuote.outputAmount) : { text: '', rounded: false });
     const exchangeRateLine = liveFace.text ? ('1 ' + inCcy + ' = ' + liveFace.text + ' ' + outCcy) : (heldRateText ? ('1 ' + inCcy + ' = ' + heldRateText + ' ' + outCcy) : '');
-    const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText);
+    const quotePending = !!(isExchange && amtN > 0 && !liveQuote && !heldRateText && !previewError);
+    /* The server refused to price this deal. The go button would only ask
+       again and be refused the same way, so it waits for a change. */
+    const rateRefused = !!(isExchange && previewError && !serverQuote);
 
     // Home value of the cash the customer hands over (threshold basis).
     const toHome = (amount, ccy) => {
@@ -909,7 +928,7 @@
     if (isBill) { reqs.push({ key: 'biller', ok: !!biller.trim(), label: 'Biller' }); reqs.push({ key: 'acct', ok: !!account.trim(), label: 'Account number' }); }
     // identity
     const custLabel = isSend ? 'Sender' : isReceive ? 'Recipient' : isMO ? 'Purchaser' : isBill ? 'Payer' : 'Customer';
-    if (idRequired) reqs.push({ key: 'id', ok: !!customer && idOk, hand: handPosted, warn: !!customer && !idOk, label: handPosted ? 'ID typed by hand, not checked' : `${custLabel} identified`, sub: !customer ? `ID required ${single ? `over ${limit.label}` : isSend ? 'for remittance' : idFloor == null ? 'on every deal' : 'over ' + fmt(idFloor, home)}. Search or add them` : !idOk ? (phoneSheet ? 'ID not recorded yet' : `Their ID is ${kyc}. Fix it on the client file`) : null });
+    if (idRequired) reqs.push({ key: 'id', ok: !!customer && idOk, hand: handPosted, warn: !!customer && !idOk, label: handPosted ? 'ID typed by hand, not checked' : `${custLabel} identified`, sub: !customer ? `ID required ${isSend ? 'for remittance' : idFloor != null ? 'from ' + fmt(idFloor, home) : single ? `at ${limit.label}` : 'on every deal'}. Search or add them` : !idOk ? (phoneSheet ? 'ID not recorded yet' : `Their ID is ${kyc}. Fix it on the client file`) : null });
     else reqs.push({ key: 'cust', ok: !!customer.trim(), label: customer.trim() ? `${custLabel}: ${customer}` : `${custLabel} name`, sub: !customer.trim() ? 'A name is required — ID not needed at this amount, but capture who this is' : 'No ID needed at this amount' });
     // reportable capture
     if (single) {
@@ -1296,9 +1315,9 @@
                         <button key={t} type="button" role="menuitem" className={on ? 'on' : ''} onClick={() => { setType(t); setKindOpen(false); }}><Ic n={m2.icon} s={15} c={on ? CD.green : CD.mute} /><span><b>{m2.short}</b><i>{m2.blurb}</i></span>{on && <Ic n="check" s={13} c={CD.green} />}</button>); })}
                     </div>}
                   </div>
-                  <span className="cd-tx-quiet cd-v28-who">{me.name} · {phoneDay(TODAY)}</span>
+                  <span className="cd-tx-quiet cd-v28-who">{me.name} · {phoneDay(window.CDOS.wallClock ? window.CDOS.wallClock() : TODAY)}</span>
                 </div>
-              : <div className="flex items-center gap-2.5"><span className="grid place-items-center" style={{ width: 32, height: 32, background: CD.ink, borderRadius: 9 }}><Ic n={meta.icon} s={17} c="var(--cd-on-ink)" /></span><div><div className="font-semibold leading-tight" style={{ color: CD.ink }}>New transaction</div><div className="cd-tx-quiet text-[11px]" style={{ color: CD.mute }}>{meta.short} · {me.name} · {phoneDay(TODAY)}</div></div></div>}
+              : <div className="flex items-center gap-2.5"><span className="grid place-items-center" style={{ width: 32, height: 32, background: CD.ink, borderRadius: 9 }}><Ic n={meta.icon} s={17} c="var(--cd-on-ink)" /></span><div><div className="font-semibold leading-tight" style={{ color: CD.ink }}>New transaction</div><div className="cd-tx-quiet text-[11px]" style={{ color: CD.mute }}>{meta.short} · {me.name} · {phoneDay(window.CDOS.wallClock ? window.CDOS.wallClock() : TODAY)}</div></div></div>}
             <div className="flex items-center gap-1.5">
               {deskPop && <span className="cd-v28-keys" aria-hidden="true">H holds · T changes the kind{isExchange ? ' · F flips' : ''}</span>}
               {/* Hold, over the desk only: the deal goes to On hold on the
@@ -1635,7 +1654,7 @@
                   const v = unpriced ? 0 : (inCadEquiv || 0);
                   const stage = TH != null && single ? 'report' : (idFloor != null && v >= idFloor ? 'id' : 'under');
                   const said = paused ? 'The rules are not set, so the desk cannot say yet.'
-                    : stage === 'report' ? 'ID, and a ' + (regime.largeCode || 'report') + ' is due.'
+                    : stage === 'report' ? 'ID, and ' + anArticle(regime.largeCode || 'report') + ' ' + (regime.largeCode || 'report') + ' is due.'
                     : stage === 'id' ? 'A name and their ID.'
                     : 'A name. No ID needed.';
                   const packName = packNow && (packNow.name || packNow.jurisdiction);
@@ -1745,6 +1764,7 @@
                 {serverHeld && <div data-testid="deal-needs-review" role="status" className="px-3 py-2 text-[13px]" style={{ background: CD.panel, border: `1px solid ${CD.line}`, borderRadius: 9, color: CD.ink }}>This needs review. Your compliance officer will review this.</div>}
                 {serverNotScreened && <div data-testid="deal-not-screened" role="status" className="px-3 py-2 text-[13px]" style={{ color: CD.ink }}>Not screened</div>}
                 {serverError && !isExchange && <div role="alert" className="px-3 py-2 text-[11px]" style={{ background: CD.flagSoft, borderRadius: 9, color: CD.flag }}><b>Nothing was posted.</b> {serverError}</div>}
+                {rateRefused && <div data-testid="deal-rate-refused" role="alert" className="px-3 py-2 text-[11px]" style={{ background: CD.flagSoft, borderRadius: 9, color: CD.flag }}>{previewError}</div>}
                 {serverBacked && isExchange ? <>
                   {serverQuote && <div className="px-3 py-2 text-[11px]" style={{ background: CD.greenSoft, borderRadius: 9, color: CD.green }}>
                     Frozen quote · {unitText(serverQuote.inputAmount, serverQuote.from)} {serverQuote.from} → {unitText(serverQuote.outputAmount, serverQuote.to)} {serverQuote.to} · expires {window.CDOS.deskTimeSeconds(serverQuote.expiresAt, settings && settings.timeFormat, (settings && settings.timezone) || 'America/Toronto')}
@@ -1752,13 +1772,13 @@
                   {serverError && <div role="alert" className="px-3 py-2 text-[11px]" style={{ background: CD.flagSoft, borderRadius: 9, color: CD.flag }}>{serverError}</div>}
                   {phoneSheet && !allGreen
                     ? <button type="button" onClick={showMissing} disabled={quotePending} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: quotePending ? CD.line : CD.ink, color: quotePending ? CD.faint : 'var(--cd-on-ink)' }}><Ic n="lock" s={15} c="currentColor" /> {stepsLabel}</button>
-                    : <button onClick={serverQuote ? requestPost : getServerQuote} disabled={!canSave || serverBusy || quotePending} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: (!canSave || serverBusy || quotePending) ? CD.line : CD.ink, color: (!canSave || serverBusy || quotePending) ? CD.faint : 'var(--cd-on-ink)' }}>
+                    : <button onClick={serverQuote ? requestPost : getServerQuote} disabled={!canSave || serverBusy || quotePending || rateRefused} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: (!canSave || serverBusy || quotePending || rateRefused) ? CD.line : CD.ink, color: (!canSave || serverBusy || quotePending || rateRefused) ? CD.faint : 'var(--cd-on-ink)' }}>
                         <Ic n={serverQuote ? 'check' : 'lock'} s={15} c="currentColor" /> {serverBusy ? 'Working…' : serverQuote ? 'Post frozen quote' : allGreen ? 'Get server quote' : `${remaining} to complete`}
                       </button>}
                 </> : phoneSheet && !allGreen
                   ? <button type="button" onClick={showMissing} className="cd-tx-go w-full flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold" style={{ borderRadius: 9, background: CD.ink, color: 'var(--cd-on-ink)' }}>{stepsLabel}</button>
                   : <CommitBtn onCommit={record} disabled={!canSave} icon="check" label={allGreen ? 'Record transaction' : `${remaining} to complete`} doneLabel="Recorded" title="Post this transaction to the ledger" className="cd-tx-go w-full justify-center" style={{ padding: '0.65rem 1rem', fontSize: 14 }} />}
-                <button onClick={onClose} className="cd-tx-cancel w-full py-2 text-[12px]" style={{ color: CD.mute }}>Cancel</button>
+                <button onClick={() => (dealDirty ? setDiscardAsk(true) : onClose())} className="cd-tx-cancel w-full py-2 text-[12px]" style={{ color: CD.mute }}>Cancel</button>
               </div>
             </div>
           </div>
@@ -1771,7 +1791,7 @@
             {isExchange && dealSide && <span>{dealSide === 'buy' ? 'We buy ' + inCcy : dealSide === 'sell' ? 'We sell ' + outCcy : 'Cross ' + inCcy + ' to ' + outCcy}</span>}
             {!isExchange && <span>{meta.short}</span>}
             <span>{me.name}</span>
-            <span>{phoneDay(TODAY)} · {window.CDOS.deskTime ? window.CDOS.deskTime(new Date(nowMs), settings && settings.timeFormat, (settings && settings.timezone) || 'America/Toronto') : ''}</span>
+            <span>{phoneDay(window.CDOS.wallClock ? window.CDOS.wallClock() : TODAY)} · {window.CDOS.deskTime ? window.CDOS.deskTime(new Date(nowMs), settings && settings.timeFormat, (settings && settings.timezone) || 'America/Toronto') : ''}</span>
             {(packNow && (packNow.name || packNow.jurisdiction)) && <span className="r">{packNow.name || packNow.jurisdiction} rules</span>}
           </div>}
           {discardAsk && (
