@@ -271,9 +271,33 @@
     return err.message || "The desk could not price this deal. Try again.";
   }
 
+  /* One retry key for one attempt at one thing (CD-52, #543). The same
+     payload sent again after a failure gets the same key, so a request
+     that reached the server before the network dropped is not done twice.
+     A changed payload gets a new key. After a success, done() drops the
+     key, so the next attempt, even with the very same payload, is a new
+     request and not a replay of the earlier answer. */
+  function retryKey() {
+    var held = null;
+    function fresh() {
+      return (window.crypto && window.crypto.randomUUID)
+        ? window.crypto.randomUUID()
+        : "k" + Date.now() + Math.random().toString(16).slice(2);
+    }
+    return {
+      for: function (payload) {
+        var shape = JSON.stringify(payload);
+        if (!held || held.shape !== shape) held = { shape: shape, key: fresh() };
+        return held.key;
+      },
+      done: function () { held = null; },
+    };
+  }
+
   window.CDOS = Object.assign(window.CDOS || {}, {
     Backend: {
       request: request,
+      retryKey: retryKey,
       setWorkspace: setWorkspace,
       getWorkspace: getWorkspace,
       // the tills this session's branch has on the ledger, as the server names
