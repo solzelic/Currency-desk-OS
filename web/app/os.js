@@ -81785,6 +81785,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     log,
     lockTill,
     me,
+    myId,
     gate,
     ledgerScope,
     onSelectLedgerTill,
@@ -81828,6 +81829,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       note: t.teller ? 'posted to ' + t.teller : '',
       on: station.tillId === t.id
     }));
+    const isMine = who => {
+      const w = String(who || '').toLowerCase();
+      return !!w && [myId, me && me.staffId, me && me.name].some(x => x && String(x).split(':').pop().toLowerCase() === w);
+    };
     const at = options.find(o => o.on) || null;
     const canSwitch = !lockTill && options.length >= 1;
     const pick = key => {
@@ -81907,7 +81912,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       style: {
         color: CD.faint
       }
-    }, o.on ? ' · you' : o.occupant ? ' · ' + o.occupant + ' on now' : o.note ? ' · ' + o.note : '')), o.on && /*#__PURE__*/React.createElement(Ic, {
+    }, o.occupant && !isMine(o.occupant) ? ' · ' + o.occupant + ' on now' + (o.on ? ', you are pointed here' : '') : o.on ? ' · you' : o.note ? ' · ' + o.note : '')), o.on && /*#__PURE__*/React.createElement(Ic, {
       n: "check",
       s: 13,
       c: CD.ink
@@ -87228,6 +87233,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         setStation: setStation,
         log: log,
         me: me,
+        myId: srvUser && srvUser.staffId,
         gate: tillGate,
         lockTill: (ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner',
         ledgerScope: ledgerScope,
@@ -87435,6 +87441,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       setStation: setStation,
       log: log,
       me: me,
+      myId: srvUser && srvUser.staffId,
       gate: tillGate,
       lockTill: (ROLE_SCOPE[me.role] || 'till') === 'till' && me.role !== 'Owner',
       ledgerScope: ledgerScope,
