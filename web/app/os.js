@@ -244,6 +244,8 @@
 /* The desk's one clock. Screens call this. They do not format a time
    or a civil day themselves.
    deskTime(value, '12h', zone) is "3:43 pm". '24h' is "15:43".
+   deskTimeSeconds adds the seconds, "3:43:07 pm", for a short clock
+   like a quote that lapses in a minute.
    deskDay is the civil date in that zone, not UTC and not the browser.
    A stored row keeps 24-hour HH:MM. deskRow turns an instant, or that
    stored reading, into the desk's format. */
@@ -253,6 +255,7 @@
   if (root) {
     var cdos = root.CDOS || (root.CDOS = {});
     cdos.deskTime = api.deskTime;
+    cdos.deskTimeSeconds = api.deskTimeSeconds;
     cdos.deskDay = api.deskDay;
     cdos.deskStamp = api.deskStamp;
     cdos.deskClockText = api.deskClockText;
@@ -297,6 +300,17 @@
     }
     return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
   }
+  /* Seconds read the same in every zone the desk can be set to, so they
+     come from the instant itself. */
+  function deskTimeSeconds(value, timeFormat, timeZone) {
+    var date = asDate(value);
+    var hm = deskTime(date, timeFormat, timeZone);
+    var sec = date.getUTCSeconds();
+    if (!isFinite(sec)) return hm;
+    var ss = ":" + String(sec).padStart(2, "0");
+    var cut = hm.indexOf(" ");
+    return cut < 0 ? hm + ss : hm.slice(0, cut) + ss + hm.slice(cut);
+  }
   function deskDay(value, timeZone) {
     var date = asDate(value);
     try {
@@ -333,7 +347,7 @@
     if (at instanceof Date && !isNaN(at.getTime())) return { day: deskDay(at, timeZone), time: deskTime(at, timeFormat, timeZone) };
     return { day: row && row.date != null ? String(row.date) : "", time: deskClockText(row && row.time, timeFormat) };
   }
-  return { deskTime: deskTime, deskDay: deskDay, deskStamp: deskStamp, deskClockText: deskClockText, deskRow: deskRow };
+  return { deskTime: deskTime, deskTimeSeconds: deskTimeSeconds, deskDay: deskDay, deskStamp: deskStamp, deskClockText: deskClockText, deskRow: deskRow };
 });
 
 
@@ -40848,11 +40862,7 @@ tr.void td{opacity:.5;text-decoration:line-through;}
         borderRadius: 9,
         color: CD.green
       }
-    }, "Frozen quote \xB7 ", unitText(serverQuote.inputAmount, serverQuote.from), " ", serverQuote.from, " \u2192 ", unitText(serverQuote.outputAmount, serverQuote.to), " ", serverQuote.to, " \xB7 expires ", new Date(serverQuote.expiresAt).toLocaleTimeString('en-CA', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    })), serverError && /*#__PURE__*/React.createElement("div", {
+    }, "Frozen quote \xB7 ", unitText(serverQuote.inputAmount, serverQuote.from), " ", serverQuote.from, " \u2192 ", unitText(serverQuote.outputAmount, serverQuote.to), " ", serverQuote.to, " \xB7 expires ", window.CDOS.deskTimeSeconds(serverQuote.expiresAt, settings && settings.timeFormat, settings && settings.timezone || 'America/Toronto')), serverError && /*#__PURE__*/React.createElement("div", {
       role: "alert",
       className: "px-3 py-2 text-[11px]",
       style: {

@@ -23,6 +23,14 @@ const AFTERNOON = Date.parse("2026-06-18T19:43:00.000Z");
 const BEFORE_SPRING = Date.parse("2026-03-08T06:30:00.000Z");
 const AFTER_SPRING = Date.parse("2026-03-08T07:30:00.000Z");
 
+test("a quote's lapse shows seconds in the desk's own clock", () => {
+  const { deskTimeSeconds } = clock();
+  const LAPSE = Date.parse("2026-06-18T19:43:07.000Z");
+  assert.equal(deskTimeSeconds(LAPSE, "12h", "America/Toronto"), "3:43:07 pm");
+  assert.equal(deskTimeSeconds(LAPSE, "24h", "America/Toronto"), "15:43:07");
+  assert.equal(deskTimeSeconds(LAPSE, "12h", "Asia/Jerusalem"), "10:43:07 pm");
+});
+
 test("3:43 pm in Toronto and 10:43 pm in Jerusalem are the same instant", () => {
   const { deskTime, deskDay } = clock();
   assert.equal(deskTime(AFTERNOON, "12h", "America/Toronto"), "3:43 pm");
@@ -133,7 +141,7 @@ const BASELINE = {
   "os-src/cdos-import.jsx": { time: 0, day: 2 },
   "os-src/cdos-kyc.jsx": { time: 0, day: 1 },
   "os-src/cdos-settings.jsx": { time: 0, day: 2 },
-  "os-src/cdos-txmodal.jsx": { time: 2, day: 1 },
+  "os-src/cdos-txmodal.jsx": { time: 1, day: 1 },
 };
 
 const TIME = /toLocaleTimeString/g;
