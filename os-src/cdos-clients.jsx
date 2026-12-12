@@ -610,6 +610,30 @@
       </div>
     </div>);
   }
+  /* An ID number on the profile shows its last 4 until someone asks to
+     see it, the same way the scan beside it stays covered. The number is
+     already in this browser (the edit form needs it), so this is about
+     the screen a client or a passer-by can read over the counter, not
+     about where the number is kept. Opening it adds a line to the
+     desk's activity list. Walk of 12 Dec: the profile showed the whole
+     number while the ID check card said only the last 4 are shown. */
+  function IdNumber({ num, who, what, log }) {
+    const [shown, setShown] = useState(false);
+    const raw = String(num || '').trim();
+    if (!raw) return null;
+    const tail = raw.replace(/\s+/g, '').slice(-4);
+    const short = raw.replace(/\s+/g, '').length <= 4;
+    if (shown || short) {
+      return (<span className="inline-flex items-center gap-2"><span style={{ fontFamily: 'Space Mono, monospace' }}>{raw}</span>
+        {!short && <button type="button" onClick={() => setShown(false)} className="text-[11px] underline" style={{ color: CD.mute }}>Hide</button>}</span>);
+    }
+    return (<span className="inline-flex items-center gap-2">
+      <span style={{ fontFamily: 'Space Mono, monospace' }} aria-label={`ID number ending ${tail}`}>{'\u2022\u2022\u2022\u2022 ' + tail}</span>
+      <button type="button" title="Shows the whole number. The desk notes that it was opened."
+        onClick={() => { setShown(true); log && log('ID number viewed', `${who || ''}${what ? ' · ' + what : ''}`.trim()); }}
+        className="text-[11px] underline" style={{ color: CD.mute }}>Show</button>
+    </span>);
+  }
   function EditField({ label, children, full }) { return (<label className={'block' + (full ? ' col-span-2' : '')}><div className="text-[11px] mb-1" style={{ color: CD.mute }}>{label}</div>{children}</label>); }
   const inCls = "w-full text-sm px-2.5 py-2 outline-none";
   const inSty = { border: `1px solid ${CD.line}`, background: 'var(--cd-panel)', borderRadius: 8 };
@@ -1413,14 +1437,14 @@ table.tx td{font-size:11.5px;padding:6px 9px;border-bottom:1px solid #f0efe9;}.r
                 <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Identification (KYC){(rec.ids || []).length > 0 && <span style={{ color: CD.mute }}> · {1 + (rec.ids || []).length} on file</span>}</div>
                 <KV icon="id" label={corp ? 'Document' : 'ID type'} value={IDT.shownIdType(rec.idType)} />
                 <SwitchedOffNote text={rec.idNotice} />
-                {!isHealthType(rec.idType) && <KV icon="scroll" label="Number" value={rec.idNum} mono />}
+                {!isHealthType(rec.idType) && <KV icon="scroll" label="Number" value={rec.idNum ? <IdNumber num={rec.idNum} who={name} what={IDT.shownIdType(rec.idType) || 'primary ID'} log={log} /> : ''} mono />}
                 <KV icon="calendar" label="Expiry" value={rec.idExpiry} />
                 {(rec.photo || rec.primaryHasScan) && <div className="mt-2"><IdScan src={rec.photo} clientId={rec.clientId} documentId={rec.primaryDocumentId} hasScan={rec.primaryHasScan} height={120} who={name} what={rec.idType || 'primary ID'} log={log} /></div>}
                 {(rec.ids || []).map((d, i) => (<div key={i} className="mt-3 pt-3" style={{ borderTop: `1px solid ${CD.lineSoft}` }}>
                   <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: CD.faint, fontFamily: 'Space Mono, monospace' }}>Additional ID {i + 1}</div>
                   <KV icon="id" label="Type" value={IDT.shownIdType(d.type)} />
                   <SwitchedOffNote text={d.notice} />
-                  {!isHealthType(d.type) && <KV icon="scroll" label="Number" value={d.num} mono />}
+                  {!isHealthType(d.type) && <KV icon="scroll" label="Number" value={d.num ? <IdNumber num={d.num} who={name} what={IDT.shownIdType(d.type) || 'additional ID'} log={log} /> : ''} mono />}
                   <KV icon="calendar" label="Expiry" value={d.expiry} />
                   {(d.photo || d.hasScan) && <div className="mt-2"><IdScan src={d.photo} clientId={rec.clientId} documentId={d.documentId} hasScan={d.hasScan} height={100} who={name} what={d.type || "additional ID"} log={log} /></div>}
                 </div>))}

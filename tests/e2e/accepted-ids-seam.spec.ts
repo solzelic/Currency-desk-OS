@@ -144,8 +144,13 @@ test("the client file keeps a switched-off ID, says so, and its picker stops off
   await card.waitFor({ state: "visible", timeout: 20_000 });
   await card.click();
 
-  /* The document is still on file, with its number, and a quiet line. */
+  /* The document is still on file, with its number, and a quiet line.
+     The profile shows the number's last 4 until someone asks for it. */
   await expect(page.getByText(NO_LONGER).first()).toBeVisible({ timeout: 20_000 });
+  const masked = page.getByLabel("ID number ending AM-1").first();
+  await expect(masked).toBeVisible();
+  await expect(page.getByText("784-SEAM-1")).toHaveCount(0);
+  await masked.locator("xpath=following-sibling::button").click();
   await expect(page.getByText("784-SEAM-1").first()).toBeVisible();
 
   /* The picker offers what the shop accepts. The type on file stays
