@@ -1,3 +1,14 @@
+## Fix ID no longer closes a client's file on the first click (#835, 12 December 2026)
+
+In a client's file, Fix ID opens the Record the ID sheet. A click anywhere
+in that sheet, such as on the ID number field, closed the sheet and the
+whole file. The sheet is drawn on top of the page, but React still passes
+its clicks up to the file's backdrop, which closes the file on a click.
+The sheet now sits inside the file's panel, which stops clicks, so typing
+an ID works. Nothing else on the screen changed.
+`server/tests/fix-id-sheet-inside-file.test.ts` checks the sheet stays
+inside the panel.
+
 ## The exchange form says why a deal can't be priced (#810, 12 December 2026)
 
 Before, when the server refused to price a deal (most often because the
