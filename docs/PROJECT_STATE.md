@@ -41,6 +41,9 @@ and nothing is added to the database's shape.
   fails.
 - Still to come: business-date close and open between days (third
   slice), five shops, five years, more plant kinds, and the filing block for a simulated shop
+
+- Still to come: business-date close and open between days, five shops,
+  five years, more plant kinds, and the filing block for a simulated shop
   (needs a database change, held).
 
 ## A simulated shop runs a day through the real routes (CD-323, first slice, 11 December 2026)
