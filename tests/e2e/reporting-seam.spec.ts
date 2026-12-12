@@ -281,9 +281,12 @@ test("a figure the ledger cannot answer is shown as absent", async ({ page }) =>
   if (totals.marketValueHome == null) {
     expect(screen).toContain("—");
   } else {
-    expect(screen).toContain(
-      Math.round(Number(totals.marketValueHome)).toLocaleString("en-CA"),
-    );
+    /* The tile prints the server's total in cents, and `screen` was read
+       before the position fetch is back. Now that a currency with no desk
+       rate is valued at the published board, the total is a number more
+       often than not, so wait for its whole-dollar part on the page. */
+    const whole = Math.trunc(Number(totals.marketValueHome)).toLocaleString("en-CA");
+    await expect(page.getByText(whole).first()).toBeVisible({ timeout: 20_000 });
   }
 
   /* The tile that was pure fiction. Where the ledger has no basis for

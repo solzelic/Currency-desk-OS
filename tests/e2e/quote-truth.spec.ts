@@ -285,6 +285,25 @@ test("Post stays disabled until the preview arrives", async ({ page }) => {
   expect(Math.abs((await topAt()) - top390)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: path.join(SHOTS, "head-390.png") });
 });
+test("a stale board says why and stops showing Pending (#810)", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.route("**/api/quotes/preview", (route) => route.fulfill({
+    status: 422,
+    contentType: "application/json",
+    body: JSON.stringify({ code: "RATE_PUBLICATION_STALE", message: "Rate publication is stale." }),
+  }));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInAtDesk(page, "a.singh");
+  await openExchange(page);
+  await fillDeal(page, "1000");
+  const refused = page.getByTestId("deal-rate-refused");
+  await expect(refused).toBeVisible({ timeout: 20_000 });
+  await expect(refused).toContainText("too old to price a deal");
+  await expect(page.locator(".cd-tx-receive")).not.toHaveText("Pending");
+  await expect(page.locator(".cd-tx-go")).toBeDisabled();
+  mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS, "stale-board-1280.png") });
+});
 test("a held text rate is the rate that posts", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 800 });
