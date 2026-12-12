@@ -2,6 +2,141 @@
 
 When a signed Didit result is refused (the shop is not a test shop, the runtime is locked, or the reference does not match), the refusal goes in the audit trail as `idv.didit_webhook_refused`. Someone holding one genuine signed body could resend it with a fresh `X-Timestamp`, and every resend added another audit row. Now each refusal is written once per Didit event and reason: the row's detail carries the event id (`didit:<session>:<status>`, no personal data) and a second copy is skipped (`server/src/idv/didit-webhook.ts`, `writeRefusalOnce`, with a transaction lock so copies arriving together don't both write). Nothing changes for a result that is applied, no table or column was added, and no stored row is changed. P3-1 (the timestamp outside the signature) is still open.
 
+## Ledger export and the client card count the desk's day (12 December 2026)
+
+Two places took "today" from the UTC clock. After 7 pm in Toronto the
+ledger export's "This month" and "This year" picked the next UTC day, so
+on the last evening of a month it found nothing, and the file name
+carried tomorrow's date. The client card in New transaction started its
+30-day deal window from the UTC day too.
+
+- `os-src/cdos-settings.jsx` takes the export's today and file date
+  from `deskDay` in the branch's zone.
+- `os-src/cdos-txmodal.jsx` starts the client card's window the same
+  way, as the Ledger already does.
+- `tests/desk-time.test.mjs` drops both baselines.
+
+## Day counts on the desk ignore the browser's zone (12 December 2026)
+
+Three screens counted days in the browser's own time zone. On a laptop set
+to Jerusalem (UTC+2), Cash a cheque showed "At risk until" a day early, and
+a custom date range in Reports asked the book for a window starting at
+Jerusalem midnight instead of the branch's. Search's "yesterday" could slip
+a day across a daylight-saving change.
+
+- `midnightInZone` and `shiftCivilDay` in `os-src/cdos-base.jsx` are now on
+  `window.CDOS`. Cheques and Search shift days with `shiftCivilDay`; the
+  Reports custom window starts and ends at midnight in the branch's zone.
+- `tests/desk-time.test.mjs` drops the Cheques and Search baseline entries.
+
+No migration. The server still sets the stored hold date; this is the
+preview and the query window only.
+
+## Fix ID no longer closes a client's file on the first click (#835, 12 December 2026)
+
+In a client's file, Fix ID opens the Record the ID sheet. A click anywhere
+in that sheet, such as on the ID number field, closed the sheet and the
+whole file. The sheet is drawn on top of the page, but React still passes
+its clicks up to the file's backdrop, which closes the file on a click.
+The sheet now sits inside the file's panel, which stops clicks, so typing
+an ID works. Nothing else on the screen changed.
+`server/tests/fix-id-sheet-inside-file.test.ts` checks the sheet stays
+inside the panel.
+
+## The exchange form says why a deal can't be priced (#810, 12 December 2026)
+
+Before, when the server refused to price a deal (most often because the
+rate board was too old), the preview swallowed the refusal. The form sat
+on Pending and Rate unavailable with no reason, and the button stayed
+grey.
+
+- `quoteRefusalLine` in `os-src/cdos-backend.js` turns the refusal into a
+  sentence. A stale board reads "The published rates are too old to price
+  a deal. A manager publishes new rates, then try again." A currency with
+  no published rate has its own line. Anything else shows the server's
+  own sentence.
+- `os-src/cdos-txmodal.jsx` keeps that sentence, shows it in an alert line
+  above the button, and stops showing Pending. The button stays off while
+  the refusal stands, since pressing it would only be refused the same
+  way. A new amount or currency asks again and clears the line.
+- The wording is new desk copy; it should go past Design before live.
+- Tests: `server/tests/stale-rate-reason.test.ts` (the sentences, and the
+  form keeping the refusal), and a browser test in
+  `tests/e2e/quote-truth.spec.ts` with the preview answering 422.
+- Staging still needs a fresh board, or market sync on, for demos to
+  price (part 3 of #810, not code).
+
+## The deal pop-up reads the shop's day and asks before Cancel throws a deal away (12 December 2026)
+
+Found walking staging as the owner.
+
+- The ticket said Dec 12 at 8:13 pm on Dec 11 in Toronto. `wallClock()` in
+  `os-src/cdos-base.jsx` took the day from the computer's clock, so any
+  machine not set to the shop's zone was a day out after 7 pm. It now reads
+  the day in the branch's zone (Toronto until the server says otherwise),
+  and the ticket's header and footer read it when drawn, not at page load.
+- At 17,500 CAD the checklist said "ID required over $10,000.00" while the
+  side panel and the client file said ID from $3,000. The line now names
+  the desk's ID floor ("from $3,000.00"), and the reporting line only when
+  there is no floor.
+- "a LCTR" reads "an LCTR".
+- Cancel on a started deal now asks "Discard this deal?" on a desk too, as
+  it already did on a phone. The X still puts the deal on hold.
+
+## A deal number never repeats one already written (12 December 2026)
+
+A deal number is the branch's day and six characters, and it has to be
+unique across every shop. Two deals could draw the same six characters
+on the same day, and the second post failed with a server error. The
+simulated shop hit it on day 3. Once the platform posts a few thousand
+deals in a day this becomes likely.
+
+- `server/src/ledger/branch-day.ts` adds `mintTransactionRef`: it checks
+  the name is free and draws again if it is taken. The format stays
+  `CD-YYMMDD-xxxxxx`, and the id's own tail is still tried first.
+- Every place that names a deal uses it: counter deals, cheques and
+  obligations (`service.ts`, `cheques.ts`, `obligations.ts`).
+- `server/tests/deal-ref-collision.test.ts` checks the free name, the
+  redraw, a second clash and the stop after eight draws.
+- No migration and no stored data change.
+
+## Cash is valued at the published board when the desk's own rates have no row (12 December 2026)
+
+Found walking staging as the owner: Rates › Cost & stock, the Vault and the
+Dashboard showed no market value for EUR, GBP and USD, and said the branch
+had never published a rate for them, while the Rates board quoted all three.
+
+- `/api/ledger/position` (`server/src/ledger/reporting.ts`) valued foreign
+  cash only from `ledger_rates`, which is filled when a desk is set up and
+  copied to new tills. The board staff publish from Rates lives in
+  `rate_boards`. A currency the shop put on its board afterwards was never
+  in `ledger_rates`, so it could not be valued.
+- The position now also reads the branch's latest published board, and
+  uses a row's mid (home currency per unit) for a currency `ledger_rates`
+  has no row for. A rate `ledger_rates` already has is kept, so no figure
+  that was already shown moves. A row the board hides is not used. Still
+  only when the home currency is the Canadian dollar, as before.
+- Two new cases in `server/tests/ledger-reporting.postgres.test.ts`.
+- Cost still shows as unknown where the cash came in with no recorded cost
+  (the staging safe's EUR, GBP and USD). That is the honest answer and is
+  not changed here.
+
+Read only. No migration, no stored data changed.
+
+## The till picker names who holds a till, not "you" for wherever this desk points (12 December 2026)
+
+Found walking staging as the owner: the till drop-down said "Till 1 · you"
+while the deal pop-up and the Cash drawer both said m.costa held Till 1
+(an open session since Dec 9). The picker wrote "you" for whichever till
+this desk was pointed at, whoever the ledger said was on it.
+
+- `StationSwitcher` in `os-src/cdos-os.jsx` now says "you" only when the
+  ledger's open session on that till is this person's, or nobody's. When it
+  is someone else's, the line reads "Till 1 · m.costa on now, you are
+  pointed here", so all three places name the same person.
+- A session open for days is not flagged yet; that is in the till and vault
+  rework draft for Sol's review.
+
 ## Small fixes from the staging walk: search, rates panel, ledger totals, Desk performance (12 December 2026)
 
 Found walking staging as the owner. Same look; wording and data only.

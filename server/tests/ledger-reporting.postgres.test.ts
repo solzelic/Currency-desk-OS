@@ -706,6 +706,40 @@ postgres("the ledger answers for its own headline figures", () => {
     expect(held.unvaluedCurrencies).toEqual(["EUR"]);
   });
 
+  /* A currency the shop added to its board after the desk was set up is
+     in rate_boards but was never copied into ledger_rates. The branch
+     quotes it every day, so the safe is valued at the board's mid. A row
+     the board hides is not a published rate and stays unvalued. */
+  it("values a currency from the published board when the desk's own rates lack it", async () => {
+    await tillHolds("CAD", 25000);
+    await tillHolds("USD", 4000, "1.340000000000");
+    await tillHolds("EUR", 1000, "1.500000000000");
+    await publishBoard({ CAD: 1 });
+    await pool.query(
+      `UPDATE rate_boards SET board_rows='{"USD":{"mid":1.4,"show":true},"EUR":{"mid":1.55,"show":false}}'
+        WHERE id='report-board'`,
+    );
+
+    const held = await position();
+    const usd = held.currencies.find((c: { currency: string }) => c.currency === "USD");
+    // 4,000 USD at the board's 1.40
+    expect(usd.marketValueHome).toBe("5600.00");
+    const eur = held.currencies.find((c: { currency: string }) => c.currency === "EUR");
+    expect(eur.marketValueHome).toBeNull();
+    expect(held.unvaluedCurrencies).toEqual(["EUR"]);
+  });
+
+  it("keeps the desk's own rate where it has one, even when the board differs", async () => {
+    await tillHolds("CAD", 25000);
+    await tillHolds("USD", 4000, "1.340000000000");
+    await publishBoard({ CAD: 1, USD: 0.8 });
+
+    const held = await position();
+    const usd = held.currencies.find((c: { currency: string }) => c.currency === "USD");
+    // 4,000 at 1 / 0.8 = 1.25, not the board's 1.40
+    expect(usd.marketValueHome).toBe("5000.00");
+  });
+
   it("distinguishes a box holding nothing from a box nobody declared", async () => {
     const untouched = await position();
     expect(untouched.tillTracked).toBe(false);

@@ -6,7 +6,7 @@ import {
   hasBackendPermission,
   type BackendPermission,
 } from "../auth/permissions.js";
-import { branchRefDay } from "./branch-day.js";
+import { mintTransactionRef } from "./branch-day.js";
 import { withSerializationRetry } from "./retry.js";
 import {
   acquire,
@@ -1172,7 +1172,7 @@ export class LedgerService {
 
       const now = new Date();
       const transactionId = `tx_${randomUUID()}`;
-      const transactionRef = `CD-${await branchRefDay(client, actor.branchId, now)}-${transactionId.slice(-6)}`;
+      const transactionRef = await mintTransactionRef(client, actor.branchId, now, transactionId);
 
       /* The stock leaves here, BEFORE the journal is written, because the
          journal has to carry the figure the disposal actually produced.
@@ -1711,7 +1711,7 @@ export class LedgerService {
         );
       const now = dealTime;
       const transactionId = `tx_${randomUUID()}`;
-      const transactionRef = `CD-${await branchRefDay(client, actor.branchId, now)}-${transactionId.slice(-6)}`;
+      const transactionRef = await mintTransactionRef(client, actor.branchId, now, transactionId);
       const response = {
         transactionId,
         transactionRef,
