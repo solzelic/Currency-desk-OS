@@ -1,3 +1,26 @@
+## Cash is valued at the published board when the desk's own rates have no row (12 December 2026)
+
+Found walking staging as the owner: Rates › Cost & stock, the Vault and the
+Dashboard showed no market value for EUR, GBP and USD, and said the branch
+had never published a rate for them, while the Rates board quoted all three.
+
+- `/api/ledger/position` (`server/src/ledger/reporting.ts`) valued foreign
+  cash only from `ledger_rates`, which is filled when a desk is set up and
+  copied to new tills. The board staff publish from Rates lives in
+  `rate_boards`. A currency the shop put on its board afterwards was never
+  in `ledger_rates`, so it could not be valued.
+- The position now also reads the branch's latest published board, and
+  uses a row's mid (home currency per unit) for a currency `ledger_rates`
+  has no row for. A rate `ledger_rates` already has is kept, so no figure
+  that was already shown moves. A row the board hides is not used. Still
+  only when the home currency is the Canadian dollar, as before.
+- Two new cases in `server/tests/ledger-reporting.postgres.test.ts`.
+- Cost still shows as unknown where the cash came in with no recorded cost
+  (the staging safe's EUR, GBP and USD). That is the honest answer and is
+  not changed here.
+
+Read only. No migration, no stored data changed.
+
 ## The till picker names who holds a till, not "you" for wherever this desk points (12 December 2026)
 
 Found walking staging as the owner: the till drop-down said "Till 1 · you"
