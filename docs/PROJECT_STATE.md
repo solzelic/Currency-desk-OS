@@ -1,3 +1,7 @@
+## A resent Didit result writes one refusal, not one per resend (#824 P3-7, 12 December 2026)
+
+When a signed Didit result is refused (the shop is not a test shop, the runtime is locked, or the reference does not match), the refusal goes in the audit trail as `idv.didit_webhook_refused`. Someone holding one genuine signed body could resend it with a fresh `X-Timestamp`, and every resend added another audit row. Now each refusal is written once per Didit event and reason: the row's detail carries the event id (`didit:<session>:<status>`, no personal data) and a second copy is skipped (`server/src/idv/didit-webhook.ts`, `writeRefusalOnce`, with a transaction lock so copies arriving together don't both write). Nothing changes for a result that is applied, no table or column was added, and no stored row is changed. P3-1 (the timestamp outside the signature) is still open.
+
 ## Ledger export and the client card count the desk's day (12 December 2026)
 
 Two places took "today" from the UTC clock. After 7 pm in Toronto the

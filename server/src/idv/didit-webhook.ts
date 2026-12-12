@@ -35,7 +35,7 @@ async function shopIsTest(db: Db, shopId: string): Promise<boolean> {
 async function writeDiditAudit(
   db: Db,
   shop: { tenantId: string; shopId: string; branchId: string; tellerId: string },
-  action: "idv.didit_result" | "idv.didit_webhook_refused" | "idv.counter_scan_superseded",
+  action: "idv.didit_result" | "idv.counter_scan_superseded",
   detail: Record<string, string | boolean>,
 ): Promise<void> {
   await dbQuery(db).query(
@@ -43,6 +43,36 @@ async function writeDiditAudit(
      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
     [randomUUID(), shop.tenantId, shop.shopId, shop.branchId, shop.tellerId || null, action, JSON.stringify(detail)],
   );
+}
+
+/* A refusal is written once per signed event and reason. Someone holding
+   one genuine signed body could resend it with a fresh X-Timestamp, and
+   each resend used to add an audit row (#824 P3-7). The event id is
+   didit:<session>:<status>, so it carries no personal data. The lock
+   keeps two copies arriving together from both writing. */
+async function writeRefusalOnce(
+  db: Db,
+  shop: { tenantId: string; shopId: string; branchId: string; tellerId: string },
+  eventId: string,
+  reason: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const q = dbQuery(tx);
+    await q.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`didit-refusal:${eventId}:${reason}`]);
+    await q.query(
+      `INSERT INTO audit_events (id, tenant_id, legal_entity_id, branch_id, actor_id, action, detail)
+       SELECT $1, $2, $3, $4, $5, 'idv.didit_webhook_refused', $6::jsonb
+        WHERE NOT EXISTS (
+          SELECT 1 FROM audit_events
+           WHERE tenant_id = $2
+             AND action = 'idv.didit_webhook_refused'
+             AND detail->>'eventId' = $7
+             AND detail->>'reason' = $8
+        )`,
+      [randomUUID(), shop.tenantId, shop.shopId, shop.branchId, shop.tellerId || null,
+        JSON.stringify({ reason, eventId }), eventId, reason],
+    );
+  });
 }
 
 async function auditShop(db: Db, providerRef: string) {
@@ -89,15 +119,15 @@ export async function finishDiditWebhook(
   if (located === "unknown") return "unknown";
   if (located === "conflict") {
     const shop = await auditShop(db, result.providerRef);
-    if (shop) await writeDiditAudit(db, shop, "idv.didit_webhook_refused", { reason: "vendor_data_conflict" });
+    if (shop) await writeRefusalOnce(db, shop, result.eventId, "vendor_data_conflict");
     return "conflict";
   }
   if (!diditRuntimeAllowed(env)) {
-    await writeDiditAudit(db, located, "idv.didit_webhook_refused", { reason: "runtime_locked" });
+    await writeRefusalOnce(db, located, result.eventId, "runtime_locked");
     return "unknown";
   }
   if (!await shopIsTest(db, located.shopId)) {
-    await writeDiditAudit(db, located, "idv.didit_webhook_refused", { reason: "not_test_shop" });
+    await writeRefusalOnce(db, located, result.eventId, "not_test_shop");
     return "unknown";
   }
   const method = storedMethod(located.checkMethod);
