@@ -12,6 +12,21 @@ carried tomorrow's date. The client card in New transaction started its
   way, as the Ledger already does.
 - `tests/desk-time.test.mjs` drops both baselines.
 
+## Till times follow the desk's clock (12 December 2026)
+
+The Cash Drawer wrote its own times. The session line and "since" said
+"07:15 p.m." in 12-hour form while "Last counted" said "19:15", and both
+used the browser's zone, so a laptop in another zone showed another hour
+for the same Toronto till.
+
+- `clockOf`, `atLabel` and the closed-at stamp in `os-src/cdos-till.jsx`
+  now call `window.CDOS.deskTime` and `deskStamp` with the desk's Time
+  format setting and the branch zone, like the rest of the desk.
+- `tests/desk-time.test.mjs` drops the till from the baseline of screens
+  that still format times themselves.
+
+No migration. Stored stamps are unchanged.
+
 ## A till takeover never replays an earlier takeover's answer (CD-52, #543, 11 December 2026)
 
 Taking over a till made a fresh retry key on every press. So a retry after
