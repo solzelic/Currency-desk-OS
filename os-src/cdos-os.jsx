@@ -1068,6 +1068,38 @@
     );
   }
 
+  /* A menu that drops from the top bar while a deal is open. The deal
+     pop-up is drawn on the page itself, over the whole desk, so a menu left
+     inside the bar opened behind it. While a deal is open the menu is drawn
+     on a layer of its own, over the pop-up, at the same place under the bar
+     it always opens at. With no deal open nothing changes. */
+  const overDeal = (t) => !!(t && t.closest && t.closest('.mb-over-deal'));
+  function OverDeal({ from, children }) {
+    const spot = useRef(null);
+    const os = document.getElementById('os');
+    const lift = !!(os && os.classList.contains('deal-open'));
+    const [box, setBox] = useState(null);
+    useLayoutEffect(() => {
+      if (!lift) return;
+      const put = () => {
+        const el = spot.current && spot.current.closest(from);
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        setBox({ left: r.left, top: r.top, width: r.width, height: r.height });
+      };
+      put();
+      window.addEventListener('resize', put);
+      return () => window.removeEventListener('resize', put);
+    }, [lift, from]);
+    if (!lift) return children;
+    const ts = os.classList.contains('ts-on');
+    return (<>
+      <span ref={spot} hidden></span>
+      {box && ReactDOM.createPortal(
+        <div className={'mb-over-deal' + (ts ? ' ts-on' : '')} style={{ left: box.left, top: box.top, width: box.width, height: box.height, '--ts': os.style.getPropertyValue('--ts') || 1 }}>{children}</div>,
+        document.body)}
+    </>);
+  }
   /* ====================== TODAY (the bell and its tray) ======================
      Built to the bell in the design file. Two signals sit in the top bar
      with a line between them: the triangle is compliance, the bell is
@@ -1083,7 +1115,7 @@
     const ref = useRef(null);
     useEffect(() => {
       if (!on) return;
-      const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOn(false); };
+      const h = (e) => { if (ref.current && !ref.current.contains(e.target) && !overDeal(e.target)) setOn(false); };
       const k = (e) => { if (e.key === 'Escape') setOn(false); };
       document.addEventListener('mousedown', h); document.addEventListener('keydown', k);
       return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k); };
@@ -1113,7 +1145,7 @@
           <svg key={'r' + ring} className={ring ? 'ring' : ''} viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
           {left > 0 && <span className="mb-today-count" key={'c' + left}>{left}</span>}
         </button>
-        {on && <div className="tray" role="dialog" aria-label="Today" data-today-tray>
+        {on && <OverDeal from="#menubar"><div className="tray" role="dialog" aria-label="Today" data-today-tray>
           <div className="tray-hd"><b>Today</b><span>{dateText}</span><i style={{ flex: 1 }}></i><em className={left ? '' : 'done'}>{left ? left + ' left' : (cards.length ? 'All done' : 'All clear')}</em></div>
           {cards.length === 0 && <div className="tray-empty"><span><Ic n="check" s={13} c="#fff" /></span><p>Nothing routine today.</p></div>}
           <div className="tray-list">
@@ -1145,7 +1177,7 @@
             <i style={{ flex: 1 }}></i>
             {anySkipped && <button type="button" className="tray-restore" onClick={onRestore}>Restore skipped</button>}
           </div>
-        </div>}
+        </div></OverDeal>}
       </div>
     );
   }
@@ -2467,7 +2499,7 @@
     const bellRef = useRef(null);
     useEffect(() => {
       if (!bellMenu) return;
-      const h = (e) => { if (bellRef.current && !bellRef.current.contains(e.target)) setBellMenu(false); };
+      const h = (e) => { if (bellRef.current && !bellRef.current.contains(e.target) && !overDeal(e.target)) setBellMenu(false); };
       document.addEventListener('mousedown', h);
       return () => document.removeEventListener('mousedown', h);
     }, [bellMenu]);
@@ -2577,7 +2609,7 @@
     const acctRef = useRef(null);
     useEffect(() => {
       if (!acctMenu) return;
-      const h = (e) => { if (e.target && e.target.closest && e.target.closest('.mb-acct-wrap')) return; setAcctMenu(false); };
+      const h = (e) => { if (e.target && e.target.closest && e.target.closest('.mb-acct-wrap')) return; if (overDeal(e.target)) return; setAcctMenu(false); };
       document.addEventListener('mousedown', h);
       return () => document.removeEventListener('mousedown', h);
     }, [acctMenu]);
@@ -3774,7 +3806,7 @@
           <span className="mb-acct-id"><b>{me.name}</b><i>{me.role}</i></span>
           <Ic n="chev" s={13} />
         </button>
-        {acctMenu && (
+        {acctMenu && (<OverDeal from=".mb-acct-wrap">
           <div className="mb-menu acct-menu mb-menu-solid" role="menu">
             <div className="mb-menu-head">
               <span className="mb-menu-av">{inits(me.name)}</span>
@@ -3806,7 +3838,7 @@
             {(me.role === 'Owner' || me.role === 'Manager') && <div className="mb-menu-div"></div>}
             {(me.role === 'Owner' || me.role === 'Manager') && <button className="mb-menu-row" data-who-add onClick={() => { openSettingsTab('employees'); setAcctMenu(false); }}><Ic n="plus" s={16} /> <span className="mb-menu-lbl">Add someone to today <i>· Employees</i></span></button>}
           </div>
-        )}
+        </OverDeal>)}
       </div>
     );
 
@@ -3905,7 +3937,7 @@
                 <Ic n="alert" s={17} />
                 {alertCount > 0 && <span className="mb-bell-count">{alertCount}</span>}
               </button>
-              {bellMenu && (
+              {bellMenu && (<OverDeal from="#menubar">
                 <div className="mb-menu bell-menu mb-menu-solid" role="menu">
                   <div className="bell-head">
                     <div className="bell-head-l">
@@ -3977,7 +4009,7 @@
                     </div>
                   )}
                 </div>
-              )}
+              </OverDeal>)}
             </div>
             <span className="mb-sig-sep" aria-hidden="true"></span>
             <TodayBell cards={homeCards.filter(c => c.ch === 'bell').map(c => ({ ...c, quick: quickFor(c) }))} isSkipped={homeSkipped} backAt={homeBackAt}
